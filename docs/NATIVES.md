@@ -2592,9 +2592,11 @@ a pixel by `tools/dxcap/mouselook.py`'s uinput mouse, at the stock
 sensitivity and field of view; the build before took each move 16 times and
 scaled only `aMouseX` and `aMouseY` by the tick).
 
-Open (bugs.md ENG.51): `SETRES` of a windowed size the window cannot take is
-saved as asked and asked again at the next start, never the size the window
-took; what the original keeps when Windows clamps its window is unread.
+`SETRES` of a windowed size the window cannot take is saved as asked and
+asked again at the next start, never the size the window took, as the
+original keeps and saves the size it was asked where Windows holds its
+window under it
+([the window](https://github.com/JuggyMcNutty/dx-reverse-info/blob/main/windrv-dll.md#the-window)).
 
 A key's and a mouse button's press and release are offered to the console's
 `KeyEvent` first, then to the root window, then to the binding, as the
