@@ -594,6 +594,11 @@ void Directory::create(const std::string& name)
 
 fs::path Directory::localAppData()
 {
+#ifdef __XSDK__
+	// The Xbox 360: the folder the title started from, game:\, beside it
+	// (its home DXEngine there, as SDL's pref path is).
+	return fs::path("game:\\");
+#endif
 	// The configuration's home as freedesktop's base directories name it:
 	// XDG_CONFIG_HOME where it is an absolute path, else HOME's .config, else
 	// that of the home the user database gives, a service run with no HOME
@@ -701,6 +706,10 @@ std::string OS::executable_path()
 	_wsplitpath_s(exe_filename, drive, _MAX_DRIVE, dir, _MAX_DIR, NULL, 0, NULL, 0);
 
 	return from_utf16(std::wstring(drive) + dir);
+#elif defined(__XSDK__)
+	// The Xbox 360: the title's own folder, as the kernel names it to the
+	// title (xsdk's game:).
+	return "game:\\";
 #else
 	#ifndef PROC_EXE_PATH
 	#define PROC_EXE_PATH "/proc/self/exe"

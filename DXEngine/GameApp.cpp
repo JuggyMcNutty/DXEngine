@@ -23,6 +23,10 @@
 #ifndef _WIN32
 #include <cerrno>
 #include <unistd.h>
+#ifdef __XSDK__
+#include <xsdk/xam.h>
+#include "Xbox360/ServerScreen.h"
+#endif
 #else
 #include <algorithm>
 #include "Utils/UTF16.h"
@@ -117,6 +121,15 @@ int GameApp::main(Array<std::string> args)
 		// log only surfaces inside the modal error window, which is no use on
 		// a test rig or an embedded target -- and LogUnimplemented() is exactly
 		// how we find out which natives a game still needs.
+#ifdef __XSDK__
+		// The Xbox 360: always, its stderr the title's log beside the .xex, and
+		// each line to a dedicated server's screen (Xbox360/ServerScreen.cpp)
+		Logger::Get()->SetCallback([](const LogMessageLine& line)
+		{
+			std::cerr << "[" << line.Source << "] " << line.Text << std::endl;
+			ServerScreen::Get().AddLogLine(line);
+		});
+#else
 		if (commandline->HasArg("-n", "--no-launcher") || commandline->HasArg("-v", "--verbose"))
 		{
 			Logger::Get()->SetCallback([](const LogMessageLine& line)
@@ -124,6 +137,7 @@ int GameApp::main(Array<std::string> args)
 				std::cerr << "[" << line.Source << "] " << line.Text << std::endl;
 			});
 		}
+#endif
 
 		// The display backend, DXEngine.pk3 and the theme, inside the try: a
 		// failure here ("Could not open DXEngine.pk3", SDL's) is reported as
@@ -278,7 +292,17 @@ void GameApp::Relaunch(const Array<std::string>& args, const std::string& line)
 	}
 	next.push_back("--cmdline=" + line);
 
-#ifndef _WIN32
+#if defined(__XSDK__)
+	// The Xbox 360: the engine's title again, the words its launch data, one
+	// a line, as main reads them (MainGame.cpp); xsdk_launch returns only
+	// where it cannot start it, the data too long among the reasons.
+	std::string data;
+	for (const std::string& arg : next)
+		data += arg + "\n";
+	std::cerr << "Relaunch: game:\\DXEngine.xex --cmdline=" << line << std::endl;
+	xsdk_launch("game:\\DXEngine.xex", data.data(), data.size());
+	std::cerr << "Relaunch: " << std::strerror(errno) << std::endl;
+#elif !defined(_WIN32)
 	char path[4096];
 	ssize_t length = readlink("/proc/self/exe", path, sizeof(path) - 1);
 	if (length <= 0)

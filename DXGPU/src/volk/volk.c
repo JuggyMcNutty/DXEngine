@@ -14,6 +14,11 @@
 	#else
 		typedef int (__stdcall* FARPROC)(void);
 	#endif
+#elif defined(__XSDK__)
+	/* The Xbox 360's Vulkan is vulkan4xenon, linked in whole, its entry
+	   points renamed v4x_vk* (the port's deps): volk's pointers have the
+	   API's names. */
+	VKAPI_ATTR PFN_vkVoidFunction VKAPI_CALL v4x_vkGetInstanceProcAddr(VkInstance instance, const char* pName);
 #else
 #	include <dlfcn.h>
 #endif
@@ -56,7 +61,10 @@ static PFN_vkVoidFunction nullProcAddrStub(void* context, const char* name)
 
 VkResult volkInitialize(void)
 {
-#if defined(_WIN32)
+#if defined(__XSDK__)
+	void* module = NULL;
+	vkGetInstanceProcAddr = v4x_vkGetInstanceProcAddr;
+#elif defined(_WIN32)
 	HMODULE module = LoadLibraryA("vulkan-1.dll");
 	if (!module)
 		return VK_ERROR_INITIALIZATION_FAILED;
@@ -103,7 +111,7 @@ void volkFinalize(void)
 	{
 #if defined(_WIN32)
 		FreeLibrary((HMODULE)loadedModule);
-#else
+#elif !defined(__XSDK__)
 		dlclose(loadedModule);
 #endif
 	}

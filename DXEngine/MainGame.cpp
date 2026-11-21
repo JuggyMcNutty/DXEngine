@@ -127,6 +127,60 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int)
 	}
 }
 
+#elif defined(__XSDK__)
+
+#include <xsdk/xam.h>
+#include <fstream>
+#include <iterator>
+
+// The Xbox 360 starts a title with no command line: the engine's words are
+// the launch data the title that started it gave it (xsdk_launch: DXLauncher's,
+// or the engine's own RELAUNCH), else DXEngine.args beside it, one word a
+// line; none where neither is.
+static Array<std::string> ConsoleArgs()
+{
+	std::string text;
+	char data[1024];
+	size_t size = xsdk_launch_data(data, sizeof(data));
+	if (size > 0)
+	{
+		text.assign(data, size);
+	}
+	else
+	{
+		std::ifstream file("game:\\DXEngine.args", std::ios::binary);
+		text.assign(std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>());
+	}
+	Array<std::string> args;
+	for (size_t at = 0; at < text.size();)
+	{
+		size_t end = text.find('\n', at);
+		if (end == std::string::npos)
+			end = text.size();
+		std::string word = text.substr(at, end - at);
+		if (!word.empty() && word.back() == '\r')
+			word.pop_back();
+		if (!word.empty())
+			args.push_back(word);
+		at = end + 1;
+	}
+	return args;
+}
+
+int main(int argc, char** argv)
+{
+	try
+	{
+		GameApp app;
+		return app.main(ConsoleArgs());
+	}
+	catch (const std::exception& e)
+	{
+		std::cout << e.what() << std::endl;
+		return 1;
+	}
+}
+
 #else
 
 #include <csignal>

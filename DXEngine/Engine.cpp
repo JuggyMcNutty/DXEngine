@@ -37,6 +37,9 @@
 #include "Packages/Engine/Actors/Inventory/UInventory.h"
 #include "Packages/Engine/Actors/Decoration/UDecoration.h"
 #include "Packages/Engine/Actors/Info/ULevelInfo.h"
+#ifdef __XSDK__
+#include "Xbox360/ServerScreen.h"
+#endif
 #include "Packages/Engine/Actors/Info/UGameInfo.h"
 #include "Packages/Engine/Actors/Info/UZoneInfo.h"
 #include "Packages/Engine/Actors/Info/UPlayerReplicationInfo.h"
@@ -107,6 +110,8 @@ static std::string ComputerName()
 #ifdef WIN32
 	if (const char* name = std::getenv("COMPUTERNAME"))
 		result = name;
+#elif defined(__XSDK__)
+	result = "XBOX360";    // a console names no host
 #else
 	char name[256] = {};
 	if (gethostname(name, sizeof(name) - 1) == 0)
@@ -117,7 +122,7 @@ static std::string ComputerName()
 	return result.empty() ? "MyComputer" : result;
 }
 
-#ifndef WIN32
+#if !defined(WIN32) && !defined(__XSDK__)
 // SIGTERM, SIGINT or SIGHUP (a closed terminal, a logout): quit as a closed
 // window does, the inis written back. The handler is installed after SDL's,
 // in its place (SDL's posts a quit event, which closes the window too). A
@@ -154,14 +159,14 @@ static void OnStopSignal(int signal)
 
 bool Engine::IsStopSignalled()
 {
-#ifndef WIN32
+#if !defined(WIN32) && !defined(__XSDK__)
 	return StopSignalled.load() != 0;
 #else
 	return false;
 #endif
 }
 
-#ifndef WIN32
+#if !defined(WIN32) && !defined(__XSDK__)
 static void InstallStopSignal()
 {
 	struct sigaction action = {};
@@ -362,8 +367,8 @@ void Engine::Run()
 	// What a save killed part-way left (bugs.md D.88)
 	TidySaveSlots();
 
-#ifndef WIN32
-	InstallStopSignal();
+#if !defined(WIN32) && !defined(__XSDK__)
+	InstallStopSignal();    // the Xbox 360 sends a title no signal
 #endif
 
 	// A dedicated server has no client: no window, sound or picture, no
@@ -509,7 +514,7 @@ void Engine::Run()
 
 	while (!quit)
 	{
-#ifndef WIN32
+#if !defined(WIN32) && !defined(__XSDK__)
 		if (StopSignalled)
 		{
 			LogMessage("Stopped by a signal");
@@ -522,6 +527,16 @@ void Engine::Run()
 		// takes them between frames (bugs.md D.65)
 		if (dedicated)
 			ServerConsole::Get().Poll([this](const std::string& line) { RunTypedLine(line); });
+#ifdef __XSDK__
+		// The Xbox 360's screen for a dedicated server, which has no window
+		// there and no terminal (Xbox360/ServerScreen.cpp): a pad's Back stops
+		// it, as a typed exit does
+		if (dedicated && ServerScreen::Get().Tick(this))
+		{
+			LogMessage("Stopped by the pad's Back");
+			quit = true;
+		}
+#endif
 		// A dedicated server's Advanced Options and EDITACTOR's windows, whose
 		// events it takes itself, having no game window
 		if (dedicated && (AdvancedOptions || !ActorInspectors.empty()))
@@ -735,6 +750,9 @@ void Engine::Run()
 	}
 
 	LogMessage("Shutting down...");
+#ifdef __XSDK__
+	ServerScreen::Get().Close();
+#endif
 	CloseNetDriver();
 	CloseDemoDriver();
 	if (window)

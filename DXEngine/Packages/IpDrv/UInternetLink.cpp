@@ -27,6 +27,82 @@ typedef unsigned long in_addr_t;
 #include <errno.h>
 #endif
 
+#ifdef __XSDK__
+// newlib, the Xbox 360's C library, has no inet_addr: the same rules here,
+// inet_aton's -- one to four parts, each decimal, octal (a leading 0) or hex
+// (0x), the last filling the bytes the others leave -- and INADDR_NONE for
+// anything else.
+static in_addr_t inet_addr(const char* text)
+{
+	uint32_t parts[4];
+	int count = 0;
+	const char* p = text;
+	for (;;)
+	{
+		if (count == 4 || *p < '0' || *p > '9')
+			return INADDR_NONE;
+		uint64_t value = 0;
+		int base = 10;
+		if (*p == '0')
+		{
+			base = 8;
+			p++;
+			if (*p == 'x' || *p == 'X')
+			{
+				base = 16;
+				p++;
+			}
+		}
+		for (;; p++)
+		{
+			int digit;
+			if (*p >= '0' && *p <= '9')
+				digit = *p - '0';
+			else if (base == 16 && *p >= 'a' && *p <= 'f')
+				digit = *p - 'a' + 10;
+			else if (base == 16 && *p >= 'A' && *p <= 'F')
+				digit = *p - 'A' + 10;
+			else
+				break;
+			if (digit >= base)
+				return INADDR_NONE;
+			value = value * base + digit;
+			if (value > 0xffffffff)
+				return INADDR_NONE;
+		}
+		parts[count++] = (uint32_t)value;
+		if (*p != '.')
+			break;
+		p++;
+	}
+	if (*p != '\0' && *p != ' ' && *p != '\t' && *p != '\n')
+		return INADDR_NONE;
+	uint32_t addr = 0;
+	switch (count)
+	{
+	case 1:
+		addr = parts[0];
+		break;
+	case 2:
+		if (parts[0] > 0xff || parts[1] > 0xffffff)
+			return INADDR_NONE;
+		addr = (parts[0] << 24) | parts[1];
+		break;
+	case 3:
+		if (parts[0] > 0xff || parts[1] > 0xff || parts[2] > 0xffff)
+			return INADDR_NONE;
+		addr = (parts[0] << 24) | (parts[1] << 16) | parts[2];
+		break;
+	default:
+		if (parts[0] > 0xff || parts[1] > 0xff || parts[2] > 0xff || parts[3] > 0xff)
+			return INADDR_NONE;
+		addr = (parts[0] << 24) | (parts[1] << 16) | (parts[2] << 8) | parts[3];
+		break;
+	}
+	return htonl(addr);
+}
+#endif
+
 UInternetLink::~UInternetLink()
 {
 }

@@ -25,6 +25,10 @@
 #include <fcntl.h>
 #include <unistd.h>
 #include <cerrno>
+#ifdef __XSDK__
+#include <xsdk/net.h>
+#include <cstring>
+#endif
 #endif
 
 namespace
@@ -240,6 +244,14 @@ uint32_t NetLocalBindAddress()
 	}
 	if (commandLine.Param("PRIMARYNET"))
 	{
+#ifdef __XSDK__
+		// The Xbox 360 names no host: XAM's address of the console's
+		in_addr address = {};
+		int error = xsdk_net_address(&address);
+		if (error == 0)
+			return ntohl(address.s_addr);
+		LogMessage("No address of the console's: " + std::string(std::strerror(error)));
+#else
 		char name[256] = {};
 		addrinfo hints = {};
 		hints.ai_family = AF_INET;
@@ -252,6 +264,7 @@ uint32_t NetLocalBindAddress()
 			return addr;
 		}
 		LogMessage("gethostbyname failed for " + std::string(name));
+#endif
 	}
 	return 0;
 }

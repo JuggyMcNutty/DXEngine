@@ -377,6 +377,20 @@ By area, as the code stands. Each device's numbers are its port's, such as
   mesh's packed vertices, a WAV's 16-bit samples for Low Sound Quality, a demo's packet headers,
   a 565 texture's words for the GPU, the software device's texels and shots. The script's
   bytecode is the engine's own copy, written in the machine's order as it loads.
+- **The Xbox 360** (this branch, `xbox360`; the port's `engine.cmake` on DXLauncher's `xbox360`
+  branch): a title, `DXEngine.xex`, built by xsdk's toolchain (CMake's `XSDK`) and packed by its
+  `elf2xex` with a 16 MB main thread's stack, under a title ID of its own. Its Vulkan is
+  vulkan4xenon's, linked in: the port's build renames its entry points `v4x_vk*`, so volk's
+  pointers keep the API's names, and volk starts from `v4x_vkGetInstanceProcAddr`. Its sound is
+  SDL3's (`DXE_AUDIO_SDL3`). A title starts with no command line: the engine's words are the
+  launch data the title that started it gave (DXLauncher's, its own RELAUNCH), else
+  `DXEngine.args` beside it, one a line; RELAUNCH starts its title again, the new words its
+  launch data. Its folder is `game:\`, and its home without `--userdir` `game:\DXEngine`. No
+  signals; the computer's name is `XBOX360`, `PRIMARYNET`'s address XAM's, and `inet_addr` the
+  engine's own, newlib having none. A dedicated server has a screen on the TV
+  (`DXEngine/Xbox360/ServerScreen.cpp`): the map, the console's address and port, the players,
+  the uptime and ticks, the title's memory and the log's last lines, a pad's Back stopping it as
+  a typed `exit` does.
 - **Windows**: windows-x86_64's build is llvm-mingw's, Clang on the UCRT, its C++ runtime and
   SDL3 built in and OpenAL Soft beside it as `OpenAL32.dll`, the libraries named to the linker
   where MSVC's `#pragma comment(lib)` named them. It waits as long as it asks

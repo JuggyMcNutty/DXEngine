@@ -189,6 +189,13 @@ include_directories(include include/dxgpu src)
 if(WIN32)
 	set(DXGPU_SOURCES ${DXGPU_SOURCES} ${DXGPU_WIN32_SOURCES})
 	add_definitions(-DUNICODE -D_UNICODE)
+elseif(XSDK)
+	# The Xbox 360: no dynamic loader; its Vulkan is vulkan4xenon, a static
+	# library the port builds (its entry points renamed v4x_vk*, which volk
+	# starts from, src/volk/volk.c).
+	find_library(VULKAN4XENON_LIBRARY vulkan4xenon REQUIRED)
+	set(DXGPU_LIBS ${VULKAN4XENON_LIBRARY})
+	add_definitions(-DUNIX -D_UNIX)
 else()
 	set(DXGPU_SOURCES ${DXGPU_SOURCES} ${DXGPU_UNIX_SOURCES})
 	set(DXGPU_LIBS ${CMAKE_DL_LIBS} -ldl)

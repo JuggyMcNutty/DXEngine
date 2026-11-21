@@ -970,6 +970,14 @@ if(WIN32)
 	set(DXCOMMON_LIBS ${DXCOMMON_LIBS} ${DXCOMMON_WIN32_LIBS})
 	set(THIRDPARTY_SOURCES ${THIRDPARTY_SOURCES} ${THIRDPARTY_WIN32_SOURCES})
 	add_definitions(-DUNICODE -D_UNICODE -D_CRT_SECURE_NO_WARNINGS)
+elseif(XSDK)
+	# The Xbox 360 (xsdk's toolchain file): POSIX as newlib and xsdk's
+	# library give it, threads among it, and no dynamic loader; the console's
+	# own code in DXEngine/Xbox360
+	set(DXCOMMON_SOURCES ${DXCOMMON_SOURCES} DXEngine/Xbox360/ServerScreen.cpp DXEngine/Xbox360/ServerScreen.h)
+	set(DXCOMMON_LIBS ${DXCOMMON_LIBS} ${DXCOMMON_UNIX_LIBS})
+	set(THIRDPARTY_SOURCES ${THIRDPARTY_SOURCES} ${THIRDPARTY_UNIX_SOURCES})
+	add_definitions(-DUNIX -D_UNIX)
 else()
 	set(DXCOMMON_SOURCES ${DXCOMMON_SOURCES})
 	set(DXCOMMON_LIBS ${DXCOMMON_LIBS} ${DXCOMMON_UNIX_LIBS} ${CMAKE_DL_LIBS})
@@ -1020,6 +1028,17 @@ endif()
 target_link_libraries(DXEngine DXCommon ${DXCOMMON_LIBS})
 target_compile_options(DXEngine PRIVATE ${CXX_WARNING_FLAGS})
 set_target_properties(DXEngine PROPERTIES CXX_STANDARD 20)
+if(XSDK)
+	# The title, DXEngine.xex beside the program, by xsdk's elf2xex, as
+	# xsdk_add_xex makes one, which takes no stack size: the main thread's
+	# 16 MB, as MinGW's above (bugs.md VM.36), a stack overflow hanging the
+	# console; a title ID of its own (DXEN), which keeps its saves apart.
+	set_property(TARGET DXEngine APPEND PROPERTY LINK_DEPENDS "${XSDK_ROOT}/build/libxsdk.a" "${XSDK_ROOT}/src/xsdk.ld")
+	add_custom_command(TARGET DXEngine POST_BUILD
+		COMMAND python3 "${XSDK_ROOT}/tools/elf2xex.py" --title-id 0x4458454E --title-name DXEngine
+			--stack-size 16777216 "$<TARGET_FILE:DXEngine>" "$<TARGET_FILE_DIR:DXEngine>/DXEngine.xex"
+		VERBATIM)
+endif()
 
 function( create_zip_source_groups FOLDER_NAME ZIP_DIR )
 	file(GLOB ZIP_SRCS ${ZIP_DIR}/*)
