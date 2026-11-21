@@ -11,6 +11,10 @@
 #include <string>
 #endif
 
+#if defined(__XSDK__)
+#include <xsdk/thread.h>
+#endif
+
 #if defined(USE_SSE2)
 #include <emmintrin.h>
 #endif
@@ -233,6 +237,11 @@ void SoftwareWorkers::Share(int thread)
 
 void SoftwareWorkers::Worker(int thread)
 {
+#if defined(__XSDK__)
+	// A hardware thread each, the engine's the first: a thread starts on its
+	// maker's there, where all six shared one (xsdk's GUIDE.md, threads)
+	xsdk_thread_move((uint32_t)thread % XSDK_HARDWARE_THREADS);
+#endif
 	uint64_t seen = 0;
 	for (;;)
 	{

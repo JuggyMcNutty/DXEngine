@@ -15,7 +15,15 @@ public:
 	// the GL device's RGB10_A2, so every blend clamps as D3DDrv's 8-bit frame
 	// does, darks banded less than in it; a float buffer kept a modulated
 	// blend's 2 x src x dst past 1 for the blends after it
+#ifdef __XSDK__
+	// The Xbox 360's vulkan4xenon samples A2B10G10R10 nearest alone and has
+	// D24S8 alone for depth: the scene at 8 bits a channel there
+	static constexpr VkFormat SceneFormat = VK_FORMAT_B8G8R8A8_UNORM;
+	static constexpr VkFormat DepthFormat = VK_FORMAT_D24_UNORM_S8_UINT;
+#else
 	static constexpr VkFormat SceneFormat = VK_FORMAT_A2B10G10R10_UNORM_PACK32;
+	static constexpr VkFormat DepthFormat = VK_FORMAT_D32_SFLOAT;
+#endif
 
 	SceneTextures(VulkanRenderDevice* renderer, int width, int height, int multisample);
 	~SceneTextures();

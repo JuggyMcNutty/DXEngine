@@ -7,7 +7,11 @@ class VulkanRenderDevice;
 
 struct SceneVertex
 {
+#ifdef __XSDK__
+	float Flags;    // vulkan4xenon takes no integer vertex formats (RenderPassManager)
+#else
 	uint32_t Flags;
+#endif
 	vec3 Position;
 	vec2 TexCoord;
 	vec2 TexCoord2;

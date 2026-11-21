@@ -21,6 +21,15 @@ ShaderManager::ShaderManager(VulkanRenderDevice* renderer)
 		sceneDefines += "#define MACRO_TWO_PASS\r\n";
 	if (RenderDevice::DetailBands)
 		sceneDefines += "#define DETAIL_BANDS\r\n";
+#ifdef __XSDK__
+	// Xenos's shaders, which vulkan4xenon's xost makes: no integer vertex
+	// formats, no gl_FragCoord.w, no local array at a run-time index
+	// (FileResource.cpp's XENOS)
+	const std::string xenos = "#define XENOS\r\n";
+	sceneDefines += xenos;
+#else
+	const std::string xenos;
+#endif
 	auto compileScene = [&](SceneShaders& shaders, const std::string& defines) {
 		shaders.VertexShader = GLSLCompiler()
 			.Type(ShaderType::Vertex)
@@ -57,7 +66,7 @@ ShaderManager::ShaderManager(VulkanRenderDevice* renderer)
 
 	Postprocess.VertexShader = GLSLCompiler()
 		.Type(ShaderType::Vertex)
-		.AddSource("shaders/PPStep.vert", LoadShaderCode("shaders/PPStep.vert"))
+		.AddSource("shaders/PPStep.vert", LoadShaderCode("shaders/PPStep.vert", xenos))
 		.Compile(renderer->Device.get());
 
 	static const char* transferFunctions[2] = { nullptr, "HDR_MODE" };
@@ -65,7 +74,7 @@ ShaderManager::ShaderManager(VulkanRenderDevice* renderer)
 	static const char* colorModes[2] = { nullptr, "COLOR_CORRECT" };
 	for (int i = 0; i < 8; i++)
 	{
-		std::string defines;
+		std::string defines = xenos;
 		if (transferFunctions[i & 1]) defines += std::string("#define ") + transferFunctions[i & 1] + "\r\n";
 		if (gammaModes[(i >> 1) & 1]) defines += std::string("#define ") + gammaModes[(i >> 1) & 1] + "\r\n";
 		if (colorModes[(i >> 2) & 1]) defines += std::string("#define ") + colorModes[(i >> 2) & 1] + "\r\n";
@@ -88,12 +97,12 @@ ShaderManager::ShaderManager(VulkanRenderDevice* renderer)
 
 	Bloom.BlurVertical = GLSLCompiler()
 		.Type(ShaderType::Fragment)
-		.AddSource("shaders/BlurVertical.frag", LoadShaderCode("shaders/Blur.frag", "#define BLUR_VERTICAL"))
+		.AddSource("shaders/BlurVertical.frag", LoadShaderCode("shaders/Blur.frag", xenos + "#define BLUR_VERTICAL"))
 		.Compile(renderer->Device.get());
 
 	Bloom.BlurHorizontal = GLSLCompiler()
 		.Type(ShaderType::Fragment)
-		.AddSource("shaders/BlurHorizontal.frag", LoadShaderCode("shaders/Blur.frag", "#define BLUR_HORIZONTAL"))
+		.AddSource("shaders/BlurHorizontal.frag", LoadShaderCode("shaders/Blur.frag", xenos + "#define BLUR_HORIZONTAL"))
 		.Compile(renderer->Device.get());
 }
 

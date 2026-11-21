@@ -116,8 +116,17 @@ VulkanRenderDevice::VulkanRenderDevice(Widget* InViewport)
 			if ((formatProps.optimalTilingFeatures & features) != features)
 				throw std::runtime_error(std::string("its GPU cannot draw into ") + name);
 		};
-		requireFormat(SceneTextures::SceneFormat, VK_FORMAT_FEATURE_COLOR_ATTACHMENT_BIT | VK_FORMAT_FEATURE_COLOR_ATTACHMENT_BLEND_BIT | VK_FORMAT_FEATURE_SAMPLED_IMAGE_BIT | VK_FORMAT_FEATURE_SAMPLED_IMAGE_FILTER_LINEAR_BIT, "A2B10G10R10_UNORM_PACK32");
+		requireFormat(SceneTextures::SceneFormat, VK_FORMAT_FEATURE_COLOR_ATTACHMENT_BIT | VK_FORMAT_FEATURE_COLOR_ATTACHMENT_BLEND_BIT | VK_FORMAT_FEATURE_SAMPLED_IMAGE_BIT | VK_FORMAT_FEATURE_SAMPLED_IMAGE_FILTER_LINEAR_BIT,
+#ifdef __XSDK__
+			"B8G8R8A8_UNORM");
+#else
+			"A2B10G10R10_UNORM_PACK32");
+#endif
+#ifdef __XSDK__
+		requireFormat(SceneTextures::DepthFormat, VK_FORMAT_FEATURE_DEPTH_STENCIL_ATTACHMENT_BIT | VK_FORMAT_FEATURE_SAMPLED_IMAGE_BIT, "a D24_UNORM_S8_UINT depth buffer");
+#else
 		requireFormat(VK_FORMAT_D32_SFLOAT, VK_FORMAT_FEATURE_DEPTH_STENCIL_ATTACHMENT_BIT | VK_FORMAT_FEATURE_SAMPLED_IMAGE_BIT, "a D32_SFLOAT depth buffer");
+#endif
 
 		// The first frame's scene images, pipelines and swapchain made within
 		// the start, so that a GPU that cannot make them gives way to the
@@ -939,8 +948,17 @@ void VulkanRenderDevice::ReadPixels(TextureColor* Pixels)
 
 	const uint32_t* pixels = (const uint32_t*)staging->Map(0, w * h * 4);
 	staging->Invalidate(0, (size_t)w * h * 4);
-	for (int y = 0; y < h; y++)
-		TenBitRowToBytes(pixels + (size_t)y * w, Pixels + (size_t)y * w, w, y, GammaCorrectScreenshots);
+	if constexpr (SceneTextures::SceneFormat == VK_FORMAT_B8G8R8A8_UNORM)
+	{
+		// A scene of bytes (the Xbox 360's, SceneTextures.h): blue, green,
+		// red and alpha already, the shot's own order, copied as they are
+		memcpy(Pixels, pixels, (size_t)w * h * 4);
+	}
+	else
+	{
+		for (int y = 0; y < h; y++)
+			TenBitRowToBytes(pixels + (size_t)y * w, Pixels + (size_t)y * w, w, y, GammaCorrectScreenshots);
+	}
 	staging->Unmap();
 }
 
@@ -1003,6 +1021,37 @@ void VulkanRenderDevice::EndFlash()
 	}
 }
 
+
+#ifdef __XSDK__
+// A 4x4 matrix's inverse by its cofactors, for the console's clip plane
+// (SetSceneNode): the projection's, which always has one
+static mat4 InverseOf(const mat4& m)
+{
+	const float* a = m.matrix;
+	float inv[16];
+	inv[0] = a[5] * a[10] * a[15] - a[5] * a[11] * a[14] - a[9] * a[6] * a[15] + a[9] * a[7] * a[14] + a[13] * a[6] * a[11] - a[13] * a[7] * a[10];
+	inv[4] = -a[4] * a[10] * a[15] + a[4] * a[11] * a[14] + a[8] * a[6] * a[15] - a[8] * a[7] * a[14] - a[12] * a[6] * a[11] + a[12] * a[7] * a[10];
+	inv[8] = a[4] * a[9] * a[15] - a[4] * a[11] * a[13] - a[8] * a[5] * a[15] + a[8] * a[7] * a[13] + a[12] * a[5] * a[11] - a[12] * a[7] * a[9];
+	inv[12] = -a[4] * a[9] * a[14] + a[4] * a[10] * a[13] + a[8] * a[5] * a[14] - a[8] * a[6] * a[13] - a[12] * a[5] * a[10] + a[12] * a[6] * a[9];
+	inv[1] = -a[1] * a[10] * a[15] + a[1] * a[11] * a[14] + a[9] * a[2] * a[15] - a[9] * a[3] * a[14] - a[13] * a[2] * a[11] + a[13] * a[3] * a[10];
+	inv[5] = a[0] * a[10] * a[15] - a[0] * a[11] * a[14] - a[8] * a[2] * a[15] + a[8] * a[3] * a[14] + a[12] * a[2] * a[11] - a[12] * a[3] * a[10];
+	inv[9] = -a[0] * a[9] * a[15] + a[0] * a[11] * a[13] + a[8] * a[1] * a[15] - a[8] * a[3] * a[13] - a[12] * a[1] * a[11] + a[12] * a[3] * a[9];
+	inv[13] = a[0] * a[9] * a[14] - a[0] * a[10] * a[13] - a[8] * a[1] * a[14] + a[8] * a[2] * a[13] + a[12] * a[1] * a[10] - a[12] * a[2] * a[9];
+	inv[2] = a[1] * a[6] * a[15] - a[1] * a[7] * a[14] - a[5] * a[2] * a[15] + a[5] * a[3] * a[14] + a[13] * a[2] * a[7] - a[13] * a[3] * a[6];
+	inv[6] = -a[0] * a[6] * a[15] + a[0] * a[7] * a[14] + a[4] * a[2] * a[15] - a[4] * a[3] * a[14] - a[12] * a[2] * a[7] + a[12] * a[3] * a[6];
+	inv[10] = a[0] * a[5] * a[15] - a[0] * a[7] * a[13] - a[4] * a[1] * a[15] + a[4] * a[3] * a[13] + a[12] * a[1] * a[7] - a[12] * a[3] * a[5];
+	inv[14] = -a[0] * a[5] * a[14] + a[0] * a[6] * a[13] + a[4] * a[1] * a[14] - a[4] * a[2] * a[13] - a[12] * a[1] * a[6] + a[12] * a[2] * a[5];
+	inv[3] = -a[1] * a[6] * a[11] + a[1] * a[7] * a[10] + a[5] * a[2] * a[11] - a[5] * a[3] * a[10] - a[9] * a[2] * a[7] + a[9] * a[3] * a[6];
+	inv[7] = a[0] * a[6] * a[11] - a[0] * a[7] * a[10] - a[4] * a[2] * a[11] + a[4] * a[3] * a[10] + a[8] * a[2] * a[7] - a[8] * a[3] * a[6];
+	inv[11] = -a[0] * a[5] * a[11] + a[0] * a[7] * a[9] + a[4] * a[1] * a[11] - a[4] * a[3] * a[9] - a[8] * a[1] * a[7] + a[8] * a[3] * a[5];
+	inv[15] = a[0] * a[5] * a[10] - a[0] * a[6] * a[9] - a[4] * a[1] * a[10] + a[4] * a[2] * a[9] + a[8] * a[1] * a[6] - a[8] * a[2] * a[5];
+	float det = a[0] * inv[0] + a[1] * inv[4] + a[2] * inv[8] + a[3] * inv[12];
+	mat4 result;
+	for (int i = 0; i < 16; i++)
+		result.matrix[i] = inv[i] / det;
+	return result;
+}
+#endif
 void VulkanRenderDevice::SetSceneNode(SceneNode* Frame)
 {
 	auto commands = Commands->GetDrawCommands();
@@ -1028,6 +1077,9 @@ void VulkanRenderDevice::SetSceneNode(SceneNode* Frame)
 
 	// TBD; do this or do like UE1 does and do the transform on the CPU?
 	// maybe optionally do one or the other? transform on CPU can be super slow --Xaleros
+#ifdef __XSDK__
+	mat4 projection = pushconstants.objectToProjection;
+#endif
 	pushconstants.objectToProjection = pushconstants.objectToProjection * Frame->WorldToView * Frame->ObjectToWorld;
 
 	// A mirror's frame is clipped at the mirror's plane, its NearClip, in the
@@ -1037,7 +1089,16 @@ void VulkanRenderDevice::SetSceneNode(SceneNode* Frame)
 	// which clips nothing: the projection's near plane, view depth 1, clips
 	// it, as every device clips there (RenderPassManager).
 	bool mirror = Frame->NearClip != vec4(0.0f, 0.0f, 1.0f, -1.0f);
+#ifdef __XSDK__
+	// Xenos clips by a user plane in clip space alone, dot(gl_Position, plane)
+	// (Scene.vert's XENOS): the view's plane through the projection's inverse
+	// transpose, the view and object matrices cancelling out. Any other
+	// frame's is (0, 0, 0, 1) there too, the clip's w, which the near plane
+	// already clips.
+	pushconstants.nearClip = mirror ? mat4::transpose(InverseOf(projection)) * Frame->NearClip : vec4(0.0f, 0.0f, 0.0f, 1.0f);
+#else
 	pushconstants.nearClip = mirror ? mat4::transpose(Frame->WorldToView * Frame->ObjectToWorld) * Frame->NearClip : vec4(0.0f, 0.0f, 0.0f, 1.0f);
+#endif
 	RenderPasses->SetMirrorFrame(mirror);
 }
 
@@ -1324,7 +1385,18 @@ void VulkanRenderDevice::BloomStep(VulkanCommandBuffer* cmdbuffer, VulkanPipelin
 	cmdbuffer->setScissor(0, 1, &scissor);
 	cmdbuffer->bindPipeline(VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline);
 	cmdbuffer->bindDescriptorSet(VK_PIPELINE_BIND_POINT_GRAPHICS, RenderPasses->Bloom.PipelineLayout.get(), 0, input);
+#ifdef __XSDK__
+	// Xenos's blur takes no texel offsets: the step between its texels in the
+	// eighth weight, which the seven samples leave unused (Blur.frag's XENOS)
+	BloomPushConstants constants = pushconstants;
+	if (pipeline == RenderPasses->Bloom.BlurHorizontal.get())
+		constants.SampleWeights[7] = 1.0f / (float)width;
+	else if (pipeline == RenderPasses->Bloom.BlurVertical.get())
+		constants.SampleWeights[7] = 1.0f / (float)height;
+	cmdbuffer->pushConstants(RenderPasses->Bloom.PipelineLayout.get(), VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(BloomPushConstants), &constants);
+#else
 	cmdbuffer->pushConstants(RenderPasses->Bloom.PipelineLayout.get(), VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(BloomPushConstants), &pushconstants);
+#endif
 	cmdbuffer->draw(6, 1, 0, 0);
 
 	cmdbuffer->endRenderPass();

@@ -15,32 +15,61 @@ std::string FileResource::readAllText(const std::string& filename)
 				vec4 nearClip;
 			};
 
+			#if defined(XENOS)
+			// vulkan4xenon takes no integer vertex formats: the flags a float (SceneVertex)
+			layout(location = 0) in float aFlags;
+			#else
 			layout(location = 0) in uint aFlags;
+			#endif
 			layout(location = 1) in vec3 aPosition;
 			layout(location = 2) in vec2 aTexCoord;
 			layout(location = 3) in vec2 aTexCoord2;
 			layout(location = 4) in vec2 aTexCoord3;
 			layout(location = 5) in vec2 aTexCoord4;
 			layout(location = 6) in vec4 aColor;
+			#if !defined(XENOS)
 			layout(location = 7) in ivec4 aTextureBinds;
+			#endif
 
+			#if defined(XENOS)
+			// Xenos's shaders convert no float to an integer: the flags stay a
+			// float, their bits tested by float maths (Scene.frag's FLAG_SET)
+			layout(location = 0) flat out float flags;
+			#else
 			layout(location = 0) flat out uint flags;
+			#endif
 			layout(location = 1) out vec2 texCoord;
 			layout(location = 2) out vec2 texCoord2;
 			layout(location = 3) out vec2 texCoord3;
 			layout(location = 4) out vec2 texCoord4;
 			layout(location = 5) out vec4 color;
+			#if !defined(XENOS)
 			layout(location = 7) flat out ivec4 textureBinds;
+			#else
+			// The view's depth, which Xenos's pixel shaders cannot read from
+			// gl_FragCoord.w (Scene.frag's PIXEL_DEPTH)
+			layout(location = 9) out float viewDepth;
+			#endif
 			#if defined(CLIP_DISCARD)
 			layout(location = 8) out float clipDistance;
 			#endif
 
 			void main()
 			{
+				#if defined(XENOS)
+				// Xenos's shaders read no output back: the position kept for viewDepth
+				vec4 position = objectToProjection * vec4(aPosition, 1.0);
+				gl_Position = position;
+				#else
 				gl_Position = objectToProjection * vec4(aPosition, 1.0);
+				#endif
 				#if defined(CLIP_DISCARD)
 				// A device without shaderClipDistance: the fragment discards
 				clipDistance = dot(nearClip, vec4(aPosition, 1.0));
+				#elif defined(XENOS) && !defined(NO_CLIP)
+				// Xenos's user clip plane, in clip space (VulkanRenderDevice's
+				// SetSceneNode puts nearClip there): dot(gl_Position, plane) alone
+				gl_ClipDistance[0] = dot(gl_Position, nearClip);
 				#elif !defined(NO_CLIP)
 				gl_ClipDistance[0] = dot(nearClip, vec4(aPosition, 1.0));
 				#endif
@@ -50,7 +79,11 @@ std::string FileResource::readAllText(const std::string& filename)
 				texCoord3 = aTexCoord3;
 				texCoord4 = aTexCoord4;
 				color = aColor;
+				#if !defined(XENOS)
 				textureBinds = aTextureBinds;
+				#else
+				viewDepth = position.w;
+				#endif
 			}
 		)";
 	}
@@ -66,7 +99,16 @@ std::string FileResource::readAllText(const std::string& filename)
 			layout(binding = 3) uniform sampler2D texLightmap;
 			#endif
 
+			#if defined(XENOS)
+			// A flag's bit by float maths on Xenos, which xost interpolates, flat
+			// or not: the three corners' one value comes within a rounding of
+			// itself, which the half before the floor takes back
+			layout(location = 0) flat in float flags;
+			#define FLAG_SET(bit) (mod(floor((flags + 0.5) * (1.0 / float(bit))), 2.0) >= 1.0)
+			#else
 			layout(location = 0) flat in uint flags;
+			#define FLAG_SET(bit) ((flags & (bit)) != 0)
+			#endif
 			// At the pixel's centre, multisampled or not (docs/ENGINE.md, the
 			// Vulkan device): at a covered sample (centroid), a pixel two
 			// triangles share, as along a tile's diagonal, took skewed
@@ -82,6 +124,14 @@ std::string FileResource::readAllText(const std::string& filename)
 			#endif
 			#if defined(CLIP_DISCARD)
 			layout(location = 8) in float clipDistance;
+			#endif
+			// The view's depth at the pixel: Xenos's pixel shaders read no
+			// gl_FragCoord.w, so the vertex shader's w comes interpolated there
+			#if defined(XENOS)
+			layout(location = 9) in float viewDepth;
+			#define PIXEL_DEPTH viewDepth
+			#else
+			#define PIXEL_DEPTH (1.0 / gl_FragCoord.w)
 			#endif
 
 			layout(location = 0) out vec4 outColor;
@@ -119,14 +169,14 @@ std::string FileResource::readAllText(const std::string& filename)
 				// plane is left out here
 				if (clipDistance < 0.0) discard;
 				#endif
-				float actorXBlending = (flags & 32) != 0 ? 1.5 : 1.0;
-				float oneXBlending = (flags & 64) != 0 ? 1.0 : 2.0;
+				float actorXBlending = FLAG_SET(32) ? 1.5 : 1.0;
+				float oneXBlending = FLAG_SET(64) ? 1.0 : 2.0;
 
 				outColor = darkClamp(textureTex(texCoord)) * color;
 				outColor.rgb *= actorXBlending;
 
 				float lightmapScale = oneXBlending;
-				if ((flags & 2) != 0) // Macro texture
+				if (FLAG_SET(2)) // Macro texture
 				{
 					#if defined(MACRO_TWO_PASS)
 					// D3DDrv's passes: the macro modulated, twice its colour,
@@ -138,12 +188,12 @@ std::string FileResource::readAllText(const std::string& filename)
 					#endif
 				}
 
-				if ((flags & 1) != 0) // Lightmap
+				if (FLAG_SET(1)) // Lightmap
 				{
 					outColor.rgb *= clamp(textureLightmap(texCoord2).rgb, 0.0, 1.0) * lightmapScale;
 				}
 
-				if ((flags & 4) != 0) // Detail texture
+				if (FLAG_SET(4)) // Detail texture
 				{
 					#if defined(DETAIL_BANDS)
 					// D3DDrv's three passes, a band each (d3ddrv-dll.md, detail
@@ -152,7 +202,7 @@ std::string FileResource::readAllText(const std::string& filename)
 					// faded to grey by (bound/z - 1) * 100/255 and modulated in at
 					// twice its colour, clamped after each. Faded per pixel; read
 					// with the gradients from outside the bands' branches.
-					float z = 1.0 / gl_FragCoord.w;
+					float z = PIXEL_DEPTH;
 					vec2 detailDx = dFdx(texCoord4);
 					vec2 detailDy = dFdy(texCoord4);
 					float bound = 380.0;
@@ -170,17 +220,17 @@ std::string FileResource::readAllText(const std::string& filename)
 					}
 					#else
 					float fadedistance = 380.0f;
-					float a = clamp(2.0f - (1.0f / gl_FragCoord.w) / fadedistance, 0.0f, 1.0f);
+					float a = clamp(2.0f - PIXEL_DEPTH / fadedistance, 0.0f, 1.0f);
 					vec4 detailColor = (textureDetail(texCoord4) - 0.5) * 0.8 + 1.0;
 					outColor.rgb = mix(outColor.rgb, outColor.rgb * detailColor.rgb, a);
 					#endif
 				}
-				else if ((flags & 8) != 0) // Fog map
+				else if (FLAG_SET(8)) // Fog map
 				{
 					vec4 fogcolor = textureDetail(texCoord4);
 					outColor.rgb = fogcolor.rgb + outColor.rgb * (1.0 - fogcolor.a);
 				}
-				else if ((flags & 16) != 0) // Fog color
+				else if (FLAG_SET(16)) // Fog color
 				{
 					vec4 fogcolor = vec4(texCoord2, texCoord3);
 					outColor.rgb = fogcolor.rgb + outColor.rgb * (1.0 - fogcolor.a);
@@ -201,6 +251,7 @@ std::string FileResource::readAllText(const std::string& filename)
 		return R"(
 			layout(location = 0) out vec2 texCoord;
 
+			#if !defined(XENOS)
 			vec2 positions[6] = vec2[](
 				vec2(-1.0, -1.0),
 				vec2( 1.0, -1.0),
@@ -209,10 +260,19 @@ std::string FileResource::readAllText(const std::string& filename)
 				vec2( 1.0, -1.0),
 				vec2( 1.0,  1.0)
 			);
+			#endif
 
 			void main()
 			{
+				#if defined(XENOS)
+				// Xenos's shaders index no local array at run time: the two
+				// triangles' corners, as the array above has them, by the
+				// vertex's number
+				float i = float(gl_VertexIndex);
+				vec4 pos = vec4((i == 1.0 || i >= 4.0) ? 1.0 : -1.0, (i == 2.0 || i == 3.0 || i == 5.0) ? 1.0 : -1.0, 0.0, 1.0);
+				#else
 				vec4 pos = vec4(positions[gl_VertexIndex], 0.0, 1.0);
+				#endif
 				gl_Position = pos;
 				texCoord = pos.xy * 0.5 + 0.5;
 			}
@@ -237,7 +297,12 @@ std::string FileResource::readAllText(const std::string& filename)
 
 			vec3 dither(vec3 c)
 			{
+				#if defined(XENOS)
+				// xost queries no texture's size: the dither's, 8x8 (TextureManager)
+				vec2 texSize = vec2(8.0, 8.0);
+				#else
 				vec2 texSize = vec2(textureSize(texDither, 0));
+				#endif
 				float threshold = texture(texDither, gl_FragCoord.xy / texSize).r;
 				return floor(c.rgb * 255.0 + threshold) / 255.0;
 			}
@@ -398,26 +463,34 @@ std::string FileResource::readAllText(const std::string& filename)
 			layout(location = 0) in vec2 texCoord;
 			layout(location = 0) out vec4 outColor;
 
+			#if defined(XENOS)
+			// Xenos's shaders take no texel offsets: the step between texels,
+			// which BloomStep puts in the eighth weight there
+			#define BLUR_AT(dx, dy) texture(texSampler, texCoord + vec2(dx, dy) * SampleWeights7)
+			#else
+			#define BLUR_AT(dx, dy) textureOffset(texSampler, texCoord, ivec2(dx, dy))
+			#endif
+
 			void main()
 			{
 			#if defined(BLUR_HORIZONTAL)
 				outColor =
-					textureOffset(texSampler, texCoord, ivec2( 0, 0)) * SampleWeights0 +
-					textureOffset(texSampler, texCoord, ivec2( 1, 0)) * SampleWeights1 +
-					textureOffset(texSampler, texCoord, ivec2(-1, 0)) * SampleWeights2 +
-					textureOffset(texSampler, texCoord, ivec2( 2, 0)) * SampleWeights3 +
-					textureOffset(texSampler, texCoord, ivec2(-2, 0)) * SampleWeights4 +
-					textureOffset(texSampler, texCoord, ivec2( 3, 0)) * SampleWeights5 +
-					textureOffset(texSampler, texCoord, ivec2(-3, 0)) * SampleWeights6;
+					BLUR_AT(0, 0) * SampleWeights0 +
+					BLUR_AT(1, 0) * SampleWeights1 +
+					BLUR_AT(-1, 0) * SampleWeights2 +
+					BLUR_AT(2, 0) * SampleWeights3 +
+					BLUR_AT(-2, 0) * SampleWeights4 +
+					BLUR_AT(3, 0) * SampleWeights5 +
+					BLUR_AT(-3, 0) * SampleWeights6;
 			#else
 				outColor =
-					textureOffset(texSampler, texCoord, ivec2(0, 0)) * SampleWeights0 +
-					textureOffset(texSampler, texCoord, ivec2(0, 1)) * SampleWeights1 +
-					textureOffset(texSampler, texCoord, ivec2(0,-1)) * SampleWeights2 +
-					textureOffset(texSampler, texCoord, ivec2(0, 2)) * SampleWeights3 +
-					textureOffset(texSampler, texCoord, ivec2(0,-2)) * SampleWeights4 +
-					textureOffset(texSampler, texCoord, ivec2(0, 3)) * SampleWeights5 +
-					textureOffset(texSampler, texCoord, ivec2(0,-3)) * SampleWeights6;
+					BLUR_AT(0, 0) * SampleWeights0 +
+					BLUR_AT(0, 1) * SampleWeights1 +
+					BLUR_AT(0, -1) * SampleWeights2 +
+					BLUR_AT(0, 2) * SampleWeights3 +
+					BLUR_AT(0, -2) * SampleWeights4 +
+					BLUR_AT(0, 3) * SampleWeights5 +
+					BLUR_AT(0, -3) * SampleWeights6;
 			#endif
 			}
 		)";

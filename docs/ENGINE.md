@@ -379,10 +379,20 @@ By area, as the code stands. Each device's numbers are its port's, such as
   bytecode is the engine's own copy, written in the machine's order as it loads.
 - **The Xbox 360** (this branch, `xbox360`; the port's `engine.cmake` on DXLauncher's `xbox360`
   branch): a title, `DXEngine.xex`, built by xsdk's toolchain (CMake's `XSDK`) and packed by its
-  `elf2xex` with a 16 MB main thread's stack, under a title ID of its own. Its Vulkan is
-  vulkan4xenon's, linked in: the port's build renames its entry points `v4x_vk*`, so volk's
-  pointers keep the API's names, and volk starts from `v4x_vkGetInstanceProcAddr`. Its sound is
-  SDL3's (`DXE_AUDIO_SDL3`). A title starts with no command line: the engine's words are the
+  `elf2xex` under a title ID of its own. The title's stack size is every thread's there, each
+  stack committed whole: the title keeps xsdk's 1 MB, and the engine runs on a thread of its own
+  with the scripts' 16 MB, the main thread waiting on it. A thread starts on its maker's hardware
+  thread there: the software device's workers move to one each. Its Vulkan is vulkan4xenon's,
+  linked in: the port's build renames its entry points `v4x_vk*`, so volk's pointers keep the
+  API's names, and volk starts from `v4x_vkGetInstanceProcAddr`. The Vulkan device draws its
+  scene in B8G8R8A8 with a D24S8 depth buffer, the only ones vulkan4xenon filters and has, its
+  shots copied as the bytes they are, and binds its textures a batch at a time. Its shaders are
+  compiled on the console by vulkan4xenon's xost, whose GLSL they keep to (`XENOS`): a vertex's
+  flags a float, its bits read by float maths after rounding, as xost interpolates every
+  varying, `flat` or not; the pixel's depth from the vertex, not `gl_FragCoord.w`; the dither's
+  size given, not queried; the blur's texel step a push constant, not an offset; a mirror's clip
+  plane in clip space, `dot(gl_Position, plane)` being the one clip distance xost takes. Its sound
+  is SDL3's (`DXE_AUDIO_SDL3`). A title starts with no command line: the engine's words are the
   launch data the title that started it gave (DXLauncher's, its own RELAUNCH), else
   `DXEngine.args` beside it, one a line, a path's backslashes made slashes, which xsdk takes as
   its own and the C++ library alone splits a path at; RELAUNCH starts its title again, the new

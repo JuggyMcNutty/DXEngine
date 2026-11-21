@@ -1030,13 +1030,14 @@ target_compile_options(DXEngine PRIVATE ${CXX_WARNING_FLAGS})
 set_target_properties(DXEngine PROPERTIES CXX_STANDARD 20)
 if(XSDK)
 	# The title, DXEngine.xex beside the program, by xsdk's elf2xex, as
-	# xsdk_add_xex makes one, which takes no stack size: the main thread's
-	# 16 MB, as MinGW's above (bugs.md VM.36), a stack overflow hanging the
-	# console; a title ID of its own (DXEN), which keeps its saves apart.
+	# xsdk_add_xex makes one: xsdk's stack size, 1 MB, which every thread
+	# there takes, each committed whole, the engine running on a thread of its
+	# own with the scripts' 16 MB (MainGame.cpp; bugs.md VM.36); a title ID of
+	# its own (DXEN), which keeps its saves apart.
 	set_property(TARGET DXEngine APPEND PROPERTY LINK_DEPENDS "${XSDK_ROOT}/build/libxsdk.a" "${XSDK_ROOT}/src/xsdk.ld")
 	add_custom_command(TARGET DXEngine POST_BUILD
 		COMMAND python3 "${XSDK_ROOT}/tools/elf2xex.py" --title-id 0x4458454E --title-name DXEngine
-			--stack-size 16777216 "$<TARGET_FILE:DXEngine>" "$<TARGET_FILE_DIR:DXEngine>/DXEngine.xex"
+			"$<TARGET_FILE:DXEngine>" "$<TARGET_FILE_DIR:DXEngine>/DXEngine.xex"
 		VERBATIM)
 endif()
 

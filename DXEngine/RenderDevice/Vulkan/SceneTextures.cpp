@@ -29,13 +29,13 @@ SceneTextures::SceneTextures(VulkanRenderDevice* renderer, int width, int height
 		DepthBuffer = ImageBuilder()
 			.Size(width, height)
 			.Samples(SceneSamples)
-			.Format(VK_FORMAT_D32_SFLOAT)
+			.Format(DepthFormat)
 			.Usage(VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT)
 			.DebugName("depthBuffer")
 			.Create(renderer->Device.get());
 
 		DepthBufferView = ImageViewBuilder()
-			.Image(DepthBuffer.get(), VK_FORMAT_D32_SFLOAT, VK_IMAGE_ASPECT_DEPTH_BIT)
+			.Image(DepthBuffer.get(), DepthFormat, VK_IMAGE_ASPECT_DEPTH_BIT)
 			.DebugName("depthBufferView")
 			.Create(renderer->Device.get());
 	};

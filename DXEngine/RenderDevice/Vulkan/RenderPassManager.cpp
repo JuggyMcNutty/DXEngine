@@ -142,13 +142,22 @@ void RenderPassManager::CreateScenePipelines(const ShaderManager::SceneShaders& 
 		builder.Topology(VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST);
 		builder.Cull(VK_CULL_MODE_NONE, VK_FRONT_FACE_CLOCKWISE);
 		builder.AddVertexBufferBinding(0, sizeof(SceneVertex));
+#ifdef __XSDK__
+		// vulkan4xenon takes no integer vertex formats: the flags a float there (SceneVertex)
+		builder.AddVertexAttribute(0, 0, VK_FORMAT_R32_SFLOAT, offsetof(SceneVertex, Flags));
+#else
 		builder.AddVertexAttribute(0, 0, VK_FORMAT_R32_UINT, offsetof(SceneVertex, Flags));
+#endif
 		builder.AddVertexAttribute(1, 0, VK_FORMAT_R32G32B32_SFLOAT, offsetof(SceneVertex, Position));
 		builder.AddVertexAttribute(2, 0, VK_FORMAT_R32G32_SFLOAT, offsetof(SceneVertex, TexCoord));
 		builder.AddVertexAttribute(3, 0, VK_FORMAT_R32G32_SFLOAT, offsetof(SceneVertex, TexCoord2));
 		builder.AddVertexAttribute(4, 0, VK_FORMAT_R32G32_SFLOAT, offsetof(SceneVertex, TexCoord3));
 		builder.AddVertexAttribute(5, 0, VK_FORMAT_R32G32_SFLOAT, offsetof(SceneVertex, TexCoord4));
 		builder.AddVertexAttribute(6, 0, VK_FORMAT_R32G32B32A32_SFLOAT, offsetof(SceneVertex, Color));
+#ifdef __XSDK__
+		// The binds are bindless textures' alone, which vulkan4xenon has not (Scene.vert)
+		if (renderer->SupportsBindless)
+#endif
 		builder.AddVertexAttribute(7, 0, VK_FORMAT_R32G32B32A32_SINT, offsetof(SceneVertex, TextureBinds));
 		builder.AddDynamicState(VK_DYNAMIC_STATE_VIEWPORT);
 		builder.AddDynamicState(VK_DYNAMIC_STATE_SCISSOR);
@@ -228,13 +237,22 @@ void RenderPassManager::CreateScenePipelines(const ShaderManager::SceneShaders& 
 		builder.Topology(VK_PRIMITIVE_TOPOLOGY_LINE_LIST);
 		builder.Cull(VK_CULL_MODE_NONE, VK_FRONT_FACE_CLOCKWISE);
 		builder.AddVertexBufferBinding(0, sizeof(SceneVertex));
+#ifdef __XSDK__
+		// vulkan4xenon takes no integer vertex formats: the flags a float there (SceneVertex)
+		builder.AddVertexAttribute(0, 0, VK_FORMAT_R32_SFLOAT, offsetof(SceneVertex, Flags));
+#else
 		builder.AddVertexAttribute(0, 0, VK_FORMAT_R32_UINT, offsetof(SceneVertex, Flags));
+#endif
 		builder.AddVertexAttribute(1, 0, VK_FORMAT_R32G32B32_SFLOAT, offsetof(SceneVertex, Position));
 		builder.AddVertexAttribute(2, 0, VK_FORMAT_R32G32_SFLOAT, offsetof(SceneVertex, TexCoord));
 		builder.AddVertexAttribute(3, 0, VK_FORMAT_R32G32_SFLOAT, offsetof(SceneVertex, TexCoord2));
 		builder.AddVertexAttribute(4, 0, VK_FORMAT_R32G32_SFLOAT, offsetof(SceneVertex, TexCoord3));
 		builder.AddVertexAttribute(5, 0, VK_FORMAT_R32G32_SFLOAT, offsetof(SceneVertex, TexCoord4));
 		builder.AddVertexAttribute(6, 0, VK_FORMAT_R32G32B32A32_SFLOAT, offsetof(SceneVertex, Color));
+#ifdef __XSDK__
+		// The binds are bindless textures' alone, which vulkan4xenon has not (Scene.vert)
+		if (renderer->SupportsBindless)
+#endif
 		builder.AddVertexAttribute(7, 0, VK_FORMAT_R32G32B32A32_SINT, offsetof(SceneVertex, TextureBinds));
 		builder.AddDynamicState(VK_DYNAMIC_STATE_VIEWPORT);
 		builder.AddDynamicState(VK_DYNAMIC_STATE_SCISSOR);
@@ -277,7 +295,7 @@ void RenderPassManager::CreateRenderPass()
 			VK_IMAGE_LAYOUT_UNDEFINED,
 			VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL)
 		.AddDepthStencilAttachment(
-			VK_FORMAT_D32_SFLOAT,
+			SceneTextures::DepthFormat,
 			renderer->Textures->Scene->SceneSamples,
 			VK_ATTACHMENT_LOAD_OP_CLEAR,
 			VK_ATTACHMENT_STORE_OP_STORE,
@@ -300,7 +318,7 @@ void RenderPassManager::CreateRenderPass()
 			VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
 			VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL)
 		.AddDepthStencilAttachment(
-			VK_FORMAT_D32_SFLOAT,
+			SceneTextures::DepthFormat,
 			renderer->Textures->Scene->SceneSamples,
 			VK_ATTACHMENT_LOAD_OP_LOAD,
 			VK_ATTACHMENT_STORE_OP_STORE,

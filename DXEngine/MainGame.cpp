@@ -130,7 +130,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int)
 #elif defined(__XSDK__)
 
 #include <xsdk/xam.h>
+#include <pthread.h>
 #include <algorithm>
+#include <cstring>
 #include <fstream>
 #include <iterator>
 
@@ -171,18 +173,42 @@ static Array<std::string> ConsoleArgs()
 	return args;
 }
 
-int main(int argc, char** argv)
+// The engine on a thread of its own, with the 16 MB of stack the scripts'
+// recursion takes (bugs.md VM.36), a stack overflow hanging the console. The
+// title's own stack size is every thread's there, each stack committed whole,
+// so the title keeps xsdk's 1 MB (CMakeLists.txt) and its main thread waits
+// on this one. The whole engine runs here, the log's main thread among it.
+static void* EngineThread(void* result)
 {
 	try
 	{
 		GameApp app;
-		return app.main(ConsoleArgs());
+		*(int*)result = app.main(ConsoleArgs());
 	}
 	catch (const std::exception& e)
 	{
 		std::cout << e.what() << std::endl;
+		*(int*)result = 1;
+	}
+	return nullptr;
+}
+
+int main(int argc, char** argv)
+{
+	int result = 1;
+	pthread_attr_t attr;
+	pthread_attr_init(&attr);
+	pthread_attr_setstacksize(&attr, 16 * 1024 * 1024);
+	pthread_t thread;
+	int made = pthread_create(&thread, &attr, EngineThread, &result);
+	pthread_attr_destroy(&attr);
+	if (made != 0)
+	{
+		std::cout << "The engine's thread was not made: " << strerror(made) << std::endl;
 		return 1;
 	}
+	pthread_join(thread, nullptr);
+	return result;
 }
 
 #else
