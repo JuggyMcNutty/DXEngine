@@ -100,6 +100,17 @@ void UploadManager::UploadTextureRect(CachedTexture* tex, const TextureInfo& Inf
 	if (!uploader || Info.NumMips < 1 || x < 0 || y < 0 || w <= 0 || h <= 0 || x + w > Info.Mips[0].Width || y + h > Info.Mips[0].Height || Info.Mips[0].Data.empty())
 		return;
 
+#ifdef __XSDK__
+	// The Xbox 360: whole rows, which vulkan4xenon copies straight in, where
+	// a part of each row it reads from the image first, the GPU's
+	// write-combined memory, as slowly as the CPU reads it
+	if (uploader->GetBlockRows() == 1)
+	{
+		x = 0;
+		w = Info.Mips[0].Width;
+	}
+#endif
+
 	size_t pixelsSize = uploader->GetUploadSize(x, y, w, h);
 	int align = std::lcm(std::max(uploader->GetUploadSize(0, 0, 1, 1), 1), 16);
 	if (pixelsSize > (size_t)BufferManager::UploadBufferSize)

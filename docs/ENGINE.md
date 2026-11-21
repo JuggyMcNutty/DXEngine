@@ -393,7 +393,9 @@ By area, as the code stands. Each device's numbers are its port's, such as
   linked in: the port's build renames its entry points `v4x_vk*`, so volk's pointers keep the
   API's names, and volk starts from `v4x_vkGetInstanceProcAddr`. The Vulkan device draws its
   scene in B8G8R8A8 with a D24S8 depth buffer, the only ones vulkan4xenon filters and has, its
-  shots copied as the bytes they are, and binds its textures a batch at a time. Its shaders are
+  shots copied as the bytes they are, and binds its textures a batch at a time; a texture's
+  changed rectangle goes as whole rows, which vulkan4xenon copies straight in, where a part of
+  each row it reads back from the GPU's write-combined memory first, slowly. Its shaders are
   compiled on the console by vulkan4xenon's xost, whose GLSL they keep to (`XENOS`): a vertex's
   flags a float, its bits read by float maths after rounding, as xost interpolates every
   varying, `flat` or not; the pixel's depth from the vertex, not `gl_FragCoord.w`; the dither's
