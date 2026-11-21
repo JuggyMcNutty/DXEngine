@@ -15,7 +15,7 @@ void UParticleIterator::UpdateParticles(float deltaTime)
 	for (int i = 0; i < 64; i++)
 	{
 		DXParticle& p = particles[i];
-		if (!p.bActive)
+		if (!p.Active())
 			continue;
 
 		// Ages while its life is above 0 -- one whose life is 0 lives on --
@@ -72,7 +72,7 @@ UActor* UParticleIterator::CurrentItem()
 
 	auto particles = Particles();
 	DXParticle& p = particles[i];
-	if (!p.bActive)
+	if (!p.Active())
 		return nullptr;
 
 	vec3 location = p.Location;
@@ -89,9 +89,9 @@ UActor* UParticleIterator::CurrentItem()
 void UParticleIterator::DeleteParticle(int i)
 {
 	auto particles = Particles();
-	if (particles[i].bActive)
+	if (particles[i].Active())
 	{
-		particles[i].bActive = 0;
+		particles[i].SetActive(false);
 		NextFreeParticle() = i;
 	}
 }

@@ -140,7 +140,7 @@ void UScriptedPawn::UpdateAgitation(float deltaSeconds)
 		for (int i = 15; i >= 0; i--)
 		{
 			UDXInitialAllianceInfoEx& alliance = alliances[i];
-			if (!alliance.AllianceName.IsNone() && !alliance.bPermanent && alliance.AllianceAgitation > 0.0f)
+			if (!alliance.AllianceName.IsNone() && !alliance.Permanent() && alliance.AllianceAgitation > 0.0f)
 			{
 				bAlliancesChanged() = true;
 				alliance.AllianceAgitation -= decrement;

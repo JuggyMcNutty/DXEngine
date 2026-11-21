@@ -5,20 +5,22 @@
 class UActor;
 
 // One particle of ParticleIterator's Particles[64]: the script's sParticle,
-// laid out as the engine packs script structs (a bool is a 32-bit bitfield).
+// laid out as the engine packs script structs: its bool, bActive, the first
+// bit of a 32-bit word by its mask, 1, as a UBoolProperty reads it -- not a
+// C bitfield, whose bit is the compiler's, the word's top on a big-endian
+// machine (the Xbox 360's), where the script's particles were never seen.
 struct DXParticle
 {
-	union
-	{
-		uint32_t bActive : 1;
-		uint32_t flags;
-	};
+	uint32_t flags;
 	vec3 InitVel;
 	vec3 Velocity;
 	vec3 Location;
 	float DrawScale;
 	float ScaleGlow;
 	float LifeSpan;
+
+	bool Active() const { return (flags & 1u) != 0; }
+	void SetActive(bool on) { flags = on ? (flags | 1u) : (flags & ~1u); }
 };
 
 // ParticleGenerator's iterator: smoke, steam, water and sparks, drawn as up

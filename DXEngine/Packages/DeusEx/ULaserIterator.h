@@ -5,18 +5,18 @@
 class UActor;
 
 // One beam of LaserIterator's Beams[8]: the script's sBeam, laid out as the
-// engine packs script structs (a bool is a 32-bit bitfield).
+// engine packs script structs: its bool, bActive, the first bit of a 32-bit
+// word by its mask, 1, as DXParticle's (UParticleIterator.h), not a C
+// bitfield's compiler-chosen bit.
 struct DXBeam
 {
-	union
-	{
-		uint32_t bActive : 1;
-		uint32_t flags;
-	};
+	uint32_t flags;
 	vec3 Location;
 	Rotator Rotation;
 	float Length;
 	int NumSegments;
+
+	bool Active() const { return (flags & 1u) != 0; }
 };
 
 // LaserEmitter's iterator: each beam drawn as a run of segments through one
