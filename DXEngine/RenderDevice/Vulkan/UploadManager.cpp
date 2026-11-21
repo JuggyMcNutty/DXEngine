@@ -4,6 +4,7 @@
 #include <numeric>
 #include "VulkanRenderDevice.h"
 #include "CachedTexture.h"
+#include "VulkanTrace.h"
 #include <dxgpu/vulkanbuilders.h>
 
 UploadManager::UploadManager(VulkanRenderDevice* renderer) : renderer(renderer)
@@ -63,6 +64,7 @@ void UploadManager::UploadTexture(CachedTexture* tex, const TextureInfo& Info, b
 	}
 
 	VkFormat format = uploader ? uploader->GetVkFormat() : VK_FORMAT_R8G8B8A8_UNORM;
+	VK_TRACE(1, "VkTrace: texture %dx%d, %d mips, format %d (VkFormat %d)%s", width, height, mipcount, (int)Info.Format, (int)format, tex->image ? ", its image kept" : "");
 
 	if (!tex->image)
 	{
@@ -77,6 +79,7 @@ void UploadManager::UploadTexture(CachedTexture* tex, const TextureInfo& Info, b
 			.Image(tex->image.get(), format)
 			.DebugName("CachedTexture.ImageView")
 			.Create(renderer->Device.get());
+		VK_TRACE(2, "VkTrace: its image made");
 	}
 
 	tex->pendingUploads[0].clear();
@@ -86,6 +89,7 @@ void UploadManager::UploadTexture(CachedTexture* tex, const TextureInfo& Info, b
 		UploadData(tex, Info, masked, uploader, mipcount);
 	else
 		UploadWhite(tex);
+	VK_TRACE(2, "VkTrace: its texels staged, the staging buffer at %d", UploadBufferPos);
 }
 
 void UploadManager::UploadTextureRect(CachedTexture* tex, const TextureInfo& Info, int x, int y, int w, int h, bool masked)
@@ -215,6 +219,7 @@ void UploadManager::SubmitUploads()
 {
 	if (PendingUploads.empty())
 		return;
+	VK_TRACE(1, "VkTrace: uploads of %d textures recorded, the staging buffer at %d", (int)PendingUploads.size(), UploadBufferPos);
 
 	auto cmdbuffer = renderer->Commands->GetTransferCommands();
 

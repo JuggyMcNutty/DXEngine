@@ -130,8 +130,10 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int)
 #elif defined(__XSDK__)
 
 #include <xsdk/xam.h>
+#include <xsdk/thread.h>
 #include <pthread.h>
 #include <algorithm>
+#include <cstdlib>
 #include <cstring>
 #include <fstream>
 #include <iterator>
@@ -141,7 +143,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int)
 // or the engine's own RELAUNCH), else DXEngine.args beside it, one word a
 // line; none where neither is. A path's backslashes become slashes, which
 // xsdk takes as its own and the C++ library alone splits a path at
-// (game:\Game, game:/Game).
+// (game:\Game, game:/Game). A word --env=NAME=VALUE, the console's alone,
+// sets that variable of the environment the console has none of, for the
+// engine's development switches (DXE_VK_TRACE, DXE_VK_NO_BINDLESS, ...).
 static Array<std::string> ConsoleArgs()
 {
 	std::string text;
@@ -166,7 +170,10 @@ static Array<std::string> ConsoleArgs()
 		if (!word.empty() && word.back() == '\r')
 			word.pop_back();
 		std::replace(word.begin(), word.end(), '\\', '/');
-		if (!word.empty())
+		size_t equals = word.find('=', 6);
+		if (word.compare(0, 6, "--env=") == 0 && equals != std::string::npos)
+			setenv(word.substr(6, equals - 6).c_str(), word.substr(equals + 1).c_str(), 1);
+		else if (!word.empty())
 			args.push_back(word);
 		at = end + 1;
 	}
@@ -182,8 +189,16 @@ static void* EngineThread(void* result)
 {
 	try
 	{
+		Array<std::string> args = ConsoleArgs();
+		// DXE_DEBUG_PRIORITY, a development aid: the engine's thread at idle
+		// priority, under the debug monitor's, so that an engine spinning
+		// leaves xbdm answering, the threads' places read and the console
+		// sent back to the dashboard from the PC, the game yielding to every
+		// other thread for it
+		if (std::getenv("DXE_DEBUG_PRIORITY"))
+			xsdk_thread_set_priority(XSDK_CURRENT_THREAD, XSDK_PRIORITY_MIN, nullptr);
 		GameApp app;
-		*(int*)result = app.main(ConsoleArgs());
+		*(int*)result = app.main(args);
 	}
 	catch (const std::exception& e)
 	{

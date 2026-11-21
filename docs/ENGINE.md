@@ -403,10 +403,19 @@ By area, as the code stands. Each device's numbers are its port's, such as
   launch data the title that started it gave (DXLauncher's, its own RELAUNCH), else
   `DXEngine.args` beside it, one a line, a path's backslashes made slashes, which xsdk takes as
   its own and the C++ library alone splits a path at; RELAUNCH starts its title again, the new
-  words its launch data. Its folder is `game:/`, and its home without `--userdir`
-  `game:/DXEngine`. No
-  signals; the computer's name is `XBOX360`, `PRIMARYNET`'s address XAM's, and `inet_addr` the
-  engine's own, newlib having none. A dedicated server has a screen on the TV
+  words its launch data. A word `--env=NAME=VALUE`, the console's alone, sets that variable of
+  the environment the console has none of, for the development switches: `DXE_DEBUG_PRIORITY`,
+  the engine's thread under the debug monitor's priority, so that an engine spinning leaves
+  xbdm answering; `DXE_VK_TRACE`, the Vulkan device's trace
+  (`DXEngine/RenderDevice/Vulkan/VulkanTrace.h`), each step of its frames in the log as it is
+  taken (1: frames, submits and their waits, flushes, clears and uploads; 2: each draw and call
+  too, each line given 2 ms to leave), and a heartbeat every 100 ms from the last hardware
+  thread, with the trace's line count and the title's free memory: xsdk sends the log over UDP
+  to the PC that `net_log.txt` beside the title names, the heartbeat to the port after, so that
+  a hang that takes the whole console leaves its last steps on the PC. Its folder is `game:/`,
+  and its home without `--userdir` `game:/DXEngine`. No signals; the computer's name is
+  `XBOX360`, `PRIMARYNET`'s address XAM's, and `inet_addr` the engine's own, newlib having none.
+  A dedicated server has a screen on the TV
   (`DXEngine/Xbox360/ServerScreen.cpp`): the map, the console's address and port, the players,
   the uptime and ticks, the title's memory and the log's last lines, a pad's Back stopping it as
   a typed `exit` does.

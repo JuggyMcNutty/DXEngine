@@ -59,6 +59,8 @@ private:
 
 	// The frame in flight: its command buffers live until its fence signals.
 	bool FramePending = false;
+	// The submits made, which the Xbox 360's trace numbers (VulkanTrace.h)
+	int Submits = 0;
 	std::unique_ptr<VulkanCommandBuffer> PendingDrawCommands;
 	std::unique_ptr<VulkanCommandBuffer> PendingTransferCommands;
 

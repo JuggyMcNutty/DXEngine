@@ -3,6 +3,7 @@
 #include "CommandBufferManager.h"
 #include "VulkanRenderDevice.h"
 #include "Utils/Logger.h"
+#include "VulkanTrace.h"
 #include <dxgpu/vulkanswapchain.h>
 #include <dxgpu/vulkansurface.h>
 #include <dxwidgets/core/widget.h>
@@ -51,7 +52,9 @@ void CommandBufferManager::WaitForFrame()
 	if (!FramePending)
 		return;
 
+	VK_TRACE(1, "VkTrace: waiting on submit %d", Submits);
 	WaitAndResetFence();
+	VK_TRACE(1, "VkTrace: submit %d done", Submits);
 
 	FramePending = false;
 	PendingDrawCommands.reset();
@@ -68,11 +71,14 @@ void CommandBufferManager::WaitForTransfer()
 	{
 		TransferCommands->end();
 
+		VK_TRACE(1, "VkTrace: uploads submitted alone, the staging buffer full");
+		VulkanTraceSettle();
 		QueueSubmit()
 			.AddCommandBuffer(TransferCommands.get())
 			.Execute(renderer->Device.get(), renderer->Device.get()->GraphicsQueue, RenderFinishedFence.get());
 
 		WaitAndResetFence();
+		VK_TRACE(1, "VkTrace: uploads done");
 
 		TransferCommands.reset();
 	}
@@ -82,6 +88,8 @@ void CommandBufferManager::SubmitCommands(bool present, int presentWidth, int pr
 {
 	WaitForFrame();
 	renderer->Uploads->SubmitUploads();
+	Submits++;
+	VK_TRACE(1, "VkTrace: submit %d: present %d, wait %d, uploads %d, draws %d", Submits, (int)present, (int)wait, (int)!!TransferCommands, (int)!!DrawCommands);
 
 	// A window of no size (minimized) has nothing to present to
 	if (present && (presentWidth <= 0 || presentHeight <= 0))
@@ -126,11 +134,14 @@ void CommandBufferManager::SubmitCommands(bool present, int presentWidth, int pr
 		submit.AddWait(VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT, ImageAvailableSemaphore.get());
 		submit.AddSignal(RenderFinishedSemaphores[PresentImageIndex].get());
 	}
+	VulkanTraceSettle();
 	submit.Execute(renderer->Device.get(), renderer->Device.get()->GraphicsQueue, RenderFinishedFence.get());
+	VK_TRACE(1, "VkTrace: submit %d queued", Submits);
 
 	if (present && PresentImageIndex != -1)
 	{
 		SwapChain->QueuePresent(PresentImageIndex, RenderFinishedSemaphores[PresentImageIndex].get());
+		VK_TRACE(1, "VkTrace: submit %d presented", Submits);
 	}
 
 	if (!wait)
@@ -145,6 +156,7 @@ void CommandBufferManager::SubmitCommands(bool present, int presentWidth, int pr
 	}
 
 	WaitAndResetFence();
+	VK_TRACE(1, "VkTrace: submit %d done", Submits);
 
 	DrawCommands.reset();
 	TransferCommands.reset();

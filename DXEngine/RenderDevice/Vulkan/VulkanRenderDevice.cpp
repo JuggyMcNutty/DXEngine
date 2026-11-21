@@ -12,9 +12,11 @@
 #include <cmath>
 #include <cstdlib>
 #include <stdexcept>
+#include "VulkanTrace.h"
 
 VulkanRenderDevice::VulkanRenderDevice(Widget* InViewport)
 {
+	VulkanTraceStart();
 	Viewport = InViewport;
 
 	try
@@ -268,6 +270,8 @@ void VulkanRenderDevice::Lock(vec4 InFlashScale, vec4 InFlashFog, vec4 ScreenCle
 	if (Device->Lost)
 		throw std::runtime_error("the Vulkan device was lost (VK_ERROR_DEVICE_LOST): it draws nothing again");
 
+	VulkanTraceFrame();
+
 	// The previous frame may still be drawing (Unlock does not wait for it).
 	Commands->WaitForFrame();
 
@@ -352,6 +356,7 @@ void VulkanRenderDevice::CreateSceneTargets()
 
 void VulkanRenderDevice::FlushDrawBatchAndWait()
 {
+	VK_TRACE(1, "VkTrace: flush in the frame at vertex %d, index %d", (int)SceneVertexPos, (int)SceneIndexPos);
 	DrawBatch(Commands->GetDrawCommands());
 	Commands->GetDrawCommands()->endRenderPass();
 	SubmitAndWait(false, 0, 0);
@@ -388,6 +393,7 @@ void VulkanRenderDevice::Unlock(bool Blit)
 {
 	DrawBatch(Commands->GetDrawCommands());
 	Commands->GetDrawCommands()->endRenderPass();
+	VK_TRACE(1, "VkTrace: frame %d drawn: %d draws, vertex %d, index %d", VulkanTraceFrameNumber(), Stats.DrawCalls, (int)SceneVertexPos, (int)SceneIndexPos);
 
 	BlitSceneToPostprocess();
 
@@ -412,6 +418,7 @@ bool VulkanRenderDevice::SupportsTextureFormat(TextureFormat Format)
 
 void VulkanRenderDevice::UpdateTextureRect(TextureInfo& Info, int U, int V, int UL, int VL)
 {
+	VK_TRACE(2, "VkTrace: texture rect %d,%d %dx%d", U, V, UL, VL);
 	Textures->UpdateTextureRect(&Info, U, V, UL, VL);
 }
 
@@ -448,6 +455,18 @@ void VulkanRenderDevice::DrawBatch(VulkanCommandBuffer* cmdbuffer)
 		cmdbuffer->pushConstants(layout, VK_SHADER_STAGE_VERTEX_BIT, 0, sizeof(ScenePushConstants), &pushconstants);
 		cmdbuffer->setBlendConstants(Batch.BlendConstants);
 		cmdbuffer->drawIndexed((uint32_t)icount, 1, (uint32_t)Batch.SceneIndexStart, 0, 0);
+#ifdef __XSDK__
+		if (VulkanTraceLevel >= 2)
+		{
+			// Its place among the scene's pipelines, a mirror's from 100
+			const PipelineState* scene = RenderPasses->Scene.Pipeline;
+			const PipelineState* clip = RenderPasses->Scene.ClipPipeline;
+			int place = Batch.Pipeline >= scene && Batch.Pipeline < scene + 33 ? (int)(Batch.Pipeline - scene) :
+				Batch.Pipeline >= clip && Batch.Pipeline < clip + 33 ? 100 + (int)(Batch.Pipeline - clip) : -1;
+			VK_TRACE(2, "VkTrace: draw %d: %d indices from %d, pipeline %d, set %p, bias %d", Stats.DrawCalls, (int)icount,
+				(int)Batch.SceneIndexStart, place, (void*)Batch.DescriptorSet, Batch.DepthBias);
+		}
+#endif
 		Batch.SceneIndexStart = SceneIndexPos;
 		Stats.DrawCalls++;
 	}
@@ -455,6 +474,7 @@ void VulkanRenderDevice::DrawBatch(VulkanCommandBuffer* cmdbuffer)
 
 void VulkanRenderDevice::DrawComplexSurface(SceneNode* Frame, SurfaceInfo& Surface, SurfaceFacet& Facet)
 {
+	VK_TRACE(2, "VkTrace: surface, flags %08x", (unsigned)Surface.PolyFlags);
 	StatClock drawClock(DrawTimes.Surfaces, TimeDraws);
 	uint32_t PolyFlags = ApplyPrecedenceRules(Surface.PolyFlags);
 
@@ -564,6 +584,7 @@ void VulkanRenderDevice::DrawComplexSurface(SceneNode* Frame, SurfaceInfo& Surfa
 
 void VulkanRenderDevice::DrawGouraudPolygon(SceneNode* Frame, TextureInfo& Info, const GouraudVertex* Pts, int NumPts, uint32_t PolyFlags)
 {
+	VK_TRACE(2, "VkTrace: polygon of %d points, flags %08x", NumPts, (unsigned)PolyFlags);
 	StatClock drawClock(DrawTimes.Polygons, TimeDraws);
 	if (NumPts < 3) return; // This can apparently happen!!
 
@@ -662,6 +683,7 @@ void VulkanRenderDevice::WriteGouraudVertices(SceneVertex* vptr, const GouraudVe
 
 void VulkanRenderDevice::DrawGouraudTriangles(SceneNode* Frame, TextureInfo& Info, const GouraudVertex* Pts, int NumTris, uint32_t PolyFlags)
 {
+	VK_TRACE(2, "VkTrace: %d triangles, flags %08x", NumTris, (unsigned)PolyFlags);
 	StatClock drawClock(DrawTimes.Polygons, TimeDraws);
 	if (NumTris <= 0) return;
 
@@ -703,6 +725,7 @@ void VulkanRenderDevice::DrawGouraudTriangles(SceneNode* Frame, TextureInfo& Inf
 
 void VulkanRenderDevice::DrawTile(SceneNode* Frame, TextureInfo& Info, float X, float Y, float XL, float YL, float U, float V, float UL, float VL, float Z, vec4 Color, vec4 Fog, uint32_t PolyFlags)
 {
+	VK_TRACE(2, "VkTrace: tile %.0f,%.0f %.0fx%.0f, flags %08x", X, Y, XL, YL, (unsigned)PolyFlags);
 	StatClock drawClock(DrawTimes.Tiles, TimeDraws);
 	PolyFlags = ApplyPrecedenceRules(TileFlags(Info, PolyFlags));
 
@@ -782,6 +805,7 @@ void VulkanRenderDevice::DrawTile(SceneNode* Frame, TextureInfo& Info, float X, 
 // frame, as D3DDrv's lines go through its gamma ramp (d3ddrv-dll.md, gamma)
 void VulkanRenderDevice::Draw3DLine(SceneNode* Frame, vec4 Color, uint32_t LineFlags, vec3 P1, vec3 P2)
 {
+	VK_TRACE(2, "VkTrace: 3D line");
 	bool occlude = !!(LineFlags & LINE_DepthCued);
 	SetPipeline(RenderPasses->GetLinePipeline(occlude));
 	ivec4 textureBinds = GetTextureIndexes(PF_Highlighted, nullptr);
@@ -806,6 +830,7 @@ void VulkanRenderDevice::Draw3DLine(SceneNode* Frame, vec4 Color, uint32_t LineF
 
 void VulkanRenderDevice::Draw2DLine(SceneNode* Frame, vec4 Color, uint32_t LineFlags, vec3 P1, vec3 P2)
 {
+	VK_TRACE(2, "VkTrace: 2D line");
 	bool occlude = !!(LineFlags & LINE_DepthCued);
 	SetPipeline(RenderPasses->GetLinePipeline(occlude));
 	ivec4 textureBinds = GetTextureIndexes(PF_Highlighted, nullptr);
@@ -838,6 +863,7 @@ void VulkanRenderDevice::ClearZ()
 	VkClearRect rect = {};
 	attachment.aspectMask = VK_IMAGE_ASPECT_DEPTH_BIT;
 	attachment.clearValue.depthStencil.depth = 1.0f;
+	VK_TRACE(1, "VkTrace: depth cleared in the pass");
 	rect.layerCount = 1;
 	rect.rect.extent.width = Textures->Scene->Width;
 	rect.rect.extent.height = Textures->Scene->Height;
@@ -846,6 +872,7 @@ void VulkanRenderDevice::ClearZ()
 
 void VulkanRenderDevice::ReadPixels(TextureColor* Pixels)
 {
+	VK_TRACE(1, "VkTrace: pixels read");
 	auto cmdbuffer = Commands->GetDrawCommands();
 
 	DrawBatch(cmdbuffer);
@@ -977,6 +1004,7 @@ void VulkanRenderDevice::LastFrameSize(int& width, int& height) const
 
 void VulkanRenderDevice::EndFlash()
 {
+	VK_TRACE(2, "VkTrace: flash ended");
 	if (!IsLocked) // outside a frame no pass is open to draw in, as the GL device's
 		return;
 	if (FlashScale != vec4(0.5f, 0.5f, 0.5f, 0.0f) || FlashFog != vec4(0.0f, 0.0f, 0.0f, 0.0f))
@@ -1054,6 +1082,7 @@ static mat4 InverseOf(const mat4& m)
 #endif
 void VulkanRenderDevice::SetSceneNode(SceneNode* Frame)
 {
+	VK_TRACE(2, "VkTrace: scene node %dx%d at %d,%d", Frame->X, Frame->Y, Frame->XB, Frame->YB);
 	auto commands = Commands->GetDrawCommands();
 	DrawBatch(commands);
 
@@ -1104,6 +1133,7 @@ void VulkanRenderDevice::SetSceneNode(SceneNode* Frame)
 
 void VulkanRenderDevice::PrecacheTexture(TextureInfo& Info, uint32_t PolyFlags)
 {
+	VK_TRACE(2, "VkTrace: texture precached");
 	PolyFlags = ApplyPrecedenceRules(PolyFlags);
 	Textures->GetTexture(&Info, !!(PolyFlags & PF_Masked));
 }

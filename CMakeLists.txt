@@ -985,7 +985,8 @@ elseif(XSDK)
 	# The Xbox 360 (xsdk's toolchain file): POSIX as newlib and xsdk's
 	# library give it, threads among it, and no dynamic loader; the console's
 	# own code in DXEngine/Xbox360
-	set(DXCOMMON_SOURCES ${DXCOMMON_SOURCES} DXEngine/Xbox360/ServerScreen.cpp DXEngine/Xbox360/ServerScreen.h)
+	set(DXCOMMON_SOURCES ${DXCOMMON_SOURCES} DXEngine/Xbox360/ServerScreen.cpp DXEngine/Xbox360/ServerScreen.h
+		DXEngine/Xbox360/VulkanTrace.cpp DXEngine/RenderDevice/Vulkan/VulkanTrace.h)
 	set(DXCOMMON_LIBS ${DXCOMMON_LIBS} ${DXCOMMON_UNIX_LIBS})
 	set(THIRDPARTY_SOURCES ${THIRDPARTY_SOURCES} ${THIRDPARTY_UNIX_SOURCES})
 	add_definitions(-DUNIX -D_UNIX)
