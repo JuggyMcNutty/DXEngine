@@ -417,7 +417,10 @@ By area, as the code stands. Each device's numbers are its port's, such as
   a hang that takes the whole console leaves its last steps on the PC. Its folder is `game:/`,
   and its home without `--userdir` `game:/DXEngine`. No signals; the computer's name is
   `XBOX360`, `PRIMARYNET`'s address XAM's, and `inet_addr` the engine's own, newlib having none.
-  A dedicated server has a screen on the TV
+  Its keyboard is XAM's (`DXEngine/Xbox360/ScreenKeyboard.cpp`): an editable edit window that
+  takes the UI's focus, a save's name or a computer's login, opens it with its text, and the text
+  typed replaces the field's and presses Enter, a cancel Escape; a field that keeps the focus
+  after is not asked again until the focus has moved. A dedicated server has a screen on the TV
   (`DXEngine/Xbox360/ServerScreen.cpp`): the map, the console's address and port, the players,
   the uptime and ticks, the title's memory and the log's last lines, a pad's Back stopping it as
   a typed `exit` does.

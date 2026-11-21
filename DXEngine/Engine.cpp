@@ -39,6 +39,7 @@
 #include "Packages/Engine/Actors/Info/ULevelInfo.h"
 #ifdef __XSDK__
 #include "Xbox360/ServerScreen.h"
+#include "Xbox360/ScreenKeyboard.h"
 #endif
 #include "Packages/Engine/Actors/Info/UGameInfo.h"
 #include "Packages/Engine/Actors/Info/UZoneInfo.h"
@@ -6808,6 +6809,12 @@ void Engine::TickWindow()
 			window->UnlockKeyboard();
 		else
 			window->LockKeyboard();
+
+#ifdef __XSDK__
+		// The console's keyboard is XAM's, for the edit window that has the
+		// UI's focus (Xbox360/ScreenKeyboard.cpp)
+		ScreenKeyboard::Get().Tick(dxRootWindow);
+#endif
 
 		// What the window was refused, logged (bugs.md WIN.50)
 		for (const std::string& line : DisplayBackend::TakeMessages())
