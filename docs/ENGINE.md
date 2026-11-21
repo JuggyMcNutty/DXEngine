@@ -384,8 +384,10 @@ By area, as the code stands. Each device's numbers are its port's, such as
   pointers keep the API's names, and volk starts from `v4x_vkGetInstanceProcAddr`. Its sound is
   SDL3's (`DXE_AUDIO_SDL3`). A title starts with no command line: the engine's words are the
   launch data the title that started it gave (DXLauncher's, its own RELAUNCH), else
-  `DXEngine.args` beside it, one a line; RELAUNCH starts its title again, the new words its
-  launch data. Its folder is `game:\`, and its home without `--userdir` `game:\DXEngine`. No
+  `DXEngine.args` beside it, one a line, a path's backslashes made slashes, which xsdk takes as
+  its own and the C++ library alone splits a path at; RELAUNCH starts its title again, the new
+  words its launch data. Its folder is `game:/`, and its home without `--userdir`
+  `game:/DXEngine`. No
   signals; the computer's name is `XBOX360`, `PRIMARYNET`'s address XAM's, and `inet_addr` the
   engine's own, newlib having none. A dedicated server has a screen on the TV
   (`DXEngine/Xbox360/ServerScreen.cpp`): the map, the console's address and port, the players,

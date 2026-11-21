@@ -130,13 +130,16 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int)
 #elif defined(__XSDK__)
 
 #include <xsdk/xam.h>
+#include <algorithm>
 #include <fstream>
 #include <iterator>
 
 // The Xbox 360 starts a title with no command line: the engine's words are
 // the launch data the title that started it gave it (xsdk_launch: DXLauncher's,
 // or the engine's own RELAUNCH), else DXEngine.args beside it, one word a
-// line; none where neither is.
+// line; none where neither is. A path's backslashes become slashes, which
+// xsdk takes as its own and the C++ library alone splits a path at
+// (game:\Game, game:/Game).
 static Array<std::string> ConsoleArgs()
 {
 	std::string text;
@@ -160,6 +163,7 @@ static Array<std::string> ConsoleArgs()
 		std::string word = text.substr(at, end - at);
 		if (!word.empty() && word.back() == '\r')
 			word.pop_back();
+		std::replace(word.begin(), word.end(), '\\', '/');
 		if (!word.empty())
 			args.push_back(word);
 		at = end + 1;
