@@ -272,16 +272,19 @@ std::unique_ptr<CanvasTexture> RenderDeviceCanvas::createTexture(int width, int 
 	}
 	else // Convert it to BGRA8
 	{
+		// Each pixel's bytes R, G, B, A in memory made B, G, R, A, by words
+		// whose values are little endian on any machine
 		const uint32_t* src = (const uint32_t*)pixels;
 		uint32_t* dest = (uint32_t*)texture->Mip.Data.data();
 		int count = width * height;
 		for (int i = 0; i < count; i++)
 		{
-			uint32_t a = (src[i] >> 24) & 0xff;
-			uint32_t b = (src[i] >> 16) & 0xff;
-			uint32_t g = (src[i] >> 8) & 0xff;
-			uint32_t r = src[i] & 0xff;
-			dest[i] = (a << 24) | (r << 16) | (g << 8) | b;
+			uint32_t s = LittleEndian(src[i]);
+			uint32_t a = (s >> 24) & 0xff;
+			uint32_t b = (s >> 16) & 0xff;
+			uint32_t g = (s >> 8) & 0xff;
+			uint32_t r = s & 0xff;
+			dest[i] = LittleEndian((a << 24) | (r << 16) | (g << 8) | b);
 		}
 	}
 	return texture;

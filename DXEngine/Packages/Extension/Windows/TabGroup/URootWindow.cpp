@@ -68,7 +68,7 @@ UTexture* URootWindow::MakeSnapshot(UTexture* texture, Package* package)
 	}
 	palette->Colors.resize(256);
 	for (uint32_t i = 0; i < 256; i++)
-		palette->Colors[i] = i | (i << 8) | (i << 16) | 0xff000000;
+		palette->Colors[i] = LittleEndian(i | (i << 8) | (i << 16) | 0xff000000u);
 
 	int usize = 1, ubits = 0;
 	while (usize < width) { usize <<= 1; ubits++; }
