@@ -227,19 +227,23 @@ void PackageStreamWriter::WriteUInt8(uint8_t v)
 	WriteBytes(&v, 1);
 }
 
+// Little endian as the signed ones, as the reader's unsigned reads go
+// through its signed ones: a big-endian machine's saves had their header's
+// offsets and every other unsigned field in its own order, which no other
+// machine could read
 void PackageStreamWriter::WriteUInt16(uint16_t v)
 {
-	WriteBytes(&v, 2);
+	WriteInt16((int16_t)v);
 }
 
 void PackageStreamWriter::WriteUInt32(uint32_t v)
 {
-	WriteBytes(&v, 4);
+	WriteInt32((int32_t)v);
 }
 
 void PackageStreamWriter::WriteUInt64(uint64_t v)
 {
-	WriteBytes(&v, 8);
+	WriteInt64((int64_t)v);
 }
 
 void PackageStreamWriter::WriteIndex(int32_t v)
