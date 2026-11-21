@@ -8,6 +8,15 @@
 #include <fcntl.h>
 #include <sys/socket.h>
 #include <unistd.h>
+// Where the C library has neither flag (newlib, the Xbox 360's): the line's
+// socket is made non-blocking when it opens, and nothing there raises
+// SIGPIPE.
+#ifndef MSG_NOSIGNAL
+#define MSG_NOSIGNAL 0
+#endif
+#ifndef MSG_DONTWAIT
+#define MSG_DONTWAIT 0
+#endif
 #endif
 
 LauncherLine& LauncherLine::Get()

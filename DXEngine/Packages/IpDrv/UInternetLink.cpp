@@ -19,7 +19,7 @@ typedef unsigned long in_addr_t;
 #endif
 #else
 #include <sys/socket.h>
-#include <sys/ioctl.h>
+#include <fcntl.h>
 #include <netinet/in.h>
 #include <arpa/inet.h>
 #include <netdb.h>
@@ -110,7 +110,9 @@ static int WinSockError(int error)
 	case ENOBUFS: return 10055;
 	case EISCONN: return 10056;
 	case ENOTCONN: return 10057;
-	case ESHUTDOWN: return 10058;
+#ifdef ESHUTDOWN
+	case ESHUTDOWN: return 10058;    // a Linux error number newlib keeps behind an extension
+#endif
 	case ETIMEDOUT: return 10060;
 	case ECONNREFUSED: return 10061;
 	case EHOSTDOWN: return 10064;
@@ -305,8 +307,7 @@ void UInternetLink::SetNonBlocking(socket_t s)
 	u_long nonblocking = 1;
 	ioctlsocket(s, FIONBIO, &nonblocking);
 #else
-	int nonblocking = 1;
-	ioctl(s, FIONBIO, &nonblocking);
+	fcntl(s, F_SETFL, fcntl(s, F_GETFL) | O_NONBLOCK);
 #endif
 }
 

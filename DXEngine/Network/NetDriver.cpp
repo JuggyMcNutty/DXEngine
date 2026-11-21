@@ -344,8 +344,8 @@ void NetDriver::TickDispatch(float deltaTime)
 	{
 		sockaddr_in from = {};
 		socklen_t fromSize = sizeof(from);
-#ifdef WIN32
-		int flags = 0;
+#if defined(WIN32) || !defined(MSG_TRUNC)
+		int flags = 0;    // WinSock's sockets, the Xbox 360's among them: a long datagram's read fails
 #else
 		int flags = MSG_TRUNC;
 #endif

@@ -46,7 +46,8 @@ struct InitDbgHelp
 
 #else
 
-#error "Exception.cpp: Unsupported Target"
+// A target with no stack walker of its own (the Xbox 360's): an exception
+// carries its message, and the scripts' frames, alone.
 
 #endif
 

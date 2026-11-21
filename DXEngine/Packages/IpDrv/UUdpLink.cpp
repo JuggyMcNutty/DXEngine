@@ -139,7 +139,8 @@ int UUdpLink::BindPort(int port, bool bUseNextAvailable)
 
 // A datagram longer than the room fails, as WinSock's read of one fails
 // with WSAEMSGSIZE, the datagram gone either way: on Linux, whose read cuts
-// it short, the read asks its whole length (MSG_TRUNC).
+// it short, the read asks its whole length (MSG_TRUNC). A system without
+// the flag reads as WinSock does (the Xbox 360's sockets are its).
 int UUdpLink::Receive(IpAddr& from, char* data, int size)
 {
 	sockaddr_in addr = {};
@@ -148,7 +149,11 @@ int UUdpLink::Receive(IpAddr& from, char* data, int size)
 	int flags = 0;
 #else
 	socklen_t addrlen = sizeof(addr);
+#ifdef MSG_TRUNC
 	int flags = MSG_TRUNC;
+#else
+	int flags = 0;
+#endif
 #endif
 	int count = (int)recvfrom(handle, data, size, flags, (sockaddr*)&addr, &addrlen);
 	if (count < 0)

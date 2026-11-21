@@ -682,7 +682,7 @@ private:
 			return (T*)_aligned_malloc(bytes, alignof(T));
 #else
 			size_t rounded = (bytes + alignof(T) - 1) / alignof(T) * alignof(T);
-			return (T*)std::aligned_alloc(alignof(T), rounded);
+			return (T*)::aligned_alloc(alignof(T), rounded);    // the C library's, as AlignedAlloc
 #endif
 		}
 		else
