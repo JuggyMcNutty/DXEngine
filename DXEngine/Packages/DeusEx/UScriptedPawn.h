@@ -2,15 +2,17 @@
 
 #include "Packages/Engine/Actors/Pawn/UPawn.h"
 
+// ScriptedPawn's alliances, the script's structs: each one's bool,
+// bPermanent, the first bit of its own 32-bit word by its mask, 1, as
+// DXParticle's (UParticleIterator.h), not a C bitfield's compiler-chosen
+// bit.
 struct UDXInitialAllianceInfo
 {
 	NameString AllianceName;
 	float AllianceLevel;
-	union
-	{
-		uint32_t bPermanent : 1;
-		uint32_t flags;
-	};
+	uint32_t flags;
+
+	bool Permanent() const { return (flags & 1u) != 0; }
 };
 
 struct UDXInitialAllianceInfoEx
@@ -18,11 +20,9 @@ struct UDXInitialAllianceInfoEx
 	NameString AllianceName;
 	float AllianceLevel;
 	float AllianceAgitation;
-	union
-	{
-		uint32_t bPermanent : 1;
-		uint32_t flags;
-	};
+	uint32_t flags;
+
+	bool Permanent() const { return (flags & 1u) != 0; }
 };
 
 class UScriptedPawn : public UPawn

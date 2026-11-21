@@ -24,7 +24,7 @@ UActor* ULaserIterator::CurrentItem()
 	int counted = 0;
 	for (int i = 0; i < 8; i++)
 	{
-		if (beams[i].bActive)
+		if (beams[i].Active())
 		{
 			counted += beams[i].NumSegments;
 			if (Index() < counted)

@@ -376,7 +376,10 @@ By area, as the code stands. Each device's numbers are its port's, such as
   of a file, a package and an object's stream, and the places that take a struct whole -- a
   mesh's packed vertices, a WAV's 16-bit samples for Low Sound Quality, a demo's packet headers,
   a 565 texture's words for the GPU, the software device's texels and shots. The script's
-  bytecode is the engine's own copy, written in the machine's order as it loads.
+  bytecode is the engine's own copy, written in the machine's order as it loads. A script
+  struct's bool that native code reads -- a particle's and a laser beam's `bActive`, an
+  alliance's `bPermanent` -- is the first bit of its word by its mask, as a `UBoolProperty`
+  sets it, never a C bitfield, whose bit a big-endian compiler takes from the word's top.
 - **Windows**: windows-x86_64's build is llvm-mingw's, Clang on the UCRT, its C++ runtime and
   SDL3 built in and OpenAL Soft beside it as `OpenAL32.dll`, the libraries named to the linker
   where MSVC's `#pragma comment(lib)` named them. It waits as long as it asks
