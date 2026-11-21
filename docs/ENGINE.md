@@ -1066,7 +1066,10 @@ its code is:
   and `FindBestInventoryPath` searches as the original's ([mods](NATIVES.md#mods)).
 - **The audio mixer**: `GalaxyMixer` (`DXEngine/Audio/GalaxyMixer.cpp`) mixes Deus Ex's sounds
   as `Galaxy.dll` does (pan, fall-off, sliders, resampling, its reverb) and streams them through
-  one OpenAL source at `OutputRate`, its output limiter off; the thread that mixes them renders
+  one OpenAL source at `OutputRate`, its output limiter off, or, in a build with
+  `DXE_AUDIO_SDL3` (where there is no OpenAL), through an SDL3 audio stream fed the same blocks,
+  the same number ahead, SDL following a new default device itself and no microphone there for
+  `RECORDSOUND`; the thread that mixes them renders
   the song at that rate and adds it, the music saturated at 16 bits at its gain and the sum
   saturated, as Galaxy adds them, before any volume of the system's. A song that fails as it
   plays stops and the game goes on, the main thread logging why (`Music: the song stopped:`),

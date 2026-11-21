@@ -874,9 +874,16 @@ set(DXCOMMON_WIN32_LIBS
 	psapi
 )
 
+# The engine's sound out through SDL3's audio instead of OpenAL Soft, where
+# there is no OpenAL, or a library of the LGPL would be linked whole (the
+# Xbox 360's): Audio/AudioDevice.cpp's output alone differs.
+option(DXE_AUDIO_SDL3 "The engine's sound out through SDL3's audio, not OpenAL Soft" OFF)
+
 # The system's OpenAL Soft, or the one built here and shipped beside the
-# engine (DXE_BUNDLE_OPENAL)
-if (DXE_BUNDLE_OPENAL)
+# engine (DXE_BUNDLE_OPENAL); none with SDL3's output (DXE_AUDIO_SDL3)
+if (DXE_AUDIO_SDL3)
+	set(DXCOMMON_UNIX_LIBS)
+elseif (DXE_BUNDLE_OPENAL)
 	set(DXCOMMON_UNIX_LIBS
 		OpenAL
 	)
@@ -990,6 +997,11 @@ endif()
 
 add_library(DXCommon STATIC ${DXCOMMON_SOURCES} ${THIRDPARTY_SOURCES})
 target_compile_options(DXCommon PRIVATE ${CXX_WARNING_FLAGS})
+if (DXE_AUDIO_SDL3)
+	find_package(SDL3 REQUIRED CONFIG)
+	target_compile_definitions(DXCommon PRIVATE DXE_AUDIO_SDL3)
+	target_link_libraries(DXCommon PRIVATE SDL3::SDL3)
+endif()
 set_target_properties(DXCommon PROPERTIES CXX_STANDARD 20)
 target_precompile_headers(DXCommon PRIVATE $<$<COMPILE_LANGUAGE:CXX>:${CMAKE_CURRENT_SOURCE_DIR}/DXEngine/Precomp.h>)
 include(cmake/version.cmake)

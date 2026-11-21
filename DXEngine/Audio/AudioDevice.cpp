@@ -18,9 +18,19 @@
 #include <algorithm>
 #include <iterator>
 #include <unordered_map>
+// The output: OpenAL Soft's, or, where the build asks for it (DXE_AUDIO_SDL3:
+// the Xbox 360's, where no OpenAL is, and a library of the LGPL would be
+// linked whole), an SDL3 audio stream. Everything up to the stereo block
+// both take is the same: Deus Ex's sounds and its song mixed as Galaxy
+// mixes them (GalaxyMixer, MixMusic).
+#ifdef DXE_AUDIO_SDL3
+#include <SDL3/SDL_audio.h>
+#include <SDL3/SDL_init.h>
+#else
 #include <AL/al.h>
 #include <AL/alc.h>
 #include <AL/alext.h>
+#endif
 
 class OpenALAudioDevice : public AudioDevice
 {
@@ -31,6 +41,22 @@ public:
 		mixBufferCount = std::clamp(mixAheadMs / 10, 2, 25);
 		stereo = inStereo;
 
+#ifdef DXE_AUDIO_SDL3
+		// SDL's default playback device, which SDL moves to a new default
+		// itself, as a stream of stereo float frames at the mixing rate,
+		// which SDL converts to the device's; closed again before a failure
+		// is thrown, as OpenAL's below
+		if (!SDL_InitSubSystem(SDL_INIT_AUDIO))
+			Exception::Throw(std::string("Failed to initialize SDL's audio: ") + SDL_GetError());
+		const SDL_AudioSpec spec = { SDL_AUDIO_F32, 2, inFrequency };
+		sdlStream = SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &spec, nullptr, nullptr);
+		if (sdlStream == nullptr)
+		{
+			std::string error = SDL_GetError();
+			SDL_QuitSubSystem(SDL_INIT_AUDIO);
+			Exception::Throw("Failed to open SDL's audio device: " + error);
+		}
+#else
 		// Init OpenAL, on the system's default device
 		alDevice = alcOpenDevice(NULL);
 		if (alDevice == nullptr)
@@ -70,6 +96,7 @@ public:
 		}
 		canTellConnected = alcIsExtensionPresent(alDevice, "ALC_EXT_disconnect") == ALC_TRUE;
 		WatchDefaultDevice();
+#endif
 
 		// Deus Ex's sounds are mixed as Galaxy mixes them, in Galaxy's 32
 		// channel records, and the music added to them, the output streamed
@@ -83,11 +110,16 @@ public:
 	~OpenALAudioDevice()
 	{
 		StopMixStream();
+#ifdef DXE_AUDIO_SDL3
+		SDL_DestroyAudioStream(sdlStream);
+		SDL_QuitSubSystem(SDL_INIT_AUDIO);
+#else
 		if (eventCallback)
 			eventCallback(nullptr, nullptr);
 
 		alcDestroyContext(alContext);
 		alcCloseDevice(alDevice);
+#endif
 	}
 
 	int GetTotalChannels() override
@@ -428,6 +460,11 @@ public:
 		DeleteMixSource();
 	}
 
+#ifdef DXE_AUDIO_SDL3
+	// The stream is the output's source, made with the device
+	void CreateMixSource() {}
+	void DeleteMixSource() {}
+#else
 	void CreateMixSource()
 	{
 		alGenSources(1, &alMixSource);
@@ -537,6 +574,7 @@ public:
 		const ALCchar* def = alcGetString(nullptr, ALC_DEFAULT_ALL_DEVICES_SPECIFIER);
 		return !now || !def || std::string(now) == def;
 	}
+#endif
 
 	// A line for the main thread to log (Update)
 	void TellMainThread(std::string note)
@@ -556,6 +594,31 @@ public:
 			LogMessage(note);
 	}
 
+#ifdef DXE_AUDIO_SDL3
+	// The stream kept as many 10 ms blocks ahead as OpenAL's queue holds
+	// (Latency's), each one mixed as OpenAL's are, the device started once
+	// the first are in
+	void MixThreadMain()
+	{
+		std::vector<float> block(mixBufferFrames * 2);
+		const int blockBytes = (int)(block.size() * sizeof(float));
+		bool started = false;
+		while (!mixExit)
+		{
+			using namespace std::chrono_literals;
+			while (SDL_GetAudioStreamQueued(sdlStream) < blockBytes * mixBufferCount)
+			{
+				mixer->Mix(block.data(), mixBufferFrames);
+				MixMusic(block.data(), mixBufferFrames);
+				if (!SDL_PutAudioStreamData(sdlStream, block.data(), blockBytes))
+					break;
+			}
+			if (!started)
+				started = SDL_ResumeAudioStreamDevice(sdlStream);
+			std::this_thread::sleep_for(2ms);
+		}
+	}
+#else
 	void MixThreadMain()
 	{
 		std::vector<float> block(mixBufferFrames * 2);
@@ -659,13 +722,18 @@ public:
 			std::this_thread::sleep_for(2ms);
 		}
 	}
+#endif
 
+#ifdef DXE_AUDIO_SDL3
+	SDL_AudioStream* sdlStream = nullptr;
+#else
 	ALCdevice* alDevice = nullptr;
 	ALCcontext* alContext = nullptr;
 	ALCint contextAttribs[9] = {};      // the context's, for a device opened again
 	bool canTellConnected = false;      // ALC_EXT_disconnect's ALC_CONNECTED answers
 	LPALCEVENTCALLBACKSOFT eventCallback = nullptr;   // set while the default device's changes are asked for
 	std::atomic<bool> defaultChanged{ false };        // raised by OpenAL Soft's thread, taken by the mixing one
+#endif
 
 	// Deus Ex's mixer, the sounds it holds, and its output
 	std::unique_ptr<GalaxyMixer> mixer;
@@ -683,8 +751,10 @@ public:
 	size_t heldMp3Bytes = 0;
 	uint64_t useClock = 0;
 	uint64_t lastUpdateUse = 0;
+#ifndef DXE_AUDIO_SDL3
 	ALuint alMixSource = 0;
 	Array<ALuint> alMixBuffers;
+#endif
 	int mixBufferFrames = 0;
 	int mixBufferCount = 4;
 	bool stereo = true;
@@ -724,6 +794,14 @@ std::unique_ptr<AudioDevice> AudioDevice::Create(int frequency, int numVoices, i
 	return std::make_unique<OpenALAudioDevice>(frequency, numVoices, mixAheadMs, stereo);
 }
 
+#ifdef DXE_AUDIO_SDL3
+// No microphone through SDL3's output: RECORDSOUND records nothing, as with
+// a microphone that will not open
+std::unique_ptr<AudioCapture> AudioCapture::Open(int frequency, int samples)
+{
+	return nullptr;
+}
+#else
 class OpenALAudioCapture : public AudioCapture
 {
 public:
@@ -759,6 +837,7 @@ std::unique_ptr<AudioCapture> AudioCapture::Open(int frequency, int samples)
 	alcCaptureStart(device);
 	return std::make_unique<OpenALAudioCapture>(device);
 }
+#endif
 
 // The device of a machine with no sound output: nothing is mixed or heard,
 // and every voice is free, as no sound plays where the original's engine
