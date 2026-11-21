@@ -17,10 +17,10 @@ void UPalette::Load(ObjectStream* stream)
 	if (stream->GetVersion() < 66)
 	{
 		for (uint32_t& c : Colors)
-			c |= 0xff000000;
+			c |= LittleEndian(0xff000000u);
 	}
 	if (Colors.size() < 256)
-		Colors.resize(256, 0xff000000);
+		Colors.resize(256, LittleEndian(0xff000000u));
 }
 
 void UPalette::Save(PackageStreamWriter* stream)
@@ -41,9 +41,10 @@ uint8_t UPalette::FindBestColor(const Color& color) const
 	int bestdist = 257 * 257 + 257 * 257 + 257 * 257;
 	for (int color = 0; color < count; color++)
 	{
-		int sr = (palette[color] & 0xff);
-		int sg = ((palette[color] >> 8) & 0xff);
-		int sb = ((palette[color] >> 16) & 0xff);
+		uint32_t c = LittleEndian(palette[color]);
+		int sr = (c & 0xff);
+		int sg = ((c >> 8) & 0xff);
+		int sb = ((c >> 16) & 0xff);
 		int x = r - sr;
 		int y = g - sg;
 		int z = b - sb;

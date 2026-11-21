@@ -171,7 +171,8 @@ bool LightSystem::UpdateFogmapTexture(uint32_t* dest, UModel* model, const Coord
 		uint32_t blue = (uint32_t)clamp(src[i].b, 0.0f, 127.0f);
 		uint32_t alpha = (uint32_t)clamp(src[i].a, 0.0f, 127.0f);
 
-		dest[i] = (alpha << 24) | (red << 16) | (green << 8) | blue;
+		// BGRA8's bytes, B, G, R, A in memory: the word little endian
+		dest[i] = LittleEndian((alpha << 24) | (red << 16) | (green << 8) | blue);
 	}
 #endif
 	return true;

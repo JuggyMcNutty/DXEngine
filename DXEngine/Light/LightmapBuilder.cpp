@@ -462,7 +462,8 @@ float LightmapBuilder::GlobalLighting(UActor* light, float brightness, vec3* col
 			double turns = time * 35.0 / std::max((int)light->LightPeriod(), 1) + light->LightPhase();
 			index = (uint8_t)(int64_t)(turns * 256.0) % 255;
 		}
-		uint32_t c = palette->Colors[std::min(index, (int)palette->Colors.size() - 1)];
+		// R, G, B, A in memory: the word's value little endian (UPalette.h)
+		uint32_t c = LittleEndian(palette->Colors[std::min(index, (int)palette->Colors.size() - 1)]);
 		vec3 rgb((float)(c & 0xff), (float)((c >> 8) & 0xff), (float)((c >> 16) & 0xff));
 		if (color)
 		{

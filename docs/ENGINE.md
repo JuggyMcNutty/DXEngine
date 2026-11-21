@@ -375,7 +375,10 @@ By area, as the code stands. Each device's numbers are its port's, such as
   (`DXEngine/Utils/ByteOrder.h`), nothing on a little-endian machine: the typed reads and writes
   of a file, a package and an object's stream, and the places that take a struct whole -- a
   mesh's packed vertices, a WAV's 16-bit samples for Low Sound Quality, a demo's packet headers,
-  a 565 texture's words for the GPU, the software device's texels and shots. The script's
+  a 565 texture's words for the GPU, the software device's texels and shots; a palette's
+  colours, R, G, B and A in memory, read or made as words by shifts (a light's palette colour,
+  the nearest colour of one, a snapshot's grey ramp), as the canvas's RGBA images made BGRA
+  are, and the low-quality fog map's texels. The script's
   bytecode is the engine's own copy, written in the machine's order as it loads. A script
   struct's bool that native code reads -- a particle's and a laser beam's `bActive`, an
   alliance's `bPermanent` -- is the first bit of its word by its mask, as a `UBoolProperty`
