@@ -1051,6 +1051,9 @@ if(XSDK)
 	add_custom_command(TARGET DXEngine POST_BUILD
 		COMMAND python3 "${XSDK_ROOT}/tools/elf2xex.py" --title-id 0x4458454E --title-name DXEngine
 			"$<TARGET_FILE:DXEngine>" "$<TARGET_FILE_DIR:DXEngine>/DXEngine.xex"
+		COMMAND ${CMAKE_COMMAND} -DHEADER=${DXE_VERSION_DIR}/dxe_version.h
+			-DSOURCE=${CMAKE_CURRENT_SOURCE_DIR}/DXEngine/GameApp.cpp
+			-DOUT=$<TARGET_FILE_DIR:DXEngine>/DXEngine.version -P ${CMAKE_CURRENT_SOURCE_DIR}/cmake/xbox360_version.cmake
 		VERBATIM)
 endif()
 

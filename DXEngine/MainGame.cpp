@@ -131,6 +131,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int)
 
 #include <xsdk/xam.h>
 #include <xsdk/thread.h>
+#include "LauncherLine.h"
+#include <cerrno>
 #include <pthread.h>
 #include <algorithm>
 #include <cstdlib>
@@ -145,7 +147,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int)
 // xsdk takes as its own and the C++ library alone splits a path at
 // (game:\Game, game:/Game). A word --env=NAME=VALUE, the console's alone,
 // sets that variable of the environment the console has none of, for the
-// engine's development switches (DXE_VK_TRACE, DXE_VK_NO_BINDLESS, ...).
+// engine's development switches (DXE_VK_TRACE, DXE_VK_NO_BINDLESS, ...);
+// --return-to=<title>, DXLauncher's, names the title the engine starts again
+// as it ends, the hand-back its launch data (EngineThread).
 static Array<std::string> ConsoleArgs()
 {
 	std::string text;
@@ -173,6 +177,8 @@ static Array<std::string> ConsoleArgs()
 		size_t equals = word.find('=', 6);
 		if (word.compare(0, 6, "--env=") == 0 && equals != std::string::npos)
 			setenv(word.substr(6, equals - 6).c_str(), word.substr(equals + 1).c_str(), 1);
+		else if (word.compare(0, 12, "--return-to=") == 0)
+			LauncherLine::Get().SetReturnTo(word.substr(12));
 		else if (!word.empty())
 			args.push_back(word);
 		at = end + 1;
@@ -199,6 +205,18 @@ static void* EngineThread(void* result)
 			xsdk_thread_set_priority(XSDK_CURRENT_THREAD, XSDK_PRIORITY_MIN, nullptr);
 		GameApp app;
 		*(int*)result = app.main(args);
+		// The hand-back: DXLauncher's title started again, its launch data
+		// the lines the launcher's line kept (hello, ready, a relaunch) and
+		// how the engine ended, as DXLauncher's wait on the game takes them
+		// on a desktop (its platform/xbox360/process.c); returns only where
+		// the title cannot start
+		const std::string& returnTo = LauncherLine::Get().ReturnTo();
+		if (!returnTo.empty())
+		{
+			std::string data = LauncherLine::Get().Kept() + "status " + std::to_string(*(int*)result) + "\n";
+			xsdk_launch(returnTo.c_str(), data.data(), data.size());
+			std::cout << "The launcher's title did not start: " << returnTo << ": " << strerror(errno) << std::endl;
+		}
 	}
 	catch (const std::exception& e)
 	{

@@ -414,7 +414,13 @@ By area, as the code stands. Each device's numbers are its port's, such as
   too, each line given 2 ms to leave), and a heartbeat every 100 ms from the last hardware
   thread, with the trace's line count and the title's free memory: xsdk sends the log over UDP
   to the PC that `net_log.txt` beside the title names, the heartbeat to the port after, so that
-  a hang that takes the whole console leaves its last steps on the PC. Its folder is `game:/`,
+  a hang that takes the whole console leaves its last steps on the PC. A word
+  `--return-to=<title>`, DXLauncher's, names the title the engine starts again as it ends,
+  which ended itself to start the engine: the launcher's line keeps what it would send (`hello`,
+  `ready`, `relaunch <line>`), and those lines and `status <code>` are that title's launch data,
+  the hand-back (`MainGame.cpp`, `LauncherLine`). The console's build writes `DXEngine.version`
+  beside the title, what `--version` prints (`cmake/xbox360_version.cmake`), which DXLauncher
+  reads there in its place: no title runs another and waits for it. Its folder is `game:/`,
   and its home without `--userdir` `game:/DXEngine`. No signals; the computer's name is
   `XBOX360`, `PRIMARYNET`'s address XAM's, and `inet_addr` the engine's own, newlib having none.
   Its keyboard is XAM's (`DXEngine/Xbox360/ScreenKeyboard.cpp`): an editable edit window that

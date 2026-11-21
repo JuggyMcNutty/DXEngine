@@ -27,6 +27,9 @@ LauncherLine& LauncherLine::Get()
 
 bool LauncherLine::Open()
 {
+#ifdef __XSDK__
+	return !returnTo.empty();
+#endif
 	if (tried)
 		return handle >= 0;
 	tried = true;
@@ -107,6 +110,10 @@ void LauncherLine::Send(const std::string& line)
 {
 	if (!Open())
 		return;
+#ifdef __XSDK__
+	kept += line + "\n";
+	return;
+#endif
 	std::string data = line + "\n";
 #ifndef _WIN32
 	if (send((int)handle, data.data(), data.size(), MSG_NOSIGNAL) < 0)
@@ -137,6 +144,9 @@ void LauncherLine::Poll(const std::function<void(const std::string&)>& onLine)
 {
 	if (!Open())
 		return;
+#ifdef __XSDK__
+	return;
+#endif
 	char buffer[1024];
 	for (;;)
 	{

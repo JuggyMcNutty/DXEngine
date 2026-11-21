@@ -33,6 +33,16 @@ public:
 	// Each whole line that has come in, to onLine; never waits.
 	void Poll(const std::function<void(const std::string&)>& onLine);
 
+#ifdef __XSDK__
+	// The Xbox 360 runs one title at a time: DXLauncher's title names itself
+	// (--return-to=, MainGame.cpp) and ends, and the line is the lines the
+	// engine would send, kept, which the engine hands back as it ends, the
+	// launch data of the launcher's title started again; none come in.
+	void SetReturnTo(const std::string& title) { returnTo = title; }
+	const std::string& ReturnTo() const { return returnTo; }
+	const std::string& Kept() const { return kept; }
+#endif
+
 private:
 	bool Open();
 	void Send(const std::string& line);
@@ -41,4 +51,8 @@ private:
 	intptr_t handle = -1;
 	bool tried = false;
 	std::string pending;
+#ifdef __XSDK__
+	std::string returnTo;
+	std::string kept;
+#endif
 };
