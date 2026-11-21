@@ -25,10 +25,7 @@
 #include "Utils/Exception.h"
 #include "Utils/ScriptString.h"
 
-// Every port is little endian, as the packages are: nothing to swap
-#define BSWAP16(i) i
-#define BSWAP32(i) i
-#define BSWAP64(i) i
+#include "Utils/ByteOrder.h"
 
 #if (defined(_MSC_VER) && (defined(_M_IX86) || defined(_M_X64))) || ((defined(__i386__) || defined(__x86_64__) || defined(__e2k__)) && defined(__SSE2__))
 #define USE_SSE2

@@ -198,8 +198,22 @@ static void Convert(TextureFormat format, const UnrealMipmap& src, const Texture
 	}
 	case TextureFormat::BGRA8:
 	{
+		// Its bytes the texels' 0xAARRGGBB on a little-endian machine; packed
+		// one by one on a big-endian one
 		for (int row = y; row < y + h; row++)
+		{
+#ifdef DXE_BIG_ENDIAN
+			uint32_t* out = dest.Row(row);
+			const uint8_t* line = data + (size_t)row * width * 4;
+			for (int col = x; col < x + w; col++)
+			{
+				const uint8_t* p = line + col * 4;    // B, G, R, A
+				out[col] = PackBGRA(p[2], p[1], p[0], p[3]);
+			}
+#else
 			std::memcpy(dest.Row(row) + x, data + ((size_t)row * width + x) * 4, (size_t)w * 4);
+#endif
+		}
 		break;
 	}
 	case TextureFormat::RGBA32_F:

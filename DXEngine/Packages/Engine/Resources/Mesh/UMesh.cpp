@@ -21,7 +21,7 @@ void UMesh::Load(ObjectStream* stream)
 			int16_t x, y, z, padding;
 		} packedvertex;
 		stream->ReadBytes(&packedvertex, sizeof(DeusExVertex));
-		vec3 vertex = { (float)packedvertex.x, (float)packedvertex.y, (float)packedvertex.z };
+		vec3 vertex = { (float)LittleEndian(packedvertex.x), (float)LittleEndian(packedvertex.y), (float)LittleEndian(packedvertex.z) };
 		Verts.push_back(vertex);
 	}
 	if (stream->GetVersion() > 61 && stream->Tell() != VertsSkipOffset)
@@ -262,9 +262,10 @@ void UMesh::Save(PackageStreamWriter* stream)
 			{
 				int16_t x, y, z, padding;
 			} packedvertex;
-			packedvertex.x = (int)std::round(v.x);
-			packedvertex.y = (int)std::round(v.y);
-			packedvertex.z = (int)std::round(v.z);
+			packedvertex.x = LittleEndian((int16_t)std::round(v.x));
+			packedvertex.y = LittleEndian((int16_t)std::round(v.y));
+			packedvertex.z = LittleEndian((int16_t)std::round(v.z));
+			packedvertex.padding = 0;
 			stream->WriteBytes(&packedvertex, sizeof(DeusExVertex));
 		}
 	}

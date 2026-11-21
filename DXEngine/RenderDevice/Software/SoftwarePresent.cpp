@@ -261,5 +261,9 @@ void SoftwarePresent::ReadPixels(SoftwareFrame& frame, uint8_t* dest, bool gamma
 			MapRow(frame.ColorRow(y), line, frame.Width);
 		else
 			std::memcpy(line, frame.ColorRow(y), (size_t)frame.Width * 4);
+		// The bytes B, G, R, A, as a 0xAARRGGBB word is on a little-endian
+		// machine
+		for (int x = 0; x < frame.Width; x++)
+			line[x] = LittleEndian(line[x]);
 	}
 }

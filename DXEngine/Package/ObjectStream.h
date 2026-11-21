@@ -32,10 +32,11 @@ public:
 	uint32_t Remaining() const { return (uint32_t)(size - pos); }
 
 	int8_t ReadInt8() { int8_t t; ReadBytes(&t, 1); return t; }
-	int16_t ReadInt16() { int16_t t; ReadBytes(&t, 2); return t; }
-	int32_t ReadInt32() { int32_t t; ReadBytes(&t, 4); return t; }
-	int64_t ReadInt64() { int64_t t; ReadBytes(&t, 8); return t; }
-	float ReadFloat() { float t; ReadBytes(&t, 4); return t; }
+	// Little endian, as the package is (Utils/ByteOrder.h)
+	int16_t ReadInt16() { int16_t t; ReadBytes(&t, 2); return LittleEndian(t); }
+	int32_t ReadInt32() { int32_t t; ReadBytes(&t, 4); return LittleEndian(t); }
+	int64_t ReadInt64() { int64_t t; ReadBytes(&t, 8); return LittleEndian(t); }
+	float ReadFloat() { float t; ReadBytes(&t, 4); return LittleEndian(t); }
 
 	uint8_t ReadUInt8() { return ReadInt8(); }
 	uint16_t ReadUInt16() { return ReadInt16(); }

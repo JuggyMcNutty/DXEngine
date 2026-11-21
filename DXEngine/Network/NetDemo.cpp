@@ -158,6 +158,8 @@ void NetDemoDriver::TickDispatch(float deltaTime)
 		int32_t size = 0;
 		uint8_t data[576];
 		bool header = fread(&frame, 4, 1, File) == 1 && fread(&time, 8, 1, File) == 1;
+		frame = LittleEndian(frame);
+		time = LittleEndian(time);
 		if (header)
 		{
 			if (TimeBased ? time > Time : frame > FrameNum)
@@ -191,8 +193,8 @@ void NetDemoDriver::TickDispatch(float deltaTime)
 			}
 		}
 
-		bool read = header && fread(&size, 4, 1, File) == 1 && size >= 0 && size <= (int32_t)sizeof(data) &&
-			fread(data, 1, (size_t)size, File) == (size_t)size;
+		bool read = header && fread(&size, 4, 1, File) == 1 && (size = LittleEndian(size)) >= 0 &&
+			size <= (int32_t)sizeof(data) && fread(data, 1, (size_t)size, File) == (size_t)size;
 		if (!read)
 		{
 			LogMessage("Failed to read demo file packet");
@@ -210,9 +212,10 @@ void NetDemoDriver::LowLevelSend(NetConnection* connection, const uint8_t* data,
 {
 	if (ServerConnection || !File)
 		return;
-	int32_t frame = FrameNum;
-	double time = Time;
-	int32_t size = count;
+	// Little endian, as the original writes a demo (Utils/ByteOrder.h)
+	int32_t frame = LittleEndian((int32_t)FrameNum);
+	double time = LittleEndian((double)Time);
+	int32_t size = LittleEndian((int32_t)count);
 	fwrite(&frame, 4, 1, File);
 	fwrite(&time, 8, 1, File);
 	fwrite(&size, 4, 1, File);

@@ -55,13 +55,16 @@ public:
 class TextureUploader_Simple : public TextureUploader
 {
 public:
-	TextureUploader_Simple(VkFormat format, int bytesPerPixel) : TextureUploader(format), BytesPerPixel(bytesPerPixel) { }
+	// words16: the texels one 16-bit word each, a packed format, which Vulkan
+	// takes in the host's byte order and the package holds little endian
+	TextureUploader_Simple(VkFormat format, int bytesPerPixel, bool words16 = false) : TextureUploader(format), BytesPerPixel(bytesPerPixel), Words16(words16) { }
 
 	int GetUploadSize(int x, int y, int w, int h) override;
 	void UploadRect(void* dst, UnrealMipmap* mip, int x, int y, int w, int h, TextureColor* palette, bool masked) override;
 
 private:
 	int BytesPerPixel;
+	bool Words16;
 };
 
 class TextureUploader_4x4Block : public TextureUploader

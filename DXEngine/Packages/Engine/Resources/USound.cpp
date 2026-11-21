@@ -82,15 +82,18 @@ static void LowerSoundQuality(Array<uint8_t>& wav)
 		return;
 
 	uint8_t* bytes = &wav[data + 8];
-	int16_t* words = reinterpret_cast<int16_t*>(bytes);
+	// Its 16-bit samples little endian, as the WAV holds them, whatever the
+	// machine
+	auto word = [&](uint32_t i) { return (int)(int16_t)(uint16_t)(bytes[2 * i] | (bytes[2 * i + 1] << 8)); };
+	auto putWord = [&](uint32_t i, int v) { bytes[2 * i] = (uint8_t)v; bytes[2 * i + 1] = (uint8_t)((unsigned)v >> 8); };
 	uint32_t newSize = size;
 	if (to8 && halve)
 	{
 		uint32_t count = size / 4;
-		int prev = words[0], error = 0;
+		int prev = word(0), error = 0;
 		for (uint32_t i = 0; i < count; i++)
 		{
-			int cur = words[2 * i], next = words[2 * i + 1];
+			int cur = word(2 * i), next = word(2 * i + 1);
 			int sum = next + cur + prev + cur + 0x20000 + error;
 			prev = next;
 			int out = (sum + 512) & (int)0xFFFFFC00;
@@ -109,7 +112,7 @@ static void LowerSoundQuality(Array<uint8_t>& wav)
 		int error = 0;
 		for (uint32_t i = 0; i < count; i++)
 		{
-			int sum = error + words[i] + 0x8000;
+			int sum = error + word(i) + 0x8000;
 			int out = (sum + 127) & ~0xFF;
 			if (out > 65280)
 				out = 65280;
@@ -122,14 +125,14 @@ static void LowerSoundQuality(Array<uint8_t>& wav)
 	else if (bits == 16)
 	{
 		uint32_t count = size / 4;
-		int prev = words[0], error = 0;
+		int prev = word(0), error = 0;
 		for (uint32_t i = 0; i < count; i++)
 		{
-			int cur = words[2 * i], next = words[2 * i + 1];
+			int cur = word(2 * i), next = word(2 * i + 1);
 			int sum = next + cur + prev + cur + 0x20000 + error;
 			prev = next;
 			int out = (sum + 2) & 0x3FFFC;
-			words[i] = (int16_t)(uint16_t)((out >> 2) + 0x8000);
+			putWord(i, (out >> 2) + 0x8000);
 			error = sum - out;
 		}
 		newSize = 2 * count;

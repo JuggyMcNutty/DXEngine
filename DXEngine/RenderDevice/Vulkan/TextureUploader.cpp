@@ -20,7 +20,7 @@ TextureUploader* TextureUploader::GetUploader(TextureFormat format, VkPhysicalDe
 		// own light and fog maps (RGBA32_F).
 		Uploaders[TextureFormat::P8].reset(new TextureUploader_P8());
 		Uploaders[TextureFormat::BGRA8_LM].reset(new TextureUploader_BGRA8_LM());
-		Uploaders[TextureFormat::R5G6B5].reset(new TextureUploader_Simple(VK_FORMAT_R5G6B5_UNORM_PACK16, 2));
+		Uploaders[TextureFormat::R5G6B5].reset(new TextureUploader_Simple(VK_FORMAT_R5G6B5_UNORM_PACK16, 2, true));
 		// DXT1 with its alpha bit, which some textures use.
 		Uploaders[TextureFormat::BC1].reset(new TextureUploader_4x4Block(VK_FORMAT_BC1_RGBA_UNORM_BLOCK, 8));
 		Uploaders[TextureFormat::RGB8].reset(new TextureUploader_Simple(VK_FORMAT_R8G8B8_UNORM, 3));
@@ -199,6 +199,15 @@ void TextureUploader_Simple::UploadRect(void* d, UnrealMipmap* mip, int x, int y
 	for (int i = 0; i < h; i++)
 	{
 		memcpy(dst, src, size);
+#ifdef DXE_BIG_ENDIAN
+		if (Words16)
+		{
+			for (int j = 0; j < size; j += 2)
+				std::swap(dst[j], dst[j + 1]);
+		}
+#else
+		(void)Words16;
+#endif
 		dst += size;
 		src += pitch;
 	}

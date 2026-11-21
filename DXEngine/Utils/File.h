@@ -56,12 +56,13 @@ public:
 
 	uint8_t read_uint8() { uint8_t v; read(&v, sizeof(uint8_t)); return v; }
 	int8_t read_int8() { int8_t v; read(&v, sizeof(int8_t)); return v; }
-	uint16_t read_uint16() { uint16_t v; read(&v, sizeof(uint16_t)); return v; }
-	int16_t read_int16() { int16_t v; read(&v, sizeof(int16_t)); return v; }
-	uint32_t read_uint32() { uint32_t v; read(&v, sizeof(uint32_t)); return v; }
-	int32_t read_int32() { int32_t v; read(&v, sizeof(int32_t)); return v; }
-	uint64_t read_uint64() { uint64_t v; read(&v, sizeof(uint64_t)); return v; }
-	int64_t read_int64() { int64_t v; read(&v, sizeof(int64_t)); return v; }
+	// Little endian, as the game's files are (Utils/ByteOrder.h)
+	uint16_t read_uint16() { uint16_t v; read(&v, sizeof(uint16_t)); return LittleEndian(v); }
+	int16_t read_int16() { int16_t v; read(&v, sizeof(int16_t)); return LittleEndian(v); }
+	uint32_t read_uint32() { uint32_t v; read(&v, sizeof(uint32_t)); return LittleEndian(v); }
+	int32_t read_int32() { int32_t v; read(&v, sizeof(int32_t)); return LittleEndian(v); }
+	uint64_t read_uint64() { uint64_t v; read(&v, sizeof(uint64_t)); return LittleEndian(v); }
+	int64_t read_int64() { int64_t v; read(&v, sizeof(int64_t)); return LittleEndian(v); }
 
 	virtual ~File() = default;
 	virtual int64_t size() = 0;
