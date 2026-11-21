@@ -82,33 +82,23 @@ void TextureUploader_P8::UploadRect(void* d, UnrealMipmap* mip, int x, int y, in
 			greys[i] = TextureColor(i, i, i, 255);
 		palette = greys;
 	}
+	// The palette as words, colour 0 cleared where masked: a texel one load
+	// and one store, where a struct of four bytes is copied a byte at a time
+	// by a compiler that may not take it as word-aligned (the Xbox 360's,
+	// -mstrict-align), four stores a texel into the GPU's memory. Copied as
+	// bytes, the words keep the colours' order on either byte order.
+	uint32_t words[256];
+	memcpy(words, palette, sizeof(words));
+	if (masked)
+		words[0] = 0;
 	int pitch = mip->Width;
 	uint8_t* src = mip->Data.data() + x + y * pitch;
-	TextureColor* Ptr = (TextureColor*)d;
-	if (masked)
+	uint32_t* Ptr = (uint32_t*)d;
+	for (int i = 0; i < h; i++)
 	{
-		TextureColor translucent(0, 0, 0, 0);
-		for (int i = 0; i < h; i++)
-		{
-			for (int j = 0; j < w; j++)
-			{
-				int idx = src[j];
-				*Ptr++ = (idx != 0) ? palette[idx] : translucent;
-			}
-			src += pitch;
-		}
-	}
-	else
-	{
-		for (int i = 0; i < h; i++)
-		{
-			for (int j = 0; j < w; j++)
-			{
-				int idx = src[j];
-				*Ptr++ = palette[idx];
-			}
-			src += pitch;
-		}
+		for (int j = 0; j < w; j++)
+			*Ptr++ = words[src[j]];
+		src += pitch;
 	}
 }
 

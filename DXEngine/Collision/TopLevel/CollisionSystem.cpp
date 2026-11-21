@@ -243,10 +243,14 @@ void CollisionSystem::RefileMovers(const std::function<bool(UMover*)>& shown)
 {
 	if (!Level || !Tracker.Active())
 		return;
+	// A brush first: the cast looks the type up, which a frame of every
+	// actor's cost the Xbox 360 a percent of its time
 	for (UActor* actor : Level->Actors)
 	{
+		if (!actor || !actor->Brush())
+			continue;
 		UMover* mover = UObject::TryCast<UMover>(actor);
-		if (mover && !mover->bStatic() && mover->Brush() && shown(mover))
+		if (mover && !mover->bStatic() && shown(mover))
 			Tracker.Update(mover);
 	}
 }
