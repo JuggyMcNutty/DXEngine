@@ -14,11 +14,17 @@ What matches the original and what differs is
 
 ## How it is kept
 
-- **Pinned in the workspace.** Port Ex Machina's `ENGINE-PIN.txt` names the one commit the ports
-  build, and its `scripts/engine.sh` fetches, checks, builds and pins the clone
+- **Pinned in the workspace.** Port Ex Machina's `ENGINE-PIN.txt` names the commit of `main` the
+  ports build, and its `scripts/engine.sh` fetches, checks, builds and pins the clone
   ([the repositories](https://github.com/JuggyMcNutty/port-ex-machina/blob/main/docs/DEVELOPMENT.md#the-repositories)).
   Builds go to `build/<port>/engine` in the parent folder of the repositories, never into the
   clone.
+- **A branch for a port with code of its own.** A port whose engine needs code the other ports
+  must not carry -- a console's build, display and GPU -- has a branch named after it, `xbox360`
+  the Xbox 360's, pinned on a line of its own and checked out beside the clone,
+  `DXEngine-<branch>/`. It holds that code alone and merges `main` at each pin; a change that
+  serves every port goes on `main`
+  ([an engine branch](https://github.com/JuggyMcNutty/port-ex-machina/blob/main/docs/PORTING.md#an-engine-branch)).
 - **A hard fork.** Not in Surreal Engine's fork network; nothing is merged from it or sent to
   it; a fix worth having is ported by hand, as a commit of DXEngine's own. The two differ at the
   core, and Surreal Engine's contribution rules do not apply here.
