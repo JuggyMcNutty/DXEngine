@@ -379,10 +379,17 @@ By area, as the code stands. Each device's numbers are its port's, such as
   bytecode is the engine's own copy, written in the machine's order as it loads.
 - **The Xbox 360** (this branch, `xbox360`; the port's `engine.cmake` on DXLauncher's `xbox360`
   branch): a title, `DXEngine.xex`, built by xsdk's toolchain (CMake's `XSDK`) and packed by its
-  `elf2xex` under a title ID of its own. The title's stack size is every thread's there, each
-  stack committed whole: the title keeps xsdk's 1 MB, and the engine runs on a thread of its own
-  with the scripts' 16 MB, the main thread waiting on it. A thread starts on its maker's hardware
-  thread there: the software device's workers move to one each. Its Vulkan is vulkan4xenon's,
+  `elf2xex` under a title ID of its own. Everything in it is built with `-mstrict-align`: GCC
+  otherwise merges two 32-bit stores into one 64-bit `std` wherever it knows a word's alignment
+  alone, and one into the GPU's write-combined memory at an address not 8-byte aligned raises an
+  alignment exception that hangs the whole console, as the canvas's tiles did, storing their
+  zeros so into the vertex buffer, at the first HUD drawn. The title's stack size is every
+  thread's there, each stack committed whole: the title keeps xsdk's 1 MB, and the engine runs
+  on a thread of its own with the scripts' 16 MB, the main thread waiting on it. A thread starts
+  on its maker's hardware thread there: the software device's workers move to one each. The
+  title's 480 MB hold its GPU's memory too: the Vulkan device's vertex, index and staging
+  buffers take 30 MiB where the desktop's take 148, and the collector's resident figure is the
+  title's pages as the kernel counts them (`MmQueryStatistics`). Its Vulkan is vulkan4xenon's,
   linked in: the port's build renames its entry points `v4x_vk*`, so volk's pointers keep the
   API's names, and volk starts from `v4x_vkGetInstanceProcAddr`. The Vulkan device draws its
   scene in B8G8R8A8 with a D24S8 depth buffer, the only ones vulkan4xenon filters and has, its

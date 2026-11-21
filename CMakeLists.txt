@@ -11,6 +11,17 @@ if(NOT MSVC)
 	set(CXX_WARNING_FLAGS -Wall)
 endif()
 
+# The Xbox 360: no access wider than the alignment GCC can prove, in all of
+# the engine's code and what it builds in. Where it assumes a word's
+# alignment alone, GCC merges two 32-bit stores into one 64-bit std, which
+# in the GPU's write-combined memory at an address not 8-byte aligned raises
+# an alignment exception that takes the whole console down: the canvas's
+# tiles stored their zeros so into the vertex buffer, and the first HUD hung
+# it (xsdk:CLAUDE.md, writes to memory the GPU reads).
+if(XSDK)
+	add_compile_options(-mstrict-align)
+endif()
+
 add_subdirectory(Thirdparty/openmpt)
 add_subdirectory(DXGPU)
 add_subdirectory(DXWidgets)

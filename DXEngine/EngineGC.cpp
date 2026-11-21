@@ -28,6 +28,9 @@
 #include "Packages/Engine/Subsystems/UDXEngineNetworkDevice.h"
 #include "Packages/DeusEx/UDeusExLevelInfo.h"
 #include "Packages/DeusEx/UDeusExSaveInfo.h"
+#ifdef __XSDK__
+#include <xsdk/kernel.h>
+#endif
 #include "Packages/Extension/Windows/UGC.h"
 #include "Packages/Extension/Windows/TabGroup/URootWindow.h"
 #include "Network/NetDriver.h"
@@ -176,6 +179,17 @@ static size_t ResidentBytes()
 	if (!GetProcessMemoryInfo(GetCurrentProcess(), &counters, sizeof(counters)))
 		return 0;
 	return counters.WorkingSetSize;
+#elif defined(__XSDK__)
+	// The title's pages in use, 4 KB each, as the kernel counts them of its
+	// 480 MB: its heap, image, stacks and physical memory, the GPU's among it
+	MM_QUERY_STATISTICS_RESULT memory = {};
+	memory.size = sizeof(memory);
+	if (!NT_SUCCESS(MmQueryStatistics(&memory)))
+		return 0;
+	const MM_QUERY_STATISTICS_SECTION& title = memory.title;
+	size_t pages = (size_t)title.physical_pages + title.pool_pages + title.stack_pages + title.image_pages +
+		title.heap_pages + title.virtual_pages + title.page_table_pages + title.cache_pages;
+	return pages * 4096;
 #else
 	return 0;
 #endif
