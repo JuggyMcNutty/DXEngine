@@ -6978,6 +6978,14 @@ void Engine::ToggleFullscreen()
 {
 	bool isFullscreen = window->IsFullscreen();
 	LogMessage(isFullscreen ? "EndFullscreen" : "AttemptFullscreen");
+#ifdef __XSDK__
+	// The Xbox 360's display has its one mode, the game full screen on it:
+	// the toggle, and ENDFULLSCREEN with it, logs as the original's and
+	// changes nothing, where a window's size left the Vulkan device without
+	// a swapchain, vulkan4xenon making one of the display's size alone
+	// (bugs.md REN.99)
+	return;
+#endif
 
 	// Get the resolution to SWITCH TO
 	int width = isFullscreen ? client->WindowedViewportX : client->FullscreenViewportX;
