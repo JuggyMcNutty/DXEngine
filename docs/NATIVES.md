@@ -3401,7 +3401,11 @@ Every other native the scripted runs compare matches the original
   `Attempt to assigned variable through None` after it; a `+=` or `++`
   through None steps a zero and stores nothing (`Vm6Console`: a call, a
   read, a condition, an argument, an assignment, a call's result, `+=` and
-  `++`, the lines alike in both engines).
+  `++`, the lines alike in both engines). The log names a warning by the
+  function it was met in, as the original's `ScriptWarning:` names it, and
+  a native's own line by the one that called it (`DemoPlayConsole`: 162
+  warnings by the same five functions in both engines, `HUDBaseWindow`'s
+  `StyleChanged` the most; `OpsConsole`'s in `NewOps`).
 - **A static array's index out of range** (`Vm6Console`): held to the
   array, the first element or the last, after the original's warning,
   `Accessed array out of bounds (5/3)`.
