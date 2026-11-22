@@ -19,7 +19,18 @@
 
 // Downloaded from https://github.com/lieff/minimp3
 #define MINIMP3_IMPLEMENTATION
+#if defined(__GNUC__) && !defined(__clang__)
+// GCC's -Wstringop-overflow (xsdk's, the Xbox 360's) on a layer III
+// frame's scale factors, iscf[40]: the frame's side info holds their index
+// to 38 -- 39 short bands with no long, 30 after a mixed block's 6 or 8
+// long, else 22 long alone (L3_read_side_info) -- which it cannot see
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wstringop-overflow"
+#endif
 #include "minimp3_ex.h"
+#if defined(__GNUC__) && !defined(__clang__)
+#pragma GCC diagnostic pop
+#endif
 
 #define DR_WAV_IMPLEMENTATION
 #include "dr_wav.h"
