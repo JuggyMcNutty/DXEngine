@@ -87,7 +87,10 @@ void UTexture::Load(ObjectStream* stream)
 	}
 
 	int format = compressed ? GetByte("CompFormat") : GetByte("Format");
-	UsedMipmaps = compressed ? CompressedMipmaps : UncompressedMipmaps;
+	UsedIsCompressed = compressed;
+	Array<UnrealMipmap>& drawn = compressed ? CompressedMipmaps : UncompressedMipmaps;
+	UsedMipmaps = std::move(drawn);
+	drawn.clear();
 	if (format <= (int)TextureFormat::BGRA8)
 	{
 		UsedFormat = (TextureFormat)format;
@@ -128,8 +131,8 @@ const UnrealMipmap* UTexture::P8Mip() const
 {
 	if (UsedFormat == TextureFormat::P8)
 		return UsedMipmaps.empty() ? nullptr : &UsedMipmaps.front();
-	if (const_cast<UTexture*>(this)->Format() == (uint8_t)TextureFormat::P8 && !UncompressedMipmaps.empty())
-		return &UncompressedMipmaps.front();
+	if (const_cast<UTexture*>(this)->Format() == (uint8_t)TextureFormat::P8 && !Uncompressed().empty())
+		return &Uncompressed().front();
 	return nullptr;
 }
 
@@ -137,8 +140,8 @@ void UTexture::Save(PackageStreamWriter* stream)
 {
 	UBitmap::Save(stream);
 
-	stream->WriteUInt8((uint8_t)UncompressedMipmaps.size());
-	for (const UnrealMipmap& mipmap : UncompressedMipmaps)
+	stream->WriteUInt8((uint8_t)Uncompressed().size());
+	for (const UnrealMipmap& mipmap : Uncompressed())
 	{
 		if (stream->GetVersion() > 61)
 			stream->BeginSkipOffset();
@@ -154,8 +157,8 @@ void UTexture::Save(PackageStreamWriter* stream)
 
 	if (HasProperty("bHasComp") && GetBool("bHasComp"))
 	{
-		stream->WriteUInt8((uint8_t)CompressedMipmaps.size());
-		for (UnrealMipmap& mipmap : CompressedMipmaps)
+		stream->WriteUInt8((uint8_t)Compressed().size());
+		for (const UnrealMipmap& mipmap : Compressed())
 		{
 			if (stream->GetVersion() > 61)
 				stream->BeginSkipOffset();
