@@ -374,13 +374,35 @@ static std::string ProcessNumber()
 #endif
 }
 
+// A file's temporary beside it, .<name>.dxe-<process number>, but for its
+// number. On the Xbox 360, whose FATX takes names of 42 characters at most,
+// a name too long for that is cut and its hash put after the cut, so that a
+// file named past 35 characters is written at all (bugs.md ENG.63)
+static std::string TemporaryPrefix(const std::string& name)
+{
+	std::string prefix = "." + name + ".dxe-";
+#ifdef __XSDK__
+	const size_t room = 42 - 10; // a process number's ten digits after it
+	if (prefix.size() > room)
+	{
+		uint32_t hash = 2166136261u; // FNV-1a of the whole name
+		for (unsigned char c : name)
+			hash = (hash ^ c) * 16777619u;
+		char hex[9];
+		std::snprintf(hex, sizeof(hex), "%08x", (unsigned)hash);
+		prefix = "." + name.substr(0, room - 15) + "~" + hex + ".dxe-";
+	}
+#endif
+	return prefix;
+}
+
 // The temporaries of a file's that a write killed before its move left in
 // its folder, .<name>.dxe-<process number>, a name of the engine's own that
 // no other program's temporary bears, removed once a minute old: a live
 // write's lasts a moment
 static void RemoveStaleTemporaries(const fs::path& folder, const std::string& name)
 {
-	const std::string prefix = "." + name + ".dxe-";
+	const std::string prefix = TemporaryPrefix(name);
 	const auto now = fs::file_time_type::clock::now();
 	std::error_code ec;
 	for (const auto& entry : fs::directory_iterator(folder, ec))
@@ -404,7 +426,7 @@ void File::replace_all_bytes(const std::string& filename, const void* data, size
 	const fs::path target = LinkEnd(fs::path(filename));
 	const fs::path folder = target.parent_path();
 	const std::string name = target.filename().string();
-	const std::string tempName = (folder / ("." + name + ".dxe-" + ProcessNumber())).string();
+	const std::string tempName = (folder / (TemporaryPrefix(name) + ProcessNumber())).string();
 
 	std::shared_ptr<File> file;
 	try

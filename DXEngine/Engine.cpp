@@ -41,6 +41,7 @@
 #ifdef __XSDK__
 #include "Xbox360/ServerScreen.h"
 #include "Xbox360/ScreenKeyboard.h"
+#include <xsdk/kernel.h>
 #endif
 #include "Packages/Engine/Actors/Info/UGameInfo.h"
 #include "Packages/Engine/Actors/Info/UZoneInfo.h"
@@ -5352,6 +5353,23 @@ bool Engine::SystemExec(const std::string& line, ExecOutput& out)
 			pagefile = status.ullAvailPageFile;
 			virt = status.ullAvailVirtual;
 			load = (int)status.dwMemoryLoad;
+		}
+#elif defined(__XSDK__)
+		// The title's own, as the kernel counts them of its 480 MB, the GPU's
+		// memory among them (MmQueryStatistics, the collector's figure): its
+		// free pages, no page file, its address space left, and the share in
+		// use (bugs.md ENG.63)
+		MM_QUERY_STATISTICS_RESULT memory = {};
+		memory.size = sizeof(memory);
+		if (NT_SUCCESS(MmQueryStatistics(&memory)))
+		{
+			const MM_QUERY_STATISTICS_SECTION& title = memory.title;
+			uint64_t used = (uint64_t)title.physical_pages + title.pool_pages + title.stack_pages + title.image_pages +
+				title.heap_pages + title.virtual_pages + title.page_table_pages + title.cache_pages;
+			phys = (uint64_t)title.available_pages * 4096;
+			pagefile = phys;
+			virt = title.total_virtual_memory_bytes - std::min(title.reserved_virtual_memory_bytes, title.total_virtual_memory_bytes);
+			load = used + title.available_pages ? (int)(used * 100 / (used + title.available_pages)) : 0;
 		}
 #else
 		uint64_t total = 0, available = 0, swapFree = 0;

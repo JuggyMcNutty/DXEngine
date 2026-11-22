@@ -213,11 +213,24 @@ static void* EngineThread(void* result)
 			xsdk_thread_set_priority(XSDK_CURRENT_THREAD, XSDK_PRIORITY_MIN, nullptr);
 		GameApp app;
 		*(int*)result = app.main(args);
-		// The hand-back: DXLauncher's title started again, its launch data
-		// the lines the launcher's line kept (hello, ready, a relaunch) and
-		// how the engine ended, as DXLauncher's wait on the game takes them
-		// on a desktop (its platform/xbox360/process.c); returns only where
-		// the title cannot start
+	}
+	catch (const std::exception& e)
+	{
+		std::cout << e.what() << std::endl;
+		*(int*)result = 1;
+	}
+	catch (...)
+	{
+		*(int*)result = 1;
+	}
+	// The hand-back, however the engine ended -- an exception thrown as it
+	// reported one, out of memory in the report itself, among them (bugs.md
+	// ENG.63): DXLauncher's title started again, its launch data the lines
+	// the launcher's line kept (hello, ready, a relaunch) and how the engine
+	// ended, as DXLauncher's wait on the game takes them on a desktop (its
+	// platform/xbox360/process.c); returns only where the title cannot start
+	try
+	{
 		const std::string& returnTo = LauncherLine::Get().ReturnTo();
 		if (!returnTo.empty())
 		{
@@ -226,10 +239,8 @@ static void* EngineThread(void* result)
 			std::cout << "The launcher's title did not start: " << returnTo << ": " << strerror(errno) << std::endl;
 		}
 	}
-	catch (const std::exception& e)
+	catch (...)
 	{
-		std::cout << e.what() << std::endl;
-		*(int*)result = 1;
 	}
 	return nullptr;
 }
