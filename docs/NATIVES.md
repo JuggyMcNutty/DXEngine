@@ -858,7 +858,12 @@ drawn on six walls in both engines, the one at 2 units not; with
 `Gap=2.0` every crate counted in both). A sprite whose left edge's pixel is the frame's last column or
 past it has no rectangle and does not count as drawn (`SpriteEdgeConsole`:
 its left edge 2.5 pixels short of the right edge seen in both engines,
-1.75 and 1.25 in neither, where the build before saw them). The walk
+1.75 and 1.25 in neither, where the build before saw them). A spawned
+actor starts as never drawn, its `LastRenderTime` -10 whatever the level's
+time, set before its `PostBeginPlay` as the original's `SpawnActor` sets it
+(Engine.dll `0x10394f60`), so its `LastRendered()` is the level's time and
+10 until it is drawn (`SpriteEdgeConsole`: a sprite not drawn 4 s into the
+level, `drawn 14` in both engines). The walk
 takes a mover's polygons where the brush tracker filed them as surfaces of
 the level's own, an opaque one filling the spans as a wall does, so what
 lies behind a closed door, an actor or a zone portal, counts as hidden

@@ -91,9 +91,6 @@ UActor* UActor::Spawn(UClass* SpawnClass, std::optional<UActor*> SpawnOwner, std
 	actor->OldLocation() = location;
 	actor->Rotation() = rotation;
 	actor->Region().Zone = actor->Level();
-	// The original starts a spawned actor 10 s undrawn; the renderer keeps
-	// it from here.
-	actor->LastRenderTime() = Level()->TimeSeconds() - 10.0f;
 	actor->Index = (int)XLevel()->Actors.size();
 	XLevel()->Actors.push_back(actor);
 	XLevel()->ActorsVersion++;
@@ -115,6 +112,10 @@ UActor* UActor::Spawn(UClass* SpawnClass, std::optional<UActor*> SpawnOwner, std
 
 		actor->InitActorZone();
 
+		// Never drawn: -10, whatever the level's time, as the original's
+		// SpawnActor sets it here, after BeginPlay and before PostBeginPlay
+		// (Engine.dll 0x10394f60); the renderer keeps it from then on.
+		actor->LastRenderTime() = -10.0f;
 		CallEvent(actor, EventName::PostBeginPlay);
 
 		// Deus Ex: spawned into something that stops it (its EncroachingOn
@@ -153,6 +154,8 @@ UActor* UActor::Spawn(UClass* SpawnClass, std::optional<UActor*> SpawnOwner, std
 			}
 		}
 	}
+	else
+		actor->LastRenderTime() = -10.0f;
 
 	return actor;
 }
