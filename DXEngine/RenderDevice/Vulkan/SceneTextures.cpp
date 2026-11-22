@@ -87,7 +87,7 @@ SceneTextures::SceneTextures(VulkanRenderDevice* renderer, int width, int height
 		BloomBlurLevels[level].VTexture = ImageBuilder()
 			.Size(bloomWidth, bloomHeight)
 			.Samples(VK_SAMPLE_COUNT_1_BIT)
-			.Format(SceneFormat)
+			.Format(BloomFormat)
 			.Usage(VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT)
 			.DebugName("BloomVTexture")
 			.Create(renderer->Device.get());
@@ -95,18 +95,18 @@ SceneTextures::SceneTextures(VulkanRenderDevice* renderer, int width, int height
 		BloomBlurLevels[level].HTexture = ImageBuilder()
 			.Size(bloomWidth, bloomHeight)
 			.Samples(VK_SAMPLE_COUNT_1_BIT)
-			.Format(SceneFormat)
+			.Format(BloomFormat)
 			.Usage(VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT)
 			.DebugName("BloomHTexture")
 			.Create(renderer->Device.get());
 
 		BloomBlurLevels[level].VTextureView = ImageViewBuilder()
-			.Image(BloomBlurLevels[level].VTexture.get(), SceneFormat, VK_IMAGE_ASPECT_COLOR_BIT)
+			.Image(BloomBlurLevels[level].VTexture.get(), BloomFormat, VK_IMAGE_ASPECT_COLOR_BIT)
 			.DebugName("BloomVTextureView")
 			.Create(renderer->Device.get());
 
 		BloomBlurLevels[level].HTextureView = ImageViewBuilder()
-			.Image(BloomBlurLevels[level].HTexture.get(), SceneFormat, VK_IMAGE_ASPECT_COLOR_BIT)
+			.Image(BloomBlurLevels[level].HTexture.get(), BloomFormat, VK_IMAGE_ASPECT_COLOR_BIT)
 			.DebugName("BloomHTextureView")
 			.Create(renderer->Device.get());
 	}

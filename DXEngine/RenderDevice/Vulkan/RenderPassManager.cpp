@@ -375,7 +375,7 @@ void RenderPassManager::CreateScreenshotPipeline()
 			.AddDynamicState(VK_DYNAMIC_STATE_VIEWPORT)
 			.AddDynamicState(VK_DYNAMIC_STATE_SCISSOR)
 			.Layout(Present.PipelineLayout.get())
-			.RenderPass(Postprocess.RenderPass.get())
+			.RenderPass(Postprocess.SceneRenderPass.get())
 			.DebugName("ScreenshotPipeline")
 			.Create(renderer->Device.get());
 	}
@@ -385,7 +385,7 @@ void RenderPassManager::CreatePostprocessRenderPass()
 {
 	Postprocess.RenderPass = RenderPassBuilder()
 		.AddAttachment(
-			SceneTextures::SceneFormat,
+			SceneTextures::BloomFormat,
 			VK_SAMPLE_COUNT_1_BIT,
 			VK_ATTACHMENT_LOAD_OP_CLEAR,
 			VK_ATTACHMENT_STORE_OP_STORE,
@@ -398,7 +398,7 @@ void RenderPassManager::CreatePostprocessRenderPass()
 
 	Postprocess.RenderPassCombine = RenderPassBuilder()
 		.AddAttachment(
-			SceneTextures::SceneFormat,
+			SceneTextures::BloomFormat,
 			VK_SAMPLE_COUNT_1_BIT,
 			VK_ATTACHMENT_LOAD_OP_LOAD,
 			VK_ATTACHMENT_STORE_OP_STORE,
@@ -407,6 +407,19 @@ void RenderPassManager::CreatePostprocessRenderPass()
 		.AddSubpass()
 		.AddSubpassColorAttachmentRef(0, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL)
 		.DebugName("PPRenderPassCombine")
+		.Create(renderer->Device.get());
+
+	Postprocess.SceneRenderPass = RenderPassBuilder()
+		.AddAttachment(
+			SceneTextures::SceneFormat,
+			VK_SAMPLE_COUNT_1_BIT,
+			VK_ATTACHMENT_LOAD_OP_CLEAR,
+			VK_ATTACHMENT_STORE_OP_STORE,
+			VK_IMAGE_LAYOUT_UNDEFINED,
+			VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL)
+		.AddSubpass()
+		.AddSubpassColorAttachmentRef(0, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL)
+		.DebugName("PPSceneRenderPass")
 		.Create(renderer->Device.get());
 }
 
@@ -461,5 +474,15 @@ void RenderPassManager::CreateBloomPipeline()
 		.Layout(Bloom.PipelineLayout.get())
 		.RenderPass(Postprocess.RenderPass.get())
 		.DebugName("Bloom.BlurHorizontal")
+		.Create(renderer->Device.get());
+
+	Postprocess.SceneCopy = GraphicsPipelineBuilder()
+		.AddVertexShader(renderer->Shaders->Postprocess.VertexShader)
+		.AddFragmentShader(renderer->Shaders->Bloom.Combine)
+		.AddDynamicState(VK_DYNAMIC_STATE_VIEWPORT)
+		.AddDynamicState(VK_DYNAMIC_STATE_SCISSOR)
+		.Layout(Bloom.PipelineLayout.get())
+		.RenderPass(Postprocess.SceneRenderPass.get())
+		.DebugName("Postprocess.SceneCopy")
 		.Create(renderer->Device.get());
 }

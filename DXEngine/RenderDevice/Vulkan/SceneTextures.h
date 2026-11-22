@@ -16,13 +16,20 @@ public:
 	// does, darks banded less than in it; a float buffer kept a modulated
 	// blend's 2 x src x dst past 1 for the blends after it
 #ifdef __XSDK__
-	// The Xbox 360's vulkan4xenon samples A2B10G10R10 nearest alone and has
-	// D24S8 alone for depth: the scene at 8 bits a channel there
-	static constexpr VkFormat SceneFormat = VK_FORMAT_B8G8R8A8_UNORM;
+	// The Xbox 360's vulkan4xenon has D24S8 alone for depth, and samples
+	// A2B10G10R10 nearest alone: the scene at ten bits all the same, the
+	// present reading it by nearest (DescriptorSetManager.cpp), the same
+	// pixels at 1:1. At eight bits the present's brightness curve parted the
+	// darkest levels into steps, the near-blacks black
+	static constexpr VkFormat SceneFormat = VK_FORMAT_A2B10G10R10_UNORM_PACK32;
 	static constexpr VkFormat DepthFormat = VK_FORMAT_D24_UNORM_S8_UINT;
+	// The bloom's images, which its passes filter, at eight bits there, the
+	// scene read into the first by nearest (DescriptorSetManager.cpp)
+	static constexpr VkFormat BloomFormat = VK_FORMAT_B8G8R8A8_UNORM;
 #else
 	static constexpr VkFormat SceneFormat = VK_FORMAT_A2B10G10R10_UNORM_PACK32;
 	static constexpr VkFormat DepthFormat = VK_FORMAT_D32_SFLOAT;
+	static constexpr VkFormat BloomFormat = SceneFormat;
 #endif
 
 	SceneTextures(VulkanRenderDevice* renderer, int width, int height, int multisample);

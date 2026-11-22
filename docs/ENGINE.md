@@ -400,8 +400,14 @@ By area, as the code stands. Each device's numbers are its port's, such as
   title's pages as the kernel counts them (`MmQueryStatistics`). Its Vulkan is vulkan4xenon's,
   linked in: the port's build renames its entry points `v4x_vk*`, so volk's pointers keep the
   API's names, and volk starts from `v4x_vkGetInstanceProcAddr`. The Vulkan device draws its
-  scene in B8G8R8A8 with a D24S8 depth buffer, the only ones vulkan4xenon filters and has, its
-  shots copied as the bytes they are, and binds its textures a batch at a time; a texture's
+  scene at ten bits a channel, as the desktop's, with a D24S8 depth buffer, vulkan4xenon's one
+  (`SceneTextures.h`): at eight, the present's brightness curve parted the darkest levels into
+  steps, the near-blacks black and the darks' hues off. vulkan4xenon samples ten bits by
+  nearest alone and draws a blit into 8_8_8_8 alone, any other blit or copy made on the CPU a
+  row at a time, the frame's whole time: so the scene reaches the present's image by a draw,
+  the present and the bloom's first step read it by nearest at its own size, the render scale
+  held at 1 (`SupportsRenderScale`), and the bloom's own images, which its steps filter, are
+  B8G8R8A8 (`BloomFormat`). It binds its textures a batch at a time; a texture's
   changed rectangle goes as whole rows, which vulkan4xenon copies straight in, where a part of
   each row it reads back from the GPU's write-combined memory first, slowly. Its shaders are
   compiled on the console by vulkan4xenon's xost, whose GLSL they keep to (`XENOS`): a vertex's

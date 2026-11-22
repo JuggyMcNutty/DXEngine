@@ -118,10 +118,12 @@ VulkanRenderDevice::VulkanRenderDevice(Widget* InViewport)
 			if ((formatProps.optimalTilingFeatures & features) != features)
 				throw std::runtime_error(std::string("its GPU cannot draw into ") + name);
 		};
-		requireFormat(SceneTextures::SceneFormat, VK_FORMAT_FEATURE_COLOR_ATTACHMENT_BIT | VK_FORMAT_FEATURE_COLOR_ATTACHMENT_BLEND_BIT | VK_FORMAT_FEATURE_SAMPLED_IMAGE_BIT | VK_FORMAT_FEATURE_SAMPLED_IMAGE_FILTER_LINEAR_BIT,
 #ifdef __XSDK__
-			"B8G8R8A8_UNORM");
+		// Sampled by nearest there (SceneTextures.h)
+		requireFormat(SceneTextures::SceneFormat, VK_FORMAT_FEATURE_COLOR_ATTACHMENT_BIT | VK_FORMAT_FEATURE_COLOR_ATTACHMENT_BLEND_BIT | VK_FORMAT_FEATURE_SAMPLED_IMAGE_BIT,
+			"A2B10G10R10_UNORM_PACK32");
 #else
+		requireFormat(SceneTextures::SceneFormat, VK_FORMAT_FEATURE_COLOR_ATTACHMENT_BIT | VK_FORMAT_FEATURE_COLOR_ATTACHMENT_BLEND_BIT | VK_FORMAT_FEATURE_SAMPLED_IMAGE_BIT | VK_FORMAT_FEATURE_SAMPLED_IMAGE_FILTER_LINEAR_BIT,
 			"A2B10G10R10_UNORM_PACK32");
 #endif
 #ifdef __XSDK__
@@ -910,7 +912,7 @@ void VulkanRenderDevice::ReadPixels(TextureColor* Pixels)
 			.Execute(cmdbuffer, srcStages, dstStages);
 
 		RenderPassBegin()
-			.RenderPass(RenderPasses->Postprocess.RenderPass.get())
+			.RenderPass(RenderPasses->Postprocess.SceneRenderPass.get())
 			.Framebuffer(Framebuffers->PPImageFB[1].get())
 			.RenderArea(0, 0, Textures->Scene->Width, Textures->Scene->Height)
 			.AddClearColor(0.0f, 0.0f, 0.0f, 1.0f)
@@ -975,17 +977,8 @@ void VulkanRenderDevice::ReadPixels(TextureColor* Pixels)
 
 	const uint32_t* pixels = (const uint32_t*)staging->Map(0, w * h * 4);
 	staging->Invalidate(0, (size_t)w * h * 4);
-	if constexpr (SceneTextures::SceneFormat == VK_FORMAT_B8G8R8A8_UNORM)
-	{
-		// A scene of bytes (the Xbox 360's, SceneTextures.h): blue, green,
-		// red and alpha already, the shot's own order, copied as they are
-		memcpy(Pixels, pixels, (size_t)w * h * 4);
-	}
-	else
-	{
-		for (int y = 0; y < h; y++)
-			TenBitRowToBytes(pixels + (size_t)y * w, Pixels + (size_t)y * w, w, y, GammaCorrectScreenshots);
-	}
+	for (int y = 0; y < h; y++)
+		TenBitRowToBytes(pixels + (size_t)y * w, Pixels + (size_t)y * w, w, y, GammaCorrectScreenshots);
 	staging->Unmap();
 }
 
@@ -1151,6 +1144,48 @@ void VulkanRenderDevice::BlitSceneToPostprocess()
 {
 	auto buffers = Textures->Scene.get();
 	auto cmdbuffer = Commands->GetDrawCommands();
+
+#ifdef __XSDK__
+	// The Xbox 360's ten-bit scene copied by a draw, by nearest: vulkan4xenon
+	// draws a blit into 8_8_8_8 alone, and blits or copies any other image on
+	// the CPU, a row at a time through the GPU's memory -- the frame's whole
+	// time. The colour buffer left as the blit leaves it, for its pass again.
+	{
+		VkPipelineStageFlags fromStages = VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT | VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
+		VkAccessFlags colorAccess = VK_ACCESS_COLOR_ATTACHMENT_READ_BIT | VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
+		PipelineBarrier()
+			.AddImage(buffers->ColorBuffer.get(), VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, colorAccess, VK_ACCESS_SHADER_READ_BIT)
+			.AddImage(buffers->PPImage[0].get(), VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_ACCESS_SHADER_READ_BIT | colorAccess, colorAccess)
+			.Execute(cmdbuffer, fromStages, fromStages);
+
+		RenderPassBegin()
+			.RenderPass(RenderPasses->Postprocess.SceneRenderPass.get())
+			.Framebuffer(Framebuffers->PPImageFB[0].get())
+			.RenderArea(0, 0, buffers->Width, buffers->Height)
+			.AddClearColor(0.0f, 0.0f, 0.0f, 1.0f)
+			.Execute(cmdbuffer);
+
+		VkViewport viewport = {};
+		viewport.width = (float)buffers->Width;
+		viewport.height = (float)buffers->Height;
+		viewport.maxDepth = 1.0f;
+		VkRect2D scissor = {};
+		scissor.extent.width = buffers->Width;
+		scissor.extent.height = buffers->Height;
+		cmdbuffer->setViewport(0, 1, &viewport);
+		cmdbuffer->setScissor(0, 1, &scissor);
+		cmdbuffer->bindPipeline(VK_PIPELINE_BIND_POINT_GRAPHICS, RenderPasses->Postprocess.SceneCopy.get());
+		cmdbuffer->bindDescriptorSet(VK_PIPELINE_BIND_POINT_GRAPHICS, RenderPasses->Bloom.PipelineLayout.get(), 0, DescriptorSets->GetSceneCopySet());
+		cmdbuffer->draw(6, 1, 0, 0);
+		cmdbuffer->endRenderPass();
+
+		PipelineBarrier()
+			.AddImage(buffers->ColorBuffer.get(), VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, VK_ACCESS_SHADER_READ_BIT, VK_ACCESS_TRANSFER_READ_BIT)
+			.AddImage(buffers->PPImage[0].get(), VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, colorAccess, VK_ACCESS_SHADER_READ_BIT)
+			.Execute(cmdbuffer, fromStages, VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT | VK_PIPELINE_STAGE_TRANSFER_BIT);
+		return;
+	}
+#endif
 
 	PipelineBarrier barrer0;
 	VkPipelineStageFlags srcStageMask = VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT | VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;

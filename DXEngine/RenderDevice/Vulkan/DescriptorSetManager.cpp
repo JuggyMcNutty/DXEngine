@@ -191,8 +191,8 @@ void DescriptorSetManager::CreateBloomLayout()
 void DescriptorSetManager::CreateBloomSets()
 {
 	Bloom.Pool = DescriptorPoolBuilder()
-		.AddPoolSize(VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, (NumBloomLevels * 2 + 1) * 2)
-		.MaxSets(NumBloomLevels * 2 + 1)
+		.AddPoolSize(VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, (NumBloomLevels * 2 + 2) * 2)
+		.MaxSets(NumBloomLevels * 2 + 2)
 		.DebugName("BloomPool")
 		.Create(renderer->Device.get());
 
@@ -203,6 +203,7 @@ void DescriptorSetManager::CreateBloomSets()
 	}
 
 	Bloom.PPImageSet = Bloom.Pool->allocate(Bloom.Layout.get());
+	Bloom.SceneCopySet = Bloom.Pool->allocate(Bloom.Layout.get());
 }
 
 void DescriptorSetManager::UpdateFrameDescriptors()
@@ -211,13 +212,24 @@ void DescriptorSetManager::UpdateFrameDescriptors()
 	auto samplers = renderer->Samplers.get();
 
 	WriteDescriptors write;
+#ifdef __XSDK__
+	// The Xbox 360's ten-bit scene by nearest, which vulkan4xenon samples it
+	// by alone (SceneTextures.h)
+	write.AddCombinedImageSampler(Present.Set.get(), 0, textures->Scene->PPImageView[0].get(), samplers->PPNearestRepeat.get(), VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+#else
 	write.AddCombinedImageSampler(Present.Set.get(), 0, textures->Scene->PPImageView[0].get(), samplers->PPLinearClamp.get(), VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+#endif
 	write.AddCombinedImageSampler(Present.Set.get(), 1, textures->DitherImageView.get(), samplers->PPNearestRepeat.get(), VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
 	for (int level = 0; level < NumBloomLevels; level++)
 	{
 		write.AddCombinedImageSampler(GetBloomHTextureSet(level), 0, textures->Scene->BloomBlurLevels[level].HTextureView.get(), samplers->PPLinearClamp.get(), VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
 		write.AddCombinedImageSampler(GetBloomVTextureSet(level), 0, textures->Scene->BloomBlurLevels[level].VTextureView.get(), samplers->PPLinearClamp.get(), VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
 	}
+#ifdef __XSDK__
+	write.AddCombinedImageSampler(Bloom.PPImageSet.get(), 0, textures->Scene->PPImageView[0].get(), samplers->PPNearestRepeat.get(), VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+	write.AddCombinedImageSampler(Bloom.SceneCopySet.get(), 0, textures->Scene->ColorBufferView.get(), samplers->PPNearestRepeat.get(), VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+#else
 	write.AddCombinedImageSampler(Bloom.PPImageSet.get(), 0, textures->Scene->PPImageView[0].get(), samplers->PPLinearClamp.get(), VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+#endif
 	write.Execute(renderer->Device.get());
 }

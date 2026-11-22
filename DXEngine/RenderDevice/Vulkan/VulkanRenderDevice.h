@@ -43,7 +43,13 @@ public:
 	void PrecacheTexture(TextureInfo& Info, uint32_t PolyFlags) override;
 
 	bool SupportsTextureFormat(TextureFormat Format) override;
+#ifdef __XSDK__
+	// The Xbox 360's present reads its ten-bit scene by nearest
+	// (SceneTextures.h): the scene drawn at the window's size alone
+	bool SupportsRenderScale() const override { return false; }
+#else
 	bool SupportsRenderScale() const override { return true; }
+#endif
 	int MaxRenderSize() const override;
 	void UpdateTextureRect(TextureInfo& Info, int U, int V, int UL, int VL) override;
 

@@ -64,6 +64,9 @@ public:
 	VulkanDescriptorSet* GetBindlessSet() { return Textures.BindlessSet.get(); }
 	VulkanDescriptorSet* GetPresentSet() { return Present.Set.get(); }
 	VulkanDescriptorSet* GetBloomPPImageSet() { return Bloom.PPImageSet.get(); }
+	// The scene's colour buffer by nearest, for the Xbox 360's copy of it by a
+	// draw (VulkanRenderDevice::BlitSceneToPostprocess)
+	VulkanDescriptorSet* GetSceneCopySet() { return Bloom.SceneCopySet.get(); }
 	VulkanDescriptorSet* GetBloomVTextureSet(int level) { return Bloom.VTextureSets[level].get(); }
 	VulkanDescriptorSet* GetBloomHTextureSet(int level) { return Bloom.HTextureSets[level].get(); }
 
@@ -121,5 +124,6 @@ private:
 		std::unique_ptr<VulkanDescriptorSet> VTextureSets[NumBloomLevels];
 		std::unique_ptr<VulkanDescriptorSet> HTextureSets[NumBloomLevels];
 		std::unique_ptr<VulkanDescriptorSet> PPImageSet;
+		std::unique_ptr<VulkanDescriptorSet> SceneCopySet;
 	} Bloom;
 };
