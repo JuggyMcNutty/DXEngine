@@ -121,6 +121,7 @@ set(DXCOMMON_SOURCES
 	DXEngine/Utils/Exception.h
 	DXEngine/Utils/File.cpp
 	DXEngine/Utils/File.h
+	DXEngine/Utils/Hash64.h
 	DXEngine/Utils/Logger.cpp
 	DXEngine/Utils/Logger.h
 	DXEngine/Utils/JsonValue.cpp
