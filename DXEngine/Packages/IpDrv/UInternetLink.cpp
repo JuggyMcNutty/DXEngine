@@ -28,6 +28,8 @@ typedef unsigned long in_addr_t;
 #endif
 
 #ifdef __XSDK__
+#include <xsdk/net.h>
+
 // newlib, the Xbox 360's C library, has no inet_addr: the same rules here,
 // inet_aton's -- one to four parts, each decimal, octal (a leading 0) or hex
 // (0x), the last filling the bytes the others leave -- and INADDR_NONE for
@@ -217,6 +219,13 @@ IpAddr UInternetLink::GetLocalIP()
 	// original asks the resolver for its own host name, which on Linux often
 	// gives a loopback address.
 	IpAddr result = { 0x7f000001, 0 };
+#ifdef __XSDK__
+	// The Xbox 360's socket names no local end: the console's own address,
+	// XAM's, as the net driver's PRIMARYNET takes it (bugs.md NET.48)
+	struct in_addr own = {};
+	if (xsdk_net_address(&own) == 0 && own.s_addr != 0)
+		result.Addr = (int32_t)ntohl(own.s_addr);
+#else
 	socket_t s = socket(AF_INET, SOCK_DGRAM, 0);
 	if (s == invalid_socket_value)
 		return result;
@@ -236,6 +245,7 @@ IpAddr UInternetLink::GetLocalIP()
 			result.Addr = (int32_t)ntohl(local.sin_addr.s_addr);
 	}
 	CloseSocket(s);
+#endif
 	return result;
 }
 
