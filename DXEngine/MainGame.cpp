@@ -131,6 +131,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int)
 
 #include <xsdk/xam.h>
 #include <xsdk/thread.h>
+#include <xsdk/net.h>
 #include "LauncherLine.h"
 #include <cerrno>
 #include <pthread.h>
@@ -139,6 +140,13 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int)
 #include <cstring>
 #include <fstream>
 #include <iterator>
+
+// The title's sockets, read as XAM's network starts (xsdk's net.h): 64
+// datagram sockets, where XAM's 8 left the game's server pings past the
+// seventh link unbound (the Join Internet screen's DeusExServerPing, a
+// UdpLink each, several at once), and XAM's 32 stream sockets and 16 KB
+// buffers, what their memory costs the title unmeasured (bugs.md NET.47)
+extern "C" const XsdkNetworkLimits xsdk_network_limits = { 32, 64, 0, 0 };
 
 // The Xbox 360 starts a title with no command line: the engine's words are
 // the launch data the title that started it gave it (xsdk_launch: DXLauncher's,
