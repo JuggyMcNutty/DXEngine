@@ -3,6 +3,28 @@
 #include "LightmapAtlas.h"
 #include "LightEffect.h"
 #include "Math/vec.h"
+#include <cstring>
+
+#ifdef __XSDK__
+// The RGBA32_F decoder's clamp, scale and rounding (the Vulkan device's
+// TextureUploader_RGBA32F_Decode), into the bytes B, G, R, A
+typedef uint32_t PageTexel;
+static inline uint8_t PageByte(float v)
+{
+	v = v < 0.0f ? 0.0f : (v > 1.0f ? 1.0f : v);
+	return (uint8_t)(v * 255.0f + 0.5f);
+}
+static inline PageTexel ToPage(const vec4& c)
+{
+	const uint8_t bytes[4] = { PageByte(c.z), PageByte(c.y), PageByte(c.x), PageByte(c.w) };
+	PageTexel texel;
+	std::memcpy(&texel, bytes, sizeof(texel));
+	return texel;
+}
+#else
+typedef vec4 PageTexel;
+static inline const vec4& ToPage(const vec4& c) { return c; }
+#endif
 
 LightmapAtlas::Place LightmapAtlas::Allocate(int width, int height)
 {
@@ -45,7 +67,7 @@ LightmapAtlas::Place LightmapAtlas::Allocate(int width, int height)
 	page->Mip.Height = PageSize;
 	page->Mip.UBits = 10;
 	page->Mip.VBits = 10;
-	page->Mip.Data.resize((size_t)PageSize * PageSize * sizeof(vec4));
+	page->Mip.Data.resize((size_t)PageSize * PageSize * sizeof(PageTexel));
 	// A light map's cache ID ends in 1, a fog map's in 2, a texture's
 	// address in 0 or 8
 	page->CacheID = ((uint64_t)Generation << 32) | ((uint64_t)Pages.size() << 8) | 3;
@@ -67,14 +89,14 @@ void LightmapAtlas::Write(const Place& place, const UnrealMipmap& map, const Lig
 	int width = map.Width;
 	int height = map.Height;
 	const vec4* src = (const vec4*)map.Data.data();
-	vec4* dest = (vec4*)Pages[place.Page]->Mip.Data.data();
+	PageTexel* dest = (PageTexel*)Pages[place.Page]->Mip.Data.data();
 
 	for (int y = changed.y0; y < changed.y1; y++)
 	{
-		vec4* line = dest + (size_t)(place.Y + y) * PageSize + place.X;
+		PageTexel* line = dest + (size_t)(place.Y + y) * PageSize + place.X;
 		const vec4* srcline = src + (size_t)y * width;
 		for (int x = changed.x0; x < changed.x1; x++)
-			line[x] = srcline[x];
+			line[x] = ToPage(srcline[x]);
 	}
 	written = { place.X + changed.x0, place.Y + changed.y0, place.X + changed.x1, place.Y + changed.y1 };
 
@@ -89,7 +111,7 @@ void LightmapAtlas::Write(const Place& place, const UnrealMipmap& map, const Lig
 	int y1 = bottom ? height + Border : changed.y1;
 	for (int y = y0; y < y1; y++)
 	{
-		vec4* line = dest + (size_t)(place.Y + y) * PageSize + place.X;
+		PageTexel* line = dest + (size_t)(place.Y + y) * PageSize + place.X;
 		const vec4* srcline = src + (size_t)std::clamp(y, 0, height - 1) * width;
 		bool inside = y >= 0 && y < height;
 		for (int x = x0; x < x1; x++)
@@ -99,7 +121,7 @@ void LightmapAtlas::Write(const Place& place, const UnrealMipmap& map, const Lig
 				x = width - 1;
 				continue;
 			}
-			line[x] = srcline[std::clamp(x, 0, width - 1)];
+			line[x] = ToPage(srcline[std::clamp(x, 0, width - 1)]);
 		}
 	}
 	written = { place.X + x0, place.Y + y0, place.X + x1, place.Y + y1 };

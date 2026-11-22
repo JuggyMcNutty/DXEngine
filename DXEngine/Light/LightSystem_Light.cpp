@@ -418,7 +418,7 @@ TextureInfo LightSystem::GetLightmap(UModel* model, int lightmapIndex, const Coo
 		texinfo.UpdateWidth = written.x1 - written.x0;
 		texinfo.UpdateHeight = written.y1 - written.y0;
 		texinfo.CacheID = Atlas.PageCacheID(place.Page);
-		texinfo.Format = lmtexture->Format;
+		texinfo.Format = LightmapAtlas::PageFormat;
 		texinfo.Mips = Atlas.PageMip(place.Page);
 		texinfo.NumMips = 1;
 		texinfo.USize = LightmapAtlas::PageSize;
