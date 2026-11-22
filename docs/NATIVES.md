@@ -4250,7 +4250,11 @@ What DXEngine does with each:
   `DX.dx`, whatever the ini's `[URL] LocalMap` names
   ([starting the game engine](https://github.com/JuggyMcNutty/dx-reverse-info/blob/main/engine-dll.md#starting-the-game-engine);
   `LocalMapConsole` with `LocalMap=01_NYC_UNATCOIsland.dx`: `DX.dx` in both
-  engines).
+  engines). Differs (bugs.md DX.10): the original's `-hax0r` turns the
+  game's cheats on too, each player made in single player setting its
+  `bCheatsEnabled` (DeusEx.dll `0x10013e70`), where DXEngine's takes it for
+  the start URL alone (`TildeConsole` with it: the original's
+  `cheats=True`, DXEngine's `False`).
   `?loadgame=N` there, or as `--url`, starts a client on slot N's save,
   loaded before any map but Entry, as the original's first browse loads it
   (`StartConsole`, the original's with `DXCAP_START`), whatever map it
@@ -5308,6 +5312,13 @@ As in the original:
   that goes to the server, one its proxy does not run, the game's
   `GivePlayerAugmentation`, and the server's three that go to the client
   each leave the variable as it was, every client line alike).
+  Differs (bugs.md NET.50): a client's level start, before its net driver
+  is set, runs the events of its map's static and no-delete actors though
+  they are proxies there, so each mover's `PostBeginPlay` finds no game,
+  takes the mover for one not relevant and hides it, its collision off: a
+  server's doors are unseen and passable on DXEngine's client, a demo's on
+  its playback (`JoinConsole`, `DemoPlayConsole`; the original's client
+  keeps them).
 - A simulated proxy pawn -- another player's or an NPC on a client -- is
   sent no `AnimEnd`, as the original's actor tick has it
   ([the main animation's tick](https://github.com/JuggyMcNutty/dx-reverse-info/blob/main/engine-dll.md#blend-animations)):
