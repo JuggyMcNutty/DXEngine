@@ -975,9 +975,6 @@ void VisibleFrame::ProcessNodeSurface(BspNode* node, bool front)
 	};
 
 	uint32_t PolyFlags = surface.PolyFlags;
-	UTexture* texture = surface.Material;
-	if (!texture)
-		texture = engine->LevelInfo->DefaultTexture();
 
 	// A one-sided surface seen from behind is passed over first, a sky, a
 	// warp zone and a mirror among them, by the surface's own flags: the
@@ -1003,6 +1000,10 @@ void VisibleFrame::ProcessNodeSurface(BspNode* node, bool front)
 			return;
 	}
 
+	// The texture's flags, a surface with none taking none, as the
+	// original's OccludeBsp ORs in the surface's own texture's alone
+	// (Render.dll 0x10b181a3-0x10b181b2): the level's DefaultTexture it is
+	// drawn with (VisibleNode) gives it none
 	if (surface.Material)
 		PolyFlags |= surface.Material->PolyFlags();
 
