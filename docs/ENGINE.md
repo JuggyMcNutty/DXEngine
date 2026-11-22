@@ -438,7 +438,13 @@ By area, as the code stands. Each device's numbers are its port's, such as
   after is not asked again until the focus has moved. A dedicated server has a screen on the TV
   (`DXEngine/Xbox360/ServerScreen.cpp`): the map, the console's address and port, the players,
   the uptime and ticks, the title's memory and the log's last lines, a pad's Back stopping it as
-  a typed `exit` does.
+  a typed `exit` does. The title asks XAM for 64 datagram sockets, the game's server pings
+  among them, keeping its 32 stream sockets and 16 KB buffers (`MainGame.cpp`,
+  `xsdk_network_limits`); `GetLocalIP` answers the console's address, the Save Game screen's
+  free space is the drive's by xsdk's `statvfs`, and `MEMSTAT` the title's memory as the kernel
+  counts it. The hand-back comes however the engine ended, an exception's end too, and a file
+  written whole goes first to a temporary whose name, cut with its hash after the cut, stays
+  within FATX's 42 characters.
 - **Windows**: windows-x86_64's build is llvm-mingw's, Clang on the UCRT, its C++ runtime and
   SDL3 built in and OpenAL Soft beside it as `OpenAL32.dll`, the libraries named to the linker
   where MSVC's `#pragma comment(lib)` named them. It waits as long as it asks
