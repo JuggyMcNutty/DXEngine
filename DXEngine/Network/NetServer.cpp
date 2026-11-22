@@ -181,9 +181,15 @@ namespace
 		float time = result.Channel ? (float)(connection->Driver->Time - result.Channel->LastUpdateTime) : connection->Driver->SpawnPrioritySeconds;
 		vec3 dir = X87::SafeNormal(actor->Location() - viewLocation);
 		float worth = GetNetPriority(actor, result.Channel ? result.Channel->Recent() : nullptr, time, connection->BestLag);
-		result.Priority = (int)std::lrint((dot(dir, viewDir) + 3.0f) * worth * 65536.0f);
+		// As the original's: the product as the x87 holds it, stored as a
+		// float, then fistp, INT_MIN past an int's range -- as a client's
+		// first second of stats can make it --, and an optional actor's
+		// 100000 taken off as 32 bits wrap (Engine.dll 0x103a4458-0x103a4488;
+		// bugs.md NET.45)
+		float product = (float)(((double)dot(dir, viewDir) + 3.0) * worth * 65536.0);
+		result.Priority = fistp(product);
 		if (actor->bNetOptional())
-			result.Priority -= 100000;
+			result.Priority = (int)((uint32_t)result.Priority - 100000u);
 		return result;
 	}
 }

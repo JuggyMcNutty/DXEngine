@@ -3277,10 +3277,7 @@ void Engine::LoginPlayer(const UnrealURL& loginURL)
 	std::string portal = url.GetPortal();
 	std::string options = url.GetOptions();
 
-	std::string playerPawnClass = url.GetOption("Class");
-	if (playerPawnClass.empty())
-		playerPawnClass = packages->GetIniValue("system", "URL", "Class");
-	UClass* pawnClass = packages->FindClass(playerPawnClass);
+	UClass* pawnClass = LoadPlayerClass(url);
 
 	// No PreLogin for the local player, as the original's SpawnPlayActor
 	// (Engine.dll 0x10396bd0) runs none: a remote player's goes through
@@ -4034,13 +4031,40 @@ bool Engine::PreLogin(const std::string& options, const std::string& address, st
 	return error.empty();
 }
 
+// The pawn's class as the original's SpawnPlayActor loads it, a remote
+// player's and the local one's alike (Engine.dll 0x10396c94-0x10396d31):
+// the URL's Class=, else the user ini's [DefaultPlayer] Class, else the
+// ini's [URL] Class, each loaded as a PlayerPawn's class, one that is not
+// passed over (StaticLoadClass of APlayerPawn, warning nothing); with none,
+// the original's fatal LoadPlayerClass. A client's name opens a package of
+// the server's own paths, as the original's load does (bugs.md NET.45).
+UClass* Engine::LoadPlayerClass(const UnrealURL& url)
+{
+	UClass* playerPawn = packages->FindClass("Engine.PlayerPawn");
+	auto load = [&](const std::string& name) -> UClass* {
+		if (name.empty())
+			return nullptr;
+		UClass* cls = packages->FindClass(name);
+		for (UClass* c = cls; c; c = static_cast<UClass*>(c->BaseStruct))
+		{
+			if (c == playerPawn)
+				return cls;
+		}
+		return nullptr;
+	};
+	if (UClass* cls = load(url.GetOption("Class")))
+		return cls;
+	if (UClass* cls = load(packages->GetIniValue("user", "DefaultPlayer", "Class")))
+		return cls;
+	if (UClass* cls = load(packages->GetIniValue("system", "URL", "Class")))
+		return cls;
+	Exception::Throw(LocalizeMessage("Engine", "Errors", "LoadPlayerClass", "Failed to load player class"));
+}
+
 UPlayerPawn* Engine::SpawnPlayActor(UObject* player, uint8_t remoteRole, const UnrealURL& url, std::string& error)
 {
 	auto stringProp = GC::Alloc<UStrProperty>("", nullptr, ObjectFlags::NoFlags);
-	std::string playerPawnClass = url.GetOption("Class");
-	if (playerPawnClass.empty())
-		playerPawnClass = packages->GetIniValue("system", "URL", "Class");
-	UClass* pawnClass = packages->FindClass(playerPawnClass);
+	UClass* pawnClass = LoadPlayerClass(url);
 
 	ScriptString scriptError = UTF8ToScript(error);
 	UPlayerPawn* pawn = UObject::Cast<UPlayerPawn>(CallEvent(LevelInfo->Game(), EventName::Login, {

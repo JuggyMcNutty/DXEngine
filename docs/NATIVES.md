@@ -5501,6 +5501,19 @@ As in the original:
   lines). A `TcpLink`'s `SendText` answers all it queued, the CR LF of line
   mode counted, a link with no connection yet queuing too (read: Engine.dll
   `0x1039f780`, IpDrv.dll `0x10708870`).
+- A player's pawn class, a client's and the local player's alike, is the
+  URL's `Class=`, else the user ini's `[DefaultPlayer]` `Class`, else the
+  ini's `[URL]` `Class`, each loaded as a `PlayerPawn`'s class and passed
+  over when it is not one, with none the original's fatal `LoadPlayerClass`
+  (read: Engine.dll `0x10396c94`): a client asking for `Class=Engine.Light`
+  joins as the default player on either engine's server, where DXEngine's
+  refused its join before, its `Login` failing to spawn a light
+  (`CommandConsole` opening the server with it). A client's name opens a
+  package of the server's own paths, as the original's load does. Each
+  actor's place in a tick's order is the original's product stored as a
+  float and made an int as its `fistp` makes it, `INT_MIN` past an int's
+  range, an optional actor's 100,000 taken off as 32 bits wrap (read:
+  Engine.dll `0x103a4458`-`0x103a4488`).
 - A `TcpLink` whose `BindPort` failed is left as the original's, its
   `Socket` 0: a second `BindPort` answers 0, logged as already bound;
   `Open`, `Listen` and `Close` answer true and do nothing; the sends and
