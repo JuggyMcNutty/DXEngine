@@ -148,6 +148,19 @@ inline InputKey EvdevKeyPlace(uint32_t code)
 	case KEY_F22:        return InputKey::F22;
 	case KEY_F23:        return InputKey::F23;
 	case KEY_F24:        return InputKey::F24;
+	// Keys the original passes by their Windows codes too, none of them
+	// EInputKey's by name, as the SDL3 window names them (bugs.md WIN.57)
+	case KEY_HENKAN:       return InputKey::Unknown1C; // VK_CONVERT
+	case KEY_MUHENKAN:     return InputKey::Unknown1D; // VK_NONCONVERT
+	case KEY_HANGEUL:      return InputKey::LCommand;  // VK_HANGUL (0x15)
+	case KEY_HANJA:        return InputKey::Unknown19; // VK_HANJA
+	case KEY_VOLUMEDOWN:   return InputKey::UnknownAE; // VK_VOLUME_DOWN
+	case KEY_VOLUMEUP:     return InputKey::UnknownAF; // VK_VOLUME_UP
+	case KEY_MUTE:         return InputKey::UnknownAD; // VK_VOLUME_MUTE
+	case KEY_NEXTSONG:     return InputKey::UnknownB0; // VK_MEDIA_NEXT_TRACK
+	case KEY_PREVIOUSSONG: return InputKey::UnknownB1; // VK_MEDIA_PREV_TRACK
+	case KEY_STOPCD:       return InputKey::UnknownB2; // VK_MEDIA_STOP
+	case KEY_PLAYPAUSE:    return InputKey::UnknownB3; // VK_MEDIA_PLAY_PAUSE
 	default:             return InputKey{};
 	}
 }

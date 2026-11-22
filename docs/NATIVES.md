@@ -3656,10 +3656,15 @@ By choice (bugs.md D.108), a `SHOT` takes the first name not there of
 A shot whose file cannot be made or written takes nothing and the game
 plays on, as the original's; DXEngine's log says it.
 
-Differs (bugs.md WIN.57): the SDL windows name Katakana/Hiragana and the
-keypad's comma and equals `None`, and the X11 and Wayland windows those and
-Henkan, Muhenkan, Hangul, Hanja and the volume and media keys, so none can
-be bound, where the original passes each by its virtual-key code. A move
+Henkan, Muhenkan, Hangul and Hanja and the volume and media keys are named
+by their virtual-key codes, as the original passes them, in every window
+(`KeyNamesConsole` beside `tools/dxcap/intlkeys.py`'s keyboard: `Unknown1C`,
+`Unknown1D`, `Unknown15` and `Unknown19` in the X11 and SDL3 windows alike).
+Differs (bugs.md WIN.57): Katakana/Hiragana and the keypad's equals are
+`None` in every window and the keypad's comma `None` in the X11 and Wayland
+windows and `Delete` in the SDL windows, so neither of the first two can be
+bound, where the original passes each by its virtual-key code, which is not
+read. A move
 of a window is no resize, as the original's takes `WM_SIZE` alone: the X11
 window's, as the SDL windows', sets no mode again, a console `LODBIAS` kept
 (a run on Liberty Island, the window moved twice by `xdotool windowmove`:
