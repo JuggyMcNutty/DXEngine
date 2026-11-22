@@ -5,6 +5,9 @@
 #include <cctype>
 #include <set>
 #include "UGameDirectory.h"
+#ifdef __XSDK__
+#include <sys/statvfs.h>
+#endif
 #include "Utils/Logger.h"
 #include "Utils/StrTools.h"
 #include "Utils/File.h"
@@ -169,14 +172,28 @@ void UDXGameDirectory::PurgeAllSaveInfo()
 int UDXGameDirectory::GetSaveFreeSpace()
 {
 	const int capKB = std::numeric_limits<int>::max();
-	std::error_code ec;
 	fs::path path = engine->packages->GetSaveFolderPath();
+#ifdef __XSDK__
+	// The Xbox 360's C++ library has no fs::space, built without statvfs,
+	// which xsdk's C library has, the kernel's volume size beneath: the save
+	// drive's free space from it, the cap only where it cannot be read
+	// (bugs.md PKG.66)
+	for (const fs::path& at : { path, path.parent_path() })
+	{
+		struct statvfs volume = {};
+		if (statvfs(at.string().c_str(), &volume) == 0)
+			return (int)std::min<uintmax_t>((uintmax_t)volume.f_bavail * volume.f_frsize / 1024, (uintmax_t)capKB);
+	}
+	return capKB;
+#else
+	std::error_code ec;
 	fs::space_info info = fs::space(path, ec);
 	if (ec)
 		info = fs::space(path.parent_path(), ec);
 	if (ec)
 		return capKB;
 	return (int)std::min<uintmax_t>(info.available / 1024, (uintmax_t)capKB);
+#endif
 }
 
 // Each of the slot's files cut to a whole KB and summed, as the original's
