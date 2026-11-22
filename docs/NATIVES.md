@@ -2619,8 +2619,13 @@ a window that holds the keyboard keeps no key from the console
 (`KeyOrderConsole` beside `tools/dxcap/focusheld.py`, the main menu up and
 Left Shift and X held: both engines' consoles, in their state `Menuing`, log
 the presses; the build before logged none). A release the console takes
-marks its key up and runs no binding. Differs (bugs.md ENG.61): a mouse's
-move goes to the root window before the console.
+marks its key up and runs no binding. A mouse's move is the root window's
+pointer's while a window holds the mouse, and its `MouseX` and `MouseY`
+axis events then go to the console alone, which sees each first, the root
+window taking what it leaves, so no view turns under a menu (`KeyOrderConsole`
+beside `tools/dxcap/mouselook.py`, full screen, the main menu up: both
+engines' consoles see the mouse's axes as it moves; the build before saw
+none).
 
 ### The pad
 

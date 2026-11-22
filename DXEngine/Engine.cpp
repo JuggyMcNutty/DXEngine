@@ -6826,6 +6826,17 @@ void Engine::TickWindow()
 		if (dy)
 			InputEvent(IK_MouseY, IST_Axis, -dy);
 	}
+	if (ConsoleMouseMoveX != 0 || ConsoleMouseMoveY != 0)
+	{
+		int dx = ConsoleMouseMoveX;
+		int dy = ConsoleMouseMoveY;
+		ConsoleMouseMoveX = 0;
+		ConsoleMouseMoveY = 0;
+		if (dx)
+			ConsoleKeyEvent(IK_MouseX, IST_Axis, (float)dx);
+		if (dy)
+			ConsoleKeyEvent(IK_MouseY, IST_Axis, (float)-dy);
+	}
 }
 
 void Engine::OnWindowPaint()
@@ -6928,8 +6939,18 @@ void Engine::OnWindowRawMouseMove(int dx, int dy)
 	// view and the menus' pointer moving behind it (bugs.md WIN.62)
 	if (!GameWindowActive)
 		return;
+	// A window that holds the mouse moves the root's pointer by it, and its
+	// axis events go to the console alone, which sees each first, as the
+	// original's input offers every key and axis to the console before its
+	// root window takes the mouse's (UEngine::InputEvent, Engine.dll
+	// 0x103814e0; extension-dll.md, the root window): no view turns under a
+	// menu (bugs.md ENG.61)
 	if (engine->dxRootWindow && engine->dxRootWindow->OnWindowRawMouseMove(dx, dy))
+	{
+		ConsoleMouseMoveX += dx;
+		ConsoleMouseMoveY += dy;
 		return;
+	}
 
 	MouseMoveX += dx;
 	MouseMoveY += dy;

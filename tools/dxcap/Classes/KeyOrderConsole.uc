@@ -4,19 +4,24 @@
 // wherever the run starts, the main menu is shown 5 s in (ShowMainMenu, as
 // its key shows it); from then each half second the top window's class is
 // logged, "DXKEYORDER:" in front, and each press and release the console's
-// KeyEvent sees of Shift, LShift and X; it exits Seconds (30 by default)
-// after the island began. Beside tools/dxcap/focusheld.py keys, which holds
-// Left Shift and X in the game's window.
+// KeyEvent sees of Shift, LShift and X, and each half second that saw any,
+// how many MouseX and MouseY axis events it saw; it exits Seconds (30 by
+// default) after the island began. Beside tools/dxcap/focusheld.py keys,
+// which holds Left Shift and X in the game's window, or
+// tools/dxcap/mouselook.py, a uinput mouse moved over it (DXCAP_FULLSCREEN=1).
 //
-// The original asks the console first of every key (UEngine::InputEvent,
-// Engine.dll 0x103814e0), then its input, whose root window takes every key
-// while a window holds the keyboard: the console logs the keys, the menu up.
+// The original asks the console first of every key and axis
+// (UEngine::InputEvent, Engine.dll 0x103814e0), then its input, whose root
+// window takes every key, and the mouse's axes, while a window holds the
+// keyboard and the mouse: the console logs the keys and the axes, the menu
+// up.
 //=============================================================================
 class KeyOrderConsole extends Console;
 
 var config float Seconds;
 
 var float MapTime, NextLine;
+var int AxisX, AxisY;
 var string CurrentMap;
 var int Phase;
 
@@ -53,6 +58,10 @@ function string TopOf(PlayerPawn P)
 
 function Note(EInputKey Key, EInputAction Action)
 {
+	if (Phase >= 1 && Phase != 99 && Action == IST_Axis && Key == IK_MouseX)
+		AxisX++;
+	if (Phase >= 1 && Phase != 99 && Action == IST_Axis && Key == IK_MouseY)
+		AxisY++;
 	if (Phase >= 1 && Phase != 99 && (Action == IST_Press || Action == IST_Release)
 		&& (Key == IK_Shift || Key == IK_LShift || Key == IK_X))
 		Log("DXKEYORDER: " $ GetEnum(enum'EInputKey', Key) $ " " $ GetEnum(enum'EInputAction', Action) $ " at " $ MapTime $ ", the top window " $ TopOf(Viewport.Actor) $ ", the console's state " $ GetStateName());
@@ -129,6 +138,10 @@ event Tick(float Delta)
 	if (MapTime >= NextLine)
 	{
 		Log("DXKEYORDER: the top window " $ TopOf(P) $ ", the console's state " $ GetStateName() $ " at " $ MapTime);
+		if (AxisX > 0 || AxisY > 0)
+			Log("DXKEYORDER: the mouse's axes seen, " $ AxisX $ " MouseX and " $ AxisY $ " MouseY, the top window " $ TopOf(P));
+		AxisX = 0;
+		AxisY = 0;
 		NextLine += 0.5;
 	}
 

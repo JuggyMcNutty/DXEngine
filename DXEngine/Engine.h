@@ -543,6 +543,10 @@ public:
 
 	int MouseMoveX = 0;
 	int MouseMoveY = 0;
+	// The moves a window holding the mouse took, their axis events the
+	// console's alone (OnWindowRawMouseMove)
+	int ConsoleMouseMoveX = 0;
+	int ConsoleMouseMoveY = 0;
 
 	float CalcTimeElapsed();
 
