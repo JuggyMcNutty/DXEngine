@@ -292,6 +292,8 @@ public:
 	void* GetProperty(UProperty* prop);
 	const void* GetProperty(UProperty* prop) const;
 	PropertyDataOffset GetPropertyDataOffset(const NameString& name) const;
+	// A property's offset where its class lacks it, its name kept
+	static PropertyDataOffset MissingProperty(const std::string& className, const std::string& propertyName);
 	UProperty* GetMemberProperty(const NameString& name) const;
 	// The property's first element as the original's ExportText writes it,
 	// as GET and GetPropertyText give it: a string bare, an object its class
@@ -520,16 +522,25 @@ Array<T*> Package::GetAllObjects()
 	return objects;
 }
 
+// An accessor bound by a property its class lacks names it (bugs.md VM.40)
+[[noreturn]] inline void PropertyOffsetOutOfBounds(size_t offset)
+{
+	std::string missing = MissingPropertyName(offset);
+	if (!missing.empty())
+		Exception::Throw("Property " + missing + " is none of the game's: its class has no such property");
+	Exception::Throw("Property offset out of bounds!");
+}
+
 inline void* PropertyDataBlock::Ptr(size_t offset)
 {
 	if (offset < Size)
 		return static_cast<uint8_t*>(Data) + offset;
-	Exception::Throw("Property offset out of bounds!");
+	PropertyOffsetOutOfBounds(offset);
 }
 
 inline const void* PropertyDataBlock::Ptr(size_t offset) const
 {
 	if (offset < Size)
 		return static_cast<const uint8_t*>(Data) + offset;
-	Exception::Throw("Property offset out of bounds!");
+	PropertyOffsetOutOfBounds(offset);
 }

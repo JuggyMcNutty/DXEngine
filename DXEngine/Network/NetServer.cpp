@@ -648,7 +648,7 @@ int NetServerLevel::ServerTickClient(NetConnection* connection)
 			// HX's: each of the three extra views from its own place, and an
 			// actor relevant by any of them counted so, its LastRenderTime
 			// the level's time (UHXLevel::ServerTickClient)
-			if (PropOffsets_PlayerPawn.AdditionalViews.DataOffset != ~(size_t)0)
+			if (PropOffsets_PlayerPawn.AdditionalViews.Exists())
 			{
 				for (UActor* other : realViewer->AdditionalViews())
 				{

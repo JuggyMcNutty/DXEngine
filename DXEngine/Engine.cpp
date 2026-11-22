@@ -3057,7 +3057,7 @@ void Engine::HXSaveCurrentLevel(const std::string& folderName)
 	HXGameEngine::RevertMovers(Level);
 
 	PropertyDataOffset eventManager = LevelInfo->GetPropertyDataOffset(NameString("EventManager"));
-	if (eventManager.DataOffset != ~(size_t)0)
+	if (eventManager.Exists())
 	{
 		if (UObject* manager = LevelInfo->Value<UObject*>(eventManager))
 		{
@@ -5043,7 +5043,7 @@ bool Engine::HXGameEngineExec(const std::string& command, const std::string& res
 	if (command == "dumpaddviews")
 	{
 		// Every player's three, a None one named so where HX reads it
-		if (Level && PropOffsets_PlayerPawn.AdditionalViews.DataOffset != ~(size_t)0)
+		if (Level && PropOffsets_PlayerPawn.AdditionalViews.Exists())
 		{
 			for (UActor* actor : Level->Actors)
 			{

@@ -45,8 +45,8 @@ void RenderSubsystem::DrawScene()
 	// Make sure all actors are at the right location in the BSP
 	IteratorActors.clear();
 	// Only where Actor has the render interface properties
-	bool hasRenderIterators = PropOffsets_Actor.RenderInterface.DataOffset != ~(size_t)0 &&
-		PropOffsets_Actor.RenderIteratorClass.DataOffset != ~(size_t)0;
+	bool hasRenderIterators = PropOffsets_Actor.RenderInterface.Exists() &&
+		PropOffsets_Actor.RenderIteratorClass.Exists();
 	UpdateStaticActors(hasRenderIterators);
 	for (size_t i = std::min(engine->Level->FirstDynamicActor, engine->Level->Actors.size()); i < engine->Level->Actors.size(); i++)
 	{
