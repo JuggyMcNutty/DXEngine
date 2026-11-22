@@ -4255,7 +4255,12 @@ asks none, as the original's `execSpawn` writes it after its `SpawnActor`
 (Engine.dll `0x103e36d0`); an actor the engine spawns keeps the class's
 name. So the player `GameInfo.Login` spawns has none, and a search by the
 class's name does not find a script's spawn (`SpawnTagConsole`: every line
-alike in both engines; `NoneConsole` and `DestroyConsole` alike).
+alike in both engines; `NoneConsole` and `DestroyConsole` alike). Nor does a
+server's first bunch of such an actor carry a tag, which Deus Ex
+replicates, so a client runs the `PostNetBeginPlay` of none whose values
+are its class's but for its place (`ViewsServer`'s marker, dedicated, with
+`ViewsJoinConsole`: no arrival on either engine's client of DXEngine's
+server, as on DXEngine's of the original's, where both ran it before).
 
 ## The command line
 
