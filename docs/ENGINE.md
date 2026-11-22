@@ -1043,6 +1043,12 @@ by holder, and with glibc a map load's gives the freed memory back to the system
   it, and the walks over every object pass it over, as the original's object table holds none
   (`AllObjects`, `set`, `ResetConfig`, a lookup by name, a level's elimination); a save writes a
   reference to it as None.
+- **A texture** keeps its mips once (`UTexture`): the set it draws, `UsedMipmaps`, is moved
+  from the package's uncompressed or compressed set as it loads, that set left empty, and
+  `Uncompressed()` and `Compressed()` give the package's two wherever they are held, a save
+  writing them so; a DXT1 texture keeps its eight-bit set too, which a wet or ice texture's
+  source is read from (`P8Mip`). Copied, every texture held its drawn mips twice: Liberty Island
+  29 MB more resident on linux-x86_64, DXController's wheel some 16 MB.
 - **A sound** is decoded when first played, for the audio device, whose mixer keeps a
   16-bit copy of its own (`GalaxySample`); the sound keeps its file's bytes, its length,
   channels, rate, loop and lip-sync letters. Past 32 MB of MP3s' copies, those played longest

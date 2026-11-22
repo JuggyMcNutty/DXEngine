@@ -39,7 +39,16 @@ public:
 	virtual void Prepare() {}
 
 	TextureFormat UsedFormat = TextureFormat::P8;
+	// The mips drawn are UsedMipmaps alone, moved there from the package's
+	// uncompressed or compressed set as the texture loads, which is left
+	// empty: a copy held every texture's drawn mips twice, as the original's
+	// one Mips and CompMips do not (the Xbox 360's memory short, bugs.md
+	// ENG.62). Uncompressed() and Compressed() are the package's two sets
+	// wherever they are held.
 	Array<UnrealMipmap> UsedMipmaps, UncompressedMipmaps, CompressedMipmaps;
+	bool UsedIsCompressed = false;
+	const Array<UnrealMipmap>& Uncompressed() const { return UsedIsCompressed ? UncompressedMipmaps : UsedMipmaps; }
+	const Array<UnrealMipmap>& Compressed() const { return UsedIsCompressed ? UsedMipmaps : CompressedMipmaps; }
 	bool TextureModified = false;
 	// The change, for the draw that takes it (TextureModified cleared)
 	bool TakeChange();

@@ -135,8 +135,10 @@ UTexture* URootWindow::MakeSnapshot(UTexture* texture, Package* package)
 	texture->MaxColor() = { 255, 255, 255, 255 };
 	texture->bRealtimeChanged() = true;
 	texture->UncompressedMipmaps.clear();
-	texture->UncompressedMipmaps.push_back(std::move(mip));
-	texture->UsedMipmaps = texture->UncompressedMipmaps;
+	texture->CompressedMipmaps.clear();
+	texture->UsedMipmaps.clear();
+	texture->UsedMipmaps.push_back(std::move(mip));
+	texture->UsedIsCompressed = false;
 	texture->UsedFormat = TextureFormat::P8;
 	texture->TextureModified = true;
 	return texture;
