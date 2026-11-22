@@ -151,7 +151,10 @@ void RenderSubsystem::UpdateRenderInterface(UActor* actor)
 		iterator = nullptr;
 	if (!iterator)
 	{
-		UObject* obj = engine->packages->GetTransientPackage()->NewObject(cls->Name, cls, ObjectFlags::Transient);
+		// Named by the class's count, as the original's ConstructObject
+		// names an object made with none (LaserIterator4)
+		Package* transient = engine->packages->GetTransientPackage();
+		UObject* obj = transient->NewObject(transient->MakeUniqueObjectName(cls), cls, ObjectFlags::Transient);
 		iterator = UObject::TryCast<URenderIterator>(obj);
 		if (iterator)
 			iterator->Outer() = actor;

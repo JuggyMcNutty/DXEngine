@@ -1167,7 +1167,9 @@ the occlusion: the original occludes each item's sprite through its span
 buffer; DXEngine clips items to the view (and a portal's spans) before its
 BSP walk and leaves the rest to the depth buffer. The look is the same; a
 hidden item's cost is paid. Whether the proxy counts as drawn is the
-original's.
+original's. An actor's iterator, made as it is first drawn, is named by its
+class's count as the original's (`LaserConsole` from the menu map: the
+fence's `LaserEmitter0.LaserIterator4` in both engines).
 
 ### Coronas
 
