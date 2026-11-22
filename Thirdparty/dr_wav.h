@@ -1340,15 +1340,16 @@ static DRWAV_INLINE void drwav__bswap_samples_f64(double* pSamples, drwav_uint64
 static DRWAV_INLINE void drwav__bswap_samples_pcm(void* pSamples, drwav_uint64 sampleCount, drwav_uint32 bytesPerSample)
 {
     /* Assumes integer PCM. Floating point PCM is done in drwav__bswap_samples_ieee(). */
+    /* DXEngine: a sample the converters read byte by byte, low byte first, as
+       the file holds it -- 8-bit, 24-bit and the generic sizes -- is left as it
+       is: swapped, a big-endian machine (the Xbox 360) read 24-bit PCM as noise,
+       and 8-bit stopped a Debug build at the assert below (bugs.md AUD.29). The
+       16- and 32-bit converters read native words, so those are swapped. */
     switch (bytesPerSample)
     {
         case 2: /* s16, s12 (loosely packed) */
         {
             drwav__bswap_samples_s16((drwav_int16*)pSamples, sampleCount);
-        } break;
-        case 3: /* s24 */
-        {
-            drwav__bswap_samples_s24((drwav_uint8*)pSamples, sampleCount);
         } break;
         case 4: /* s32 */
         {
@@ -1356,8 +1357,8 @@ static DRWAV_INLINE void drwav__bswap_samples_pcm(void* pSamples, drwav_uint64 s
         } break;
         default:
         {
-            /* Unsupported format. */
-            DRWAV_ASSERT(DRWAV_FALSE);
+            (void)pSamples;
+            (void)sampleCount;
         } break;
     }
 }
@@ -1405,7 +1406,9 @@ static DRWAV_INLINE void drwav__bswap_samples(void* pSamples, drwav_uint64 sampl
         case DR_WAVE_FORMAT_ALAW:
         case DR_WAVE_FORMAT_MULAW:
         {
-            drwav__bswap_samples_s16((drwav_int16*)pSamples, sampleCount);
+            /* DXEngine: a byte a sample, nothing to swap; swapped in pairs, as
+               16-bit words, a big-endian machine's A-law and mu-law came out
+               garbled (bugs.md AUD.29) */
         } break;
 
         case DR_WAVE_FORMAT_ADPCM:

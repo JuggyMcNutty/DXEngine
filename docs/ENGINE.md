@@ -378,7 +378,9 @@ By area, as the code stands. Each device's numbers are its port's, such as
   a 565 texture's words for the GPU, the software device's texels and shots; a palette's
   colours, R, G, B and A in memory, read or made as words by shifts (a light's palette colour,
   the nearest colour of one, a snapshot's grey ramp), as the canvas's RGBA images made BGRA
-  are, and the low-quality fog map's texels. The script's
+  are, and the low-quality fog map's texels. A WAV's samples of one byte (8-bit PCM, A-law,
+  µ-law) and of three (24-bit PCM) are read as the file holds them, dr_wav's big-endian swap
+  kept to its 16- and 32-bit words (`Thirdparty/dr_wav.h`, its `DXEngine:` notes). The script's
   bytecode is the engine's own copy, written in the machine's order as it loads. A script
   struct's bool that native code reads -- a particle's and a laser beam's `bActive`, an
   alliance's `bPermanent` -- is the first bit of its word by its mask, as a `UBoolProperty`
