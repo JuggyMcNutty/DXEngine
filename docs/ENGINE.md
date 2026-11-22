@@ -410,7 +410,11 @@ By area, as the code stands. Each device's numbers are its port's, such as
   display has its one mode, the game full screen on it: `TOGGLEFULLSCREEN` and `ENDFULLSCREEN`
   log as the original's and change nothing, vulkan4xenon making a swapchain of the display's
   size alone (`RenderWordsConsole` on the console: both toggles logged, the swapchain kept, its
-  shots the run's before). Its sound is SDL3's (`DXE_AUDIO_SDL3`). A title starts with no command line: the engine's words are the
+  shots the run's before). Its sound is SDL3's (`DXE_AUDIO_SDL3`). A collection's
+  `Garbage:` line has newlib's heap beside it: its size, the part of it free, the free top a
+  trim would give back (the heap gives back its top alone, keeping its high-water mark), and
+  the blocks of 256 KB and more, mapped apart from it and given back as they are freed. A title
+  starts with no command line: the engine's words are the
   launch data the title that started it gave (DXLauncher's, its own RELAUNCH), else
   `DXEngine.args` beside it, one a line, a path's backslashes made slashes, which xsdk takes as
   its own and the C++ library alone splits a path at; RELAUNCH starts its title again, the new

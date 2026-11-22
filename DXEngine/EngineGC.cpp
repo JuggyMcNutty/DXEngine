@@ -30,6 +30,7 @@
 #include "Packages/DeusEx/UDeusExSaveInfo.h"
 #ifdef __XSDK__
 #include <xsdk/kernel.h>
+#include <malloc.h>
 #endif
 #include "Packages/Extension/Windows/UGC.h"
 #include "Packages/Extension/Windows/TabGroup/URootWindow.h"
@@ -399,6 +400,17 @@ void Engine::CollectGarbage()
 			(int)result.ObjectsBefore, (int)result.ObjectsAfter, (int)result.Refs, ms,
 			residentBefore / 1048576.0, residentAfter / 1048576.0, (int)eliminated.size(), (int)keptEliminated);
 		LogMessage(line);
+#ifdef __XSDK__
+		// The Xbox 360's heap beside it, newlib's (bugs.md ENG.62): its size,
+		// the part of it free and the free top a trim would give back -- the
+		// heap gives back its top alone, keeping its high-water mark -- and the
+		// blocks of 256 KB and more, mapped apart from it and given back as
+		// they are freed
+		struct mallinfo heap = mallinfo();
+		std::snprintf(line, sizeof(line), "Garbage: the heap %.1f MB, %.1f MB of it free, %.1f MB its free top; %.1f MB mapped apart",
+			heap.arena / 1048576.0, heap.fordblks / 1048576.0, heap.keepcost / 1048576.0, heap.hblkhd / 1048576.0);
+		LogMessage(line);
+#endif
 		LogMessage("Freed: " + std::to_string(freedActors) + " actors, " + std::to_string(freedTextures) + " textures, " + std::to_string(freedSounds) + " sounds, " +
 			std::to_string(freedMeshes) + " meshes, " + std::to_string(freedPackages) + " packages, " + std::to_string(freedOther) + " other objects, " +
 			std::to_string(namesFreed) + " names (" + std::to_string(namesBefore) + " before)");
