@@ -8,6 +8,34 @@
 #include "Packages/Extension/Flags/UFlagBase.h"
 #include "Utils/Logger.h"
 #include "dxe_version.h"
+#include "OriginalCommandLine.h"
+#include "Packages/Engine/Actors/Info/ULevelInfo.h"
+
+// The original's constructor (ADeusExPlayer, DeusEx.dll 0x10013e70), at a
+// spawn and at a load alike: PlayerPawnExt's, then the cheats.
+void UDeusExPlayer::InitNativeDefaults()
+{
+	UPlayerPawnExt::InitNativeDefaults();
+	InitCheats();
+}
+
+// With -hax0r on the command line, the cheats on and logged for a pawn
+// whose level is none or single player's (0x10014152-0x100141a7). Its level
+// then is its class's default, none: the original's SpawnActor gives an actor
+// its level after constructing it (Engine.dll 0x10394f60), and a load's comes
+// with what the save holds, after. So every pawn made has them; the game's
+// own scripts turn them off again in a net game (DeusExPlayer's
+// PostBeginPlay off single player, a client's PostNetBeginPlay).
+void UDeusExPlayer::InitCheats()
+{
+	if (!OriginalCommandLine::Get().Param("hax0r"))
+		return;
+	ULevelInfo* level = Level();
+	if (level && level->NetMode() != NM_Standalone)
+		return;
+	bCheatsEnabled() = true;
+	LogMessage("*** Cheats Enabled!  U R l337, d00D!  U r0X0r!");
+}
 
 void UDeusExPlayer::ConBindEvents()
 {

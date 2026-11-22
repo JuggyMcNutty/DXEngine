@@ -140,9 +140,10 @@ void UHXDecoration::Tick(float elapsed)
 /////////////////////////////////////////////////////////////////////////////
 
 // HX's constructor drops the flag base the PlayerPawnExt's made (HX.dll
-// 0x1001ea30): none is made.
+// 0x1001ea30): none is made. DeusExPlayer's before it gives the cheats.
 void UHXPlayerPawn::InitNativeDefaults()
 {
+	InitCheats();
 }
 
 void UHXPlayerPawn::Tick(float elapsed)

@@ -4250,11 +4250,14 @@ What DXEngine does with each:
   `DX.dx`, whatever the ini's `[URL] LocalMap` names
   ([starting the game engine](https://github.com/JuggyMcNutty/dx-reverse-info/blob/main/engine-dll.md#starting-the-game-engine);
   `LocalMapConsole` with `LocalMap=01_NYC_UNATCOIsland.dx`: `DX.dx` in both
-  engines). Differs (bugs.md DX.10): the original's `-hax0r` turns the
-  game's cheats on too, each player made in single player setting its
-  `bCheatsEnabled` (DeusEx.dll `0x10013e70`), where DXEngine's takes it for
-  the start URL alone (`TildeConsole` with it: the original's
-  `cheats=True`, DXEngine's `False`).
+  engines). `-hax0r` turns the game's cheats on too, as the original's
+  player's constructor does (DeusEx.dll `0x10013e70`): each player made, at
+  a spawn or a load, whose level is none or single player's sets its
+  `bCheatsEnabled` and logs `*** Cheats Enabled!  U R l337, d00D!  U
+  r0X0r!`, its level none as it is made, and the game's own scripts turn
+  them off in a net game (`TildeConsole` with it: `cheats=True` in both
+  engines, `False` without; `RevisitConsole`: the line at each new map's
+  login and with each level from Current, in both).
   `?loadgame=N` there, or as `--url`, starts a client on slot N's save,
   loaded before any map but Entry, as the original's first browse loads it
   (`StartConsole`, the original's with `DXCAP_START`), whatever map it

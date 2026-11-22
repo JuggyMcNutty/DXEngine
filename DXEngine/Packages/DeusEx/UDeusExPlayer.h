@@ -28,6 +28,9 @@ class UDeusExPlayer : public UPlayerPawnExt
 public:
 	using UPlayerPawnExt::UPlayerPawnExt;
 
+	void InitNativeDefaults() override;
+	void InitCheats();
+
 	void ConBindEvents();
 	UObject* CreateDataVaultImageNoteObject();
 	UObject* CreateDumpLocationObject();
