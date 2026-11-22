@@ -3640,9 +3640,12 @@ plays on, as the original's; DXEngine's log says it.
 Differs (bugs.md WIN.57): the SDL windows name Katakana/Hiragana and the
 keypad's comma and equals `None`, and the X11 and Wayland windows those and
 Henkan, Muhenkan, Hangul, Hanja and the volume and media keys, so none can
-be bound, where the original passes each by its virtual-key code; and a move
-of the X11 window undoes a console `LODBIAS`, where the original's move is
-no resize.
+be bound, where the original passes each by its virtual-key code. A move
+of a window is no resize, as the original's takes `WM_SIZE` alone: the X11
+window's, as the SDL windows', sets no mode again, a console `LODBIAS` kept
+(a run on Liberty Island, the window moved twice by `xdotool windowmove`:
+its size taken once, at its start, where the build before took it 11 times
+and set the mode again).
 
 ## Small
 
