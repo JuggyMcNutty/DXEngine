@@ -1,6 +1,7 @@
 #pragma once
 
 #include "UState.h"
+#include "Utils/Hash64.h"
 
 struct Guid
 {
@@ -89,7 +90,7 @@ public:
 	// FindScriptFunction's answers, for virtual calls and events: (state
 	// name, function name) compare indexes to the function found, or null.
 	// Classes, states and their functions do not change once loaded.
-	std::unordered_map<uint64_t, UFunction*> VirtualFunctionCache;
+	std::unordered_map<uint64_t, UFunction*, Hash64> VirtualFunctionCache;
 
 	// The count Package::MakeUniqueObjectName names this class's objects
 	// by, as the original's ClassUnique.

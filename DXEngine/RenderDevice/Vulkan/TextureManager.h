@@ -3,6 +3,7 @@
 #include "RenderDevice/RenderDevice.h"
 
 #include "SceneTextures.h"
+#include "Utils/Hash64.h"
 
 struct TextureInfo;
 class VulkanRenderDevice;
@@ -41,5 +42,5 @@ private:
 
 	VulkanRenderDevice* renderer = nullptr;
 	// One copy a texture, as D3DDrv keeps (dx-reverse-info d3ddrv-dll.md, textures)
-	std::unordered_map<uint64_t, std::unique_ptr<CachedTexture>> TextureCache;
+	std::unordered_map<uint64_t, std::unique_ptr<CachedTexture>, Hash64> TextureCache;
 };
