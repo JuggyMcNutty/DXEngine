@@ -406,8 +406,11 @@ By area, as the code stands. Each device's numbers are its port's, such as
   flags a float, its bits read by float maths after rounding, as xost interpolates every
   varying, `flat` or not; the pixel's depth from the vertex, not `gl_FragCoord.w`; the dither's
   size given, not queried; the blur's texel step a push constant, not an offset; a mirror's clip
-  plane in clip space, `dot(gl_Position, plane)` being the one clip distance xost takes. Its sound
-  is SDL3's (`DXE_AUDIO_SDL3`). A title starts with no command line: the engine's words are the
+  plane in clip space, `dot(gl_Position, plane)` being the one clip distance xost takes. Its
+  display has its one mode, the game full screen on it: `TOGGLEFULLSCREEN` and `ENDFULLSCREEN`
+  log as the original's and change nothing, vulkan4xenon making a swapchain of the display's
+  size alone (`RenderWordsConsole` on the console: both toggles logged, the swapchain kept, its
+  shots the run's before). Its sound is SDL3's (`DXE_AUDIO_SDL3`). A title starts with no command line: the engine's words are the
   launch data the title that started it gave (DXLauncher's, its own RELAUNCH), else
   `DXEngine.args` beside it, one a line, a path's backslashes made slashes, which xsdk takes as
   its own and the C++ library alone splits a path at; RELAUNCH starts its title again, the new
