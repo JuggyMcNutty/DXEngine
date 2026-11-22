@@ -2439,7 +2439,13 @@ As the window loses the focus the game's input is reset, as the original's
 ([the keys](https://github.com/JuggyMcNutty/dx-reverse-info/blob/main/windrv-dll.md#the-keys)):
 the keys and buttons held forgotten and every `input` property of the
 player 0, no release sent, a pad's buttons and sticks with them, the pad
-not read while the window is without the focus. As the focus comes back the
+not read while the window is without the focus, nor the mouse's moves, as
+the original's window takes the pointer's moves only while it holds the
+mouse, which it lets go with the focus (`MouseLookConsole` beside
+`tools/dxcap/focusmouse.py`, the focus on another window and the mouse
+moved over the game's window or outside it: no turn on the X11 and SDL3
+windows, where the SDL3 window's turned by each move over it before). As
+the focus comes back the
 input is reset again and each key and mouse button the window holds down is
 pressed, a side's own code never (by choice: a key's name, [small](#small)),
 a pad's as the pad reads it (`FocusLossConsole` beside

@@ -6917,6 +6917,14 @@ void Engine::OnWindowMouseWheel(const Point& pos, EInputKey key)
 
 void Engine::OnWindowRawMouseMove(int dx, int dy)
 {
+	// None while the game's window has not the focus, as the original's
+	// window takes the pointer's moves only while it holds the mouse, which
+	// it lets go with the focus (WinDrv.dll 0x1110a0a3; windrv-dll.md, the
+	// focus): the SDL windows sent the pointer's moves over the window, and
+	// the Wayland window the relative ones, with another window focused, the
+	// view and the menus' pointer moving behind it (bugs.md WIN.62)
+	if (!GameWindowActive)
+		return;
 	if (engine->dxRootWindow && engine->dxRootWindow->OnWindowRawMouseMove(dx, dy))
 		return;
 
