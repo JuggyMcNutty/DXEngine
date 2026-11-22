@@ -383,6 +383,12 @@ By area, as the code stands. Each device's numbers are its port's, such as
   struct's bool that native code reads -- a particle's and a laser beam's `bActive`, an
   alliance's `bPermanent` -- is the first bit of its word by its mask, as a `UBoolProperty`
   sets it, never a C bitfield, whose bit a big-endian compiler takes from the word's top.
+- **A folder removed whole** -- a save's slot by `DELETEGAME`, a save's new and old folders --
+  by `Directory::removeTree` (`DXEngine/Utils/File.h`): each folder's entries listed and the
+  folder let go before any is removed, a link removed as itself, never what it leads to. The
+  Xbox 360's file system will not remove a folder that is held open, as libstdc++'s
+  `std::filesystem::remove_all` holds each while it removes what is in it, which left a slot
+  that held a folder with part of what it held.
 - **Windows**: windows-x86_64's build is llvm-mingw's, Clang on the UCRT, its C++ runtime and
   SDL3 built in and OpenAL Soft beside it as `OpenAL32.dll`, the libraries named to the linker
   where MSVC's `#pragma comment(lib)` named them. It waits as long as it asks

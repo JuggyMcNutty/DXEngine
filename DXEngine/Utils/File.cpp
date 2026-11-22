@@ -666,6 +666,36 @@ bool Directory::hasEngineUserDir()
 	return !EngineUserDirOverride().empty();
 }
 
+uintmax_t Directory::removeTree(const fs::path& path, std::error_code& ec)
+{
+	ec.clear();
+	fs::file_status status = fs::symlink_status(path, ec);
+	if (ec)
+	{
+		if (ec == std::errc::no_such_file_or_directory)
+			ec.clear();
+		return 0;
+	}
+	uintmax_t count = 0;
+	if (fs::is_directory(status))
+	{
+		std::vector<fs::path> entries;
+		for (fs::directory_iterator it(path, ec), end; !ec && it != end; it.increment(ec))
+			entries.push_back(it->path());
+		if (ec)
+			return 0;
+		for (const fs::path& entry : entries)
+		{
+			count += removeTree(entry, ec);
+			if (ec)
+				return count;
+		}
+	}
+	if (fs::remove(path, ec))
+		count++;
+	return count;
+}
+
 fs::path Directory::resolveCase(const fs::path& folder)
 {
 	fs::path resolved;

@@ -103,6 +103,14 @@ public:
 	// elsewhere
 	static void rename(const fs::path& from, const fs::path& to, std::error_code& ec);
 
+	// A folder and all it holds, as fs::remove_all removes them, a link
+	// removed and never followed, but each folder's entries listed before any
+	// goes: the Xbox 360's file system will not delete a folder libstdc++'s
+	// own walk still holds open, so remove_all left a folder that held a
+	// folder (bugs.md PKG.67). The count removed; ec the first error, none for
+	// a path not there.
+	static uintmax_t removeTree(const fs::path& path, std::error_code& ec);
+
 	// A folder's entries on the disk, a file renamed into it among them: an
 	// fsync of the folder on Linux, any error passed over, a file system
 	// with no such sync having nothing to write; nothing on Windows, where

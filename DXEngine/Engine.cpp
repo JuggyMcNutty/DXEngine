@@ -2153,7 +2153,7 @@ void Engine::SaveGameToSlot(int32_t slotNum, const std::string& saveDescription)
 	auto discard = [&]() {
 		packages->CloseStreams();
 		std::error_code removeError;
-		fs::remove_all(saveSlotFolder, removeError);
+		Directory::removeTree(saveSlotFolder, removeError);
 		packages->RemoveSaveInfoPackage(newFolderName);
 	};
 	// A file in the slot's place fails the save, as the original's copy
@@ -2164,7 +2164,7 @@ void Engine::SaveGameToSlot(int32_t slotNum, const std::string& saveDescription)
 		madeError = "a file is in the slot's place";
 	else
 	{
-		fs::remove_all(saveSlotFolder, ec);
+		Directory::removeTree(saveSlotFolder, ec);
 		fs::create_directories(saveSlotFolder, ec);
 		if (ec || !fs::is_empty(saveSlotFolder, ec))
 			madeError = "cannot make " + saveSlotFolder.string() + (ec ? ": " + ec.message() : "");
@@ -2255,7 +2255,7 @@ bool Engine::SwapSaveSlot(const std::string& newFolderPath, const std::string& s
 	if (hadSlot)
 	{
 		// One left beside a slot's link's folder, where no tidying looks
-		fs::remove_all(oldFolder, ec);
+		Directory::removeTree(oldFolder, ec);
 		Directory::rename(slotFolder, oldFolder, ec);
 		if (ec)
 		{
@@ -2284,7 +2284,7 @@ bool Engine::SwapSaveSlot(const std::string& newFolderPath, const std::string& s
 		if (fs::is_directory(fs::symlink_status(entries->path(), moveError)) && !fs::exists(slotFolder / entries->path().filename(), moveError))
 			fs::rename(entries->path(), slotFolder / entries->path().filename(), moveError);
 	}
-	fs::remove_all(oldFolder, ec);
+	Directory::removeTree(oldFolder, ec);
 	return true;
 }
 
@@ -2319,7 +2319,7 @@ void Engine::TidySaveSlots() const
 				continue;
 			}
 		}
-		fs::remove_all(folder, fileError);
+		Directory::removeTree(folder, fileError);
 		LogMessage("Save folder " + name + " left by a save not made, removed");
 	}
 }
@@ -2564,7 +2564,7 @@ void Engine::DeleteGame(int32_t slot) const
 	packages->CloseStreams();
 	const std::string name = SaveNumberedFolderName(slot);
 	std::error_code ec;
-	fs::remove_all(Directory::resolveCase(packages->GetSaveFolderPath() / name), ec);
+	Directory::removeTree(Directory::resolveCase(packages->GetSaveFolderPath() / name), ec);
 	packages->RemoveSaveInfoPackage(name);
 }
 
@@ -5087,7 +5087,7 @@ bool Engine::HXGameEngineExec(const std::string& command, const std::string& res
 		std::string name = slot < 0 ? negative[-slot - 1] : numbered;
 		packages->CloseStreams();
 		std::error_code ec;
-		fs::remove_all(Directory::resolveCase(packages->GetSaveFolderPath() / name), ec);
+		Directory::removeTree(Directory::resolveCase(packages->GetSaveFolderPath() / name), ec);
 		packages->RemoveSaveInfoPackage(name);
 		return true;
 	}
