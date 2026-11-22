@@ -1,6 +1,7 @@
 
 #include "Precomp.h"
 #include "Engine.h"
+#include "GC/ObjectTable.h"
 #include "Timeline.h"
 #include "Utils/File.h"
 #include "Utils/StrTools.h"
@@ -5694,25 +5695,27 @@ bool Engine::ObjectExec(const std::string& line, ExecOutput& out)
 		}
 		if (ParseWord(rest, "mark", sub))
 		{
-			// Every object marked, for MARKCHECK to leave out (0x1015341a)
+			// Every object of the object table marked, for MARKCHECK to
+			// leave out, by its flag, as the original's sets RF_Marked on
+			// each (0x1015341a): an object freed since is not taken for one
+			// made at its address, as a pointer kept would be (bugs.md VM.40)
 			LogMessage("Marking objects");
-			markedObjects.clear();
-			for (GCObject* gcObj : GC::GetObjects())
+			for (size_t i = 0; i < ObjectTable::Size(); i++)
 			{
-				if (UObject* obj = dynamic_cast<UObject*>(gcObj))
-					markedObjects.insert(obj);
+				if (UObject* obj = ObjectTable::At(i))
+					obj->Flags |= ObjectFlags::Marked;
 			}
 			return true;
 		}
 		if (ParseWord(rest, "markcheck", sub))
 		{
-			// Each object made since, by its full name, to the log
-			// (0x101534d5)
+			// Each object made since, by its full name, to the log, in the
+			// table's order (0x101534d5)
 			LogMessage("Unmarked objects:");
-			for (GCObject* gcObj : GC::GetObjects())
+			for (size_t i = 0; i < ObjectTable::Size(); i++)
 			{
-				UObject* obj = dynamic_cast<UObject*>(gcObj);
-				if (obj && !markedObjects.count(obj))
+				UObject* obj = ObjectTable::At(i);
+				if (obj && !AnyFlags(obj->Flags, ObjectFlags::Marked))
 					LogMessage(FullName(obj));
 			}
 			return true;

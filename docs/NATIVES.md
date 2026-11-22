@@ -4167,8 +4167,9 @@ DXEngine's objects for them (`PrefsConsole`'s `GET`s of `WinDrv.WindowsClient`
 `ScaleXYZ`, `IpDrv.TcpNetDriver` `MaxClientRate` and `Core.System` `Paths` alike in
 both engines); `GTIME`'s
 line to the log; `MEM`, whose allocator dump the game's build leaves out;
-`OBJ MARK` and `MARKCHECK` to the log, `OBJ CLASSES`'s tree and `OBJ LIST`'s
-tables, of DXEngine's own objects; `CRACKURL`'s parts of a URL, its `String`
+`OBJ MARK` and `MARKCHECK` to the log, each object marked by its flag as the
+original's `RF_Marked` and listed in the object table's order, `OBJ
+CLASSES`'s tree and `OBJ LIST`'s tables, of DXEngine's own objects; `CRACKURL`'s parts of a URL, its `String`
 line too, where the original's faults there, and "BAD URL"; a server's or
 client's `SOCKETS`; the viewport's `SHOWALL`, `SHOWACTORS`, `HIDEACTORS`,
 `INJECT` and `REPORT`, the report into the clipboard; a dedicated server's

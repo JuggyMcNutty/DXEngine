@@ -677,7 +677,6 @@ private:
 	// given, for one it refuses at once.
 	bool ServerBrowse(const std::string& text, ETravelType travelType, std::string& error);
 	// OBJ MARK's objects, which OBJ MARKCHECK leaves out
-	std::set<UObject*> markedObjects;
 
 	void LogGamePackageSHA1Sums() const;
 	void GetLevelInfoObject();
