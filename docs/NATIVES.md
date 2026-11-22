@@ -160,7 +160,15 @@ other `Save%04d`, a negative one too -- `SaveGame(-3)` writes Save-003, and
 -- and the Load Game screen lists every `Save*` folder, both of
 those among them, by name, as the original's `FindFiles` on NTFS gives them,
 by upper case, `[`, `\`, `]`, `^`, `_` and `` ` `` after the letters
-(`SlotConsole`). A new slot takes the number past the highest of the
+(`SlotConsole`). By choice, `SaveGame` returns before the save is
+written: the native takes the slot, the description and the snapshot, and
+the save is written after the tick or the frame it was asked in, where the
+original's writes it within the call, so the script's lines after the call
+run first and the save holds what they did: the Save Game screen's
+`localRoot.Show()`, after its `SaveGame`, comes before the save and its
+`SAVING` frame (`LoadingConsole` and `MissingSlotConsole`: the `SAVING` tick
+and frame after the line `SaveHelper` logs after its call, before it in the
+original's). A new slot takes the number past the highest of the
 `Save` folders' whole numbers, by choice, where the original's reads each
 folder's number past its first digit (DeusEx.dll `0x10017cc0`), so that
 `Save1000` counts as 0 and its 1001st save can overwrite a slot. A bare
@@ -3342,9 +3350,10 @@ Every other native the scripted runs compare matches the original
   a Coords') too, by choice: the original's crashes the game at a Plane's
   `==` with a NaN member; `FClamp` it to the lower, `FMax(NaN, 1)` 1 and `FMax(1, NaN)`
   the NaN, `Abs` turning its sign over (and keeping -0 as -0), `Normal` of
-  it zero, the NaN's sign the CPU's: positive on the Xbox 360's and
-  aarch64's, so its text there is `1.#QNAN0` where x86's is `-1.#IND00`, and
-  `Abs`, `FMax` and `FMin` of it give the other sign (bugs.md D.110); a float property is compared so with its default and, in a
+  it zero, the NaN's sign the CPU's, by choice: positive on the Xbox 360's
+  and aarch64's, so its text there is `1.#QNAN0` where x86's is `-1.#IND00`,
+  and `Abs`, `FMax` and `FMin` of it give the other sign (`NaNConsole` and
+  `Nat6Console` on the Xbox 360); a float property is compared so with its default and, in a
   script class, with what a client last got, as the original's `Identical`
   compares it, so a save and the travel leave a NaN out and replication
   does not send one; a
@@ -3612,8 +3621,13 @@ kept as the original's ([objects and memory](ENGINE.md#objects-and-memory)),
 a destroyed window's and a deleted object's slot let go at once, so it
 finds neither, as the original's (`WindowChurnConsole`: 65 windows found
 after 3,000 made and destroyed in both engines, 3,065 in DXEngine's
-before). Differs (bugs.md VM.45): what a map's start makes takes other slots
-than the original's, its collection coming after it.
+before). A map's collection comes within its load, before its game, its
+`BeginPlay` and its player's login, as the original's `LoadMap` collects
+([when](ENGINE.md#objects-and-memory)), so what they make takes the slots it
+freed, the last freed first, as in the original (`LogoConsole` from the menu
+map: the quotes window's ten logos `SpinningLogoWindow0` to `9` in both
+engines, `2`, `1`, `0`, then `3` to `9` in DXEngine's when its collection came
+after the map's start).
 
 **`Object.CriticalDelete` 751** (20 call sites). The original frees the
 object at once, whatever still refers to it

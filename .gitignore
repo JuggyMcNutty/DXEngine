@@ -5,3 +5,4 @@
 .vscode
 *.internal
 /*.sln
+__pycache__/

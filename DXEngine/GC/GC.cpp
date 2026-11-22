@@ -221,6 +221,11 @@ GCCollectResult GC::Collect(const std::function<void(GCMarker&)>& markRoots, con
 		live->reserve(stats.numObjects);
 		for (GCAllocation* allocation = allocations; allocation != nullptr; allocation = allocation->allocklistNext)
 			live->insert(allocation);
+		// The permanent list's code is live too, every reference to it asked
+		// about in Unknown(): left out, each was counted as pointing to no
+		// live object
+		for (GCAllocation* allocation = permanents; allocation != nullptr; allocation = allocation->allocklistNext)
+			live->insert(allocation);
 	}
 
 	// Every flag is set between collections: an object is unreferenced

@@ -257,6 +257,7 @@ public:
 	void Listen(const UnrealURL& url);
 	bool PreLogin(const std::string& options, const std::string& address, std::string& error, std::string& failcode);
 	UClass* LoadPlayerClass(const UnrealURL& url);
+	void CollectForMap(const std::string& reason, bool entryMap);
 	UPlayerPawn* SpawnPlayActor(UObject* player, uint8_t remoteRole, const UnrealURL& url, std::string& error);
 
 

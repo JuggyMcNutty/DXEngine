@@ -378,7 +378,9 @@ By area, as the code stands. Each device's numbers are its port's, such as
   a 565 texture's words for the GPU, the software device's texels and shots; a palette's
   colours, R, G, B and A in memory, read or made as words by shifts (a light's palette colour,
   the nearest colour of one, a snapshot's grey ramp), as the canvas's RGBA images made BGRA
-  are, and the low-quality fog map's texels. The script's
+  are, and the low-quality fog map's texels. A WAV's samples of one byte (8-bit PCM, A-law,
+  µ-law) and of three (24-bit PCM) are read as the file holds them, dr_wav's big-endian swap
+  kept to its 16- and 32-bit words (`Thirdparty/dr_wav.h`, its `DXEngine:` notes). The script's
   bytecode is the engine's own copy, written in the machine's order as it loads. A script
   struct's bool that native code reads -- a particle's and a laser beam's `bActive`, an
   alliance's `bPermanent` -- is the first bit of its word by its mask, as a `UBoolProperty`
@@ -452,6 +454,12 @@ By area, as the code stands. Each device's numbers are its port's, such as
   counts it. The hand-back comes however the engine ended, an exception's end too, and a file
   written whole goes first to a temporary whose name, cut with its hash after the cut, stays
   within FATX's 42 characters.
+- **A folder removed whole** -- a save's slot by `DELETEGAME`, a save's new and old folders --
+  by `Directory::removeTree` (`DXEngine/Utils/File.h`): each folder's entries listed and the
+  folder let go before any is removed, a link removed as itself, never what it leads to. The
+  Xbox 360's file system will not remove a folder that is held open, as libstdc++'s
+  `std::filesystem::remove_all` holds each while it removes what is in it, which left a slot
+  that held a folder with part of what it held.
 - **Windows**: windows-x86_64's build is llvm-mingw's, Clang on the UCRT, its C++ runtime and
   SDL3 built in and OpenAL Soft beside it as `OpenAL32.dll`, the libraries named to the linker
   where MSVC's `#pragma comment(lib)` named them. It waits as long as it asks
@@ -1043,11 +1051,15 @@ in `Frame::CallScript`.
 
 `DXEngine/GC`: a mark and sweep from roots, as UE1's collector
 ([the original's](https://github.com/JuggyMcNutty/dx-reverse-info/blob/main/core-dll.md#garbage-collection)).
-A collection runs at the end of the frame, with no script running (`Engine::CollectGarbage`, in
-`EngineGC.cpp`), when asked for: by every map load but Entry's, by the console's `obj garbage`,
-by 2048 destroyed actors and windows let go since the last one
+A collection runs with no script running and no object half loaded (`Engine::CollectGarbage`,
+in `EngineGC.cpp`). Every map load's but Entry's runs within the load, after the level is read
+and before its game is spawned, its `BeginPlay` run and its player logged in, as the original's
+`LoadMap` collects (Engine.dll `0x1038c1f0`), a saved level's before its `PostPostBeginPlay`
+(`Engine::CollectForMap`); the rest run at the end of the frame, when asked for: by the
+console's `obj garbage`, by 2048 destroyed actors and windows let go since the last one
 ([destroyed actors](NATIVES.md#housekeeping-not-seen-directly)), and every `DXE_GC_STRESS`
-frames. A map load's and the console's do everything; the backlog's and the stress runs' mark
+frames, as does a map load's that cannot run within it. A map load's and the console's do
+everything; the backlog's and the stress runs' mark
 and sweep only, no level having departed since the last map load's. It logs the original's
 lines (`Collecting garbage`, `Purging garbage`, `Garbage: objects: ...; refs: ...`, the refs
 those followed, not the ones to code) with the milliseconds it took, the resident memory before
