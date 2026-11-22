@@ -3324,7 +3324,9 @@ Every other native the scripted runs compare matches the original
   a Coords') too, by choice: the original's crashes the game at a Plane's
   `==` with a NaN member; `FClamp` it to the lower, `FMax(NaN, 1)` 1 and `FMax(1, NaN)`
   the NaN, `Abs` turning its sign over (and keeping -0 as -0), `Normal` of
-  it zero; a float property is compared so with its default and, in a
+  it zero, the NaN's sign the CPU's: positive on the Xbox 360's and
+  aarch64's, so its text there is `1.#QNAN0` where x86's is `-1.#IND00`, and
+  `Abs`, `FMax` and `FMin` of it give the other sign (bugs.md D.110); a float property is compared so with its default and, in a
   script class, with what a client last got, as the original's `Identical`
   compares it, so a save and the travel leave a NaN out and replication
   does not send one; a
