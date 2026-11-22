@@ -3680,7 +3680,7 @@ void Engine::StartDemoRecord(const std::string& filename, ExecOutput& out)
 		// The original's spawn that fails ends the game (SpawnDemoRecSpectator
 		// 0x10408690, a cast of None): logged here, the recording going on
 		UClass* cls = packages->FindClass("Engine.DemoRecSpectator");
-		UActor* spectator = cls ? LevelInfo->Spawn(cls, nullptr, NameString(), vec3(0.0f), Rotator(0, 0, 0)) : nullptr;
+		UActor* spectator = cls ? LevelInfo->Spawn(cls, nullptr, vec3(0.0f), Rotator(0, 0, 0)) : nullptr;
 		if (!UObject::TryCast<UPlayerPawn>(spectator))
 			LogMessage("Demo: no Engine.DemoRecSpectator could be spawned");
 		masterMap = NetBuildMasterMap(LevelPackage, GameInfo);
@@ -3888,7 +3888,7 @@ void Engine::HandleDemoClientPlayer(NetConnection* connection, UPlayerPawn* pawn
 				break;
 			}
 		}
-		UPlayerPawn* spectator = UObject::TryCast<UPlayerPawn>(cls ? LevelInfo->Spawn(cls, nullptr, NameString(), location, rotation, true) : nullptr);
+		UPlayerPawn* spectator = UObject::TryCast<UPlayerPawn>(cls ? LevelInfo->Spawn(cls, nullptr, location, rotation, true) : nullptr);
 		if (!spectator)
 		{
 			LogMessage("Demo: no spectator could be spawned");
@@ -3983,7 +3983,7 @@ void Engine::Listen(const UnrealURL& url)
 
 		LogMessage("Net: spawning " + tokens[0]);
 		UClass* cls = packages->FindClass(tokens[0]);
-		UActor* actor = cls ? LevelInfo->Spawn(cls, nullptr, NameString(), vec3(0.0f), Rotator(0, 0, 0)) : nullptr;
+		UActor* actor = cls ? LevelInfo->Spawn(cls, nullptr, vec3(0.0f), Rotator(0, 0, 0)) : nullptr;
 		if (!actor)
 			continue;
 		for (size_t i = 1; i < tokens.size(); i++)

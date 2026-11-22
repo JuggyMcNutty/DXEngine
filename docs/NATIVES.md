@@ -4225,6 +4225,15 @@ at 1,000 ticks a second at 32,768 s and at 144 at 131,072 s, and the bots'
 recharges and the computers' lockouts with it. The clock starts from the
 `TimeSeconds` a level begins with: a new map's 0, a save's.
 
+A spawned actor's `Tag` is its class's name through its spawn's events
+(`Spawned`, `PreBeginPlay`, `BeginPlay`, `PostBeginPlay`,
+`SetInitialState`), then the tag a script's `Spawn` asks, None where it
+asks none, as the original's `execSpawn` writes it after its `SpawnActor`
+(Engine.dll `0x103e36d0`); an actor the engine spawns keeps the class's
+name. So the player `GameInfo.Login` spawns has none, and a search by the
+class's name does not find a script's spawn (`SpawnTagConsole`: every line
+alike in both engines; `NoneConsole` and `DestroyConsole` alike).
+
 ## The command line
 
 The original's command line reaches DXEngine as one string, `--cmdline=`,

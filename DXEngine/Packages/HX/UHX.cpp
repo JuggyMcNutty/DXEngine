@@ -418,7 +418,7 @@ UActor* UHXDecorationRenderIterator::CurrentItem()
 		else
 		{
 			UClass* proxyClass = engine->packages->FindClass("HX.HXRenderProxy");
-			proxy = proxyClass ? decoration->Spawn(proxyClass, decoration, {}, vec3(0.0f), Rotator(0, 0, 0), true) : nullptr;
+			proxy = proxyClass ? decoration->Spawn(proxyClass, decoration, vec3(0.0f), Rotator(0, 0, 0), true) : nullptr;
 			if (!proxy)
 				LogMessage("Failed to spawn RenderProxy for " + decoration->GetPathName() + ".");
 		}

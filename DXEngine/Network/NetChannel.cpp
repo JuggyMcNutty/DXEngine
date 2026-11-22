@@ -1272,7 +1272,7 @@ void NetActorChannel::ReceivedBunch(NetInBunch& bunch)
 				LogMessage("Net: actor channel " + std::to_string(ChIndex) + " opened short of its place");
 				return;
 			}
-			actor = engine->LevelInfo->Spawn(cls, nullptr, NameString(), location, Rotator(0, 0, 0), true, true);
+			actor = engine->LevelInfo->Spawn(cls, nullptr, location, Rotator(0, 0, 0), true, true);
 			// The original asserts here; the channel closes, so its next
 			// bunches bind nothing
 			if (!actor)

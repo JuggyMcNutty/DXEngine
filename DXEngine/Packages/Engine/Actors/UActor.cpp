@@ -20,7 +20,7 @@
 #include "VM/ScriptCall.h"
 #include "VM/Frame.h"
 
-UActor* UActor::Spawn(UClass* SpawnClass, std::optional<UActor*> SpawnOwner, std::optional<NameString> SpawnTag, std::optional<vec3> SpawnLocation, std::optional<Rotator> SpawnRotation, bool noCollisionFail, bool remoteOwned)
+UActor* UActor::Spawn(UClass* SpawnClass, std::optional<UActor*> SpawnOwner, std::optional<vec3> SpawnLocation, std::optional<Rotator> SpawnRotation, bool noCollisionFail, bool remoteOwned)
 {
 	if (!SpawnClass || SpawnClass->ClsFlags & ClassFlags::Abstract)
 	{
@@ -77,7 +77,10 @@ UActor* UActor::Spawn(UClass* SpawnClass, std::optional<UActor*> SpawnOwner, std
 	actor->Outer() = XLevel()->Outer();
 	actor->XLevel() = XLevel();
 	actor->Level() = Level();
-	actor->Tag() = (SpawnTag && !SpawnTag->IsNone()) ? *SpawnTag : SpawnClass->Name;
+	// Tagged with its class's name for its spawn's events, as the original's
+	// SpawnActor spawns any: a script's Spawn sets the tag asked after them
+	// (NActor::Spawn).
+	actor->Tag() = SpawnClass->Name;
 	// Deus Ex's is not yet ticked, the opposite of the level's mark, as the
 	// original's: the level's pass reaches it at the list's end and ticks it
 	// the same frame.

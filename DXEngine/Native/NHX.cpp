@@ -113,7 +113,7 @@ void NHX::SpawnEx(UObject* Self, UObject* SpawnClass, std::optional<UObject*> Sp
 	if (defaults)
 		defaults->Physics() = physics;
 	UActor* owner = SpawnOwner ? UObject::TryCast<UActor>(*SpawnOwner) : nullptr;
-	UActor* spawned = self->Spawn(cls, owner, std::nullopt,
+	UActor* spawned = self->Spawn(cls, owner,
 		SpawnLocation ? *SpawnLocation : self->Location(),
 		SpawnRotation ? *SpawnRotation : self->Rotation(),
 		bSpawnNoCollisionFail && *bSpawnNoCollisionFail);
