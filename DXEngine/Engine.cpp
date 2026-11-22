@@ -1,6 +1,7 @@
 
 #include "Precomp.h"
 #include "Engine.h"
+#include "GC/ObjectTable.h"
 #include "Timeline.h"
 #include "Utils/File.h"
 #include "Utils/StrTools.h"
@@ -3295,10 +3296,7 @@ void Engine::LoginPlayer(const UnrealURL& loginURL)
 	std::string portal = url.GetPortal();
 	std::string options = url.GetOptions();
 
-	std::string playerPawnClass = url.GetOption("Class");
-	if (playerPawnClass.empty())
-		playerPawnClass = packages->GetIniValue("system", "URL", "Class");
-	UClass* pawnClass = packages->FindClass(playerPawnClass);
+	UClass* pawnClass = LoadPlayerClass(url);
 
 	// No PreLogin for the local player, as the original's SpawnPlayActor
 	// (Engine.dll 0x10396bd0) runs none: a remote player's goes through
@@ -3699,7 +3697,7 @@ void Engine::StartDemoRecord(const std::string& filename, ExecOutput& out)
 		// The original's spawn that fails ends the game (SpawnDemoRecSpectator
 		// 0x10408690, a cast of None): logged here, the recording going on
 		UClass* cls = packages->FindClass("Engine.DemoRecSpectator");
-		UActor* spectator = cls ? LevelInfo->Spawn(cls, nullptr, NameString(), vec3(0.0f), Rotator(0, 0, 0)) : nullptr;
+		UActor* spectator = cls ? LevelInfo->Spawn(cls, nullptr, vec3(0.0f), Rotator(0, 0, 0)) : nullptr;
 		if (!UObject::TryCast<UPlayerPawn>(spectator))
 			LogMessage("Demo: no Engine.DemoRecSpectator could be spawned");
 		masterMap = NetBuildMasterMap(LevelPackage, GameInfo);
@@ -3907,7 +3905,7 @@ void Engine::HandleDemoClientPlayer(NetConnection* connection, UPlayerPawn* pawn
 				break;
 			}
 		}
-		UPlayerPawn* spectator = UObject::TryCast<UPlayerPawn>(cls ? LevelInfo->Spawn(cls, nullptr, NameString(), location, rotation, true) : nullptr);
+		UPlayerPawn* spectator = UObject::TryCast<UPlayerPawn>(cls ? LevelInfo->Spawn(cls, nullptr, location, rotation, true) : nullptr);
 		if (!spectator)
 		{
 			LogMessage("Demo: no spectator could be spawned");
@@ -4002,7 +4000,7 @@ void Engine::Listen(const UnrealURL& url)
 
 		LogMessage("Net: spawning " + tokens[0]);
 		UClass* cls = packages->FindClass(tokens[0]);
-		UActor* actor = cls ? LevelInfo->Spawn(cls, nullptr, NameString(), vec3(0.0f), Rotator(0, 0, 0)) : nullptr;
+		UActor* actor = cls ? LevelInfo->Spawn(cls, nullptr, vec3(0.0f), Rotator(0, 0, 0)) : nullptr;
 		if (!actor)
 			continue;
 		for (size_t i = 1; i < tokens.size(); i++)
@@ -4052,13 +4050,40 @@ bool Engine::PreLogin(const std::string& options, const std::string& address, st
 	return error.empty();
 }
 
+// The pawn's class as the original's SpawnPlayActor loads it, a remote
+// player's and the local one's alike (Engine.dll 0x10396c94-0x10396d31):
+// the URL's Class=, else the user ini's [DefaultPlayer] Class, else the
+// ini's [URL] Class, each loaded as a PlayerPawn's class, one that is not
+// passed over (StaticLoadClass of APlayerPawn, warning nothing); with none,
+// the original's fatal LoadPlayerClass. A client's name opens a package of
+// the server's own paths, as the original's load does (bugs.md NET.45).
+UClass* Engine::LoadPlayerClass(const UnrealURL& url)
+{
+	UClass* playerPawn = packages->FindClass("Engine.PlayerPawn");
+	auto load = [&](const std::string& name) -> UClass* {
+		if (name.empty())
+			return nullptr;
+		UClass* cls = packages->FindClass(name);
+		for (UClass* c = cls; c; c = static_cast<UClass*>(c->BaseStruct))
+		{
+			if (c == playerPawn)
+				return cls;
+		}
+		return nullptr;
+	};
+	if (UClass* cls = load(url.GetOption("Class")))
+		return cls;
+	if (UClass* cls = load(packages->GetIniValue("user", "DefaultPlayer", "Class")))
+		return cls;
+	if (UClass* cls = load(packages->GetIniValue("system", "URL", "Class")))
+		return cls;
+	Exception::Throw(LocalizeMessage("Engine", "Errors", "LoadPlayerClass", "Failed to load player class"));
+}
+
 UPlayerPawn* Engine::SpawnPlayActor(UObject* player, uint8_t remoteRole, const UnrealURL& url, std::string& error)
 {
 	auto stringProp = GC::Alloc<UStrProperty>("", nullptr, ObjectFlags::NoFlags);
-	std::string playerPawnClass = url.GetOption("Class");
-	if (playerPawnClass.empty())
-		playerPawnClass = packages->GetIniValue("system", "URL", "Class");
-	UClass* pawnClass = packages->FindClass(playerPawnClass);
+	UClass* pawnClass = LoadPlayerClass(url);
 
 	ScriptString scriptError = UTF8ToScript(error);
 	UPlayerPawn* pawn = UObject::Cast<UPlayerPawn>(CallEvent(LevelInfo->Game(), EventName::Login, {
@@ -5713,25 +5738,27 @@ bool Engine::ObjectExec(const std::string& line, ExecOutput& out)
 		}
 		if (ParseWord(rest, "mark", sub))
 		{
-			// Every object marked, for MARKCHECK to leave out (0x1015341a)
+			// Every object of the object table marked, for MARKCHECK to
+			// leave out, by its flag, as the original's sets RF_Marked on
+			// each (0x1015341a): an object freed since is not taken for one
+			// made at its address, as a pointer kept would be (bugs.md VM.40)
 			LogMessage("Marking objects");
-			markedObjects.clear();
-			for (GCObject* gcObj : GC::GetObjects())
+			for (size_t i = 0; i < ObjectTable::Size(); i++)
 			{
-				if (UObject* obj = dynamic_cast<UObject*>(gcObj))
-					markedObjects.insert(obj);
+				if (UObject* obj = ObjectTable::At(i))
+					obj->Flags |= ObjectFlags::Marked;
 			}
 			return true;
 		}
 		if (ParseWord(rest, "markcheck", sub))
 		{
-			// Each object made since, by its full name, to the log
-			// (0x101534d5)
+			// Each object made since, by its full name, to the log, in the
+			// table's order (0x101534d5)
 			LogMessage("Unmarked objects:");
-			for (GCObject* gcObj : GC::GetObjects())
+			for (size_t i = 0; i < ObjectTable::Size(); i++)
 			{
-				UObject* obj = dynamic_cast<UObject*>(gcObj);
-				if (obj && !markedObjects.count(obj))
+				UObject* obj = ObjectTable::At(i);
+				if (obj && !AnyFlags(obj->Flags, ObjectFlags::Marked))
 					LogMessage(FullName(obj));
 			}
 			return true;
@@ -6848,6 +6875,17 @@ void Engine::TickWindow()
 		if (dy)
 			InputEvent(IK_MouseY, IST_Axis, -dy);
 	}
+	if (ConsoleMouseMoveX != 0 || ConsoleMouseMoveY != 0)
+	{
+		int dx = ConsoleMouseMoveX;
+		int dy = ConsoleMouseMoveY;
+		ConsoleMouseMoveX = 0;
+		ConsoleMouseMoveY = 0;
+		if (dx)
+			ConsoleKeyEvent(IK_MouseX, IST_Axis, (float)dx);
+		if (dy)
+			ConsoleKeyEvent(IK_MouseY, IST_Axis, (float)-dy);
+	}
 }
 
 void Engine::OnWindowPaint()
@@ -6942,8 +6980,26 @@ void Engine::OnWindowMouseWheel(const Point& pos, EInputKey key)
 
 void Engine::OnWindowRawMouseMove(int dx, int dy)
 {
-	if (engine->dxRootWindow && engine->dxRootWindow->OnWindowRawMouseMove(dx, dy))
+	// None while the game's window has not the focus, as the original's
+	// window takes the pointer's moves only while it holds the mouse, which
+	// it lets go with the focus (WinDrv.dll 0x1110a0a3; windrv-dll.md, the
+	// focus): the SDL windows sent the pointer's moves over the window, and
+	// the Wayland window the relative ones, with another window focused, the
+	// view and the menus' pointer moving behind it (bugs.md WIN.62)
+	if (!GameWindowActive)
 		return;
+	// A window that holds the mouse moves the root's pointer by it, and its
+	// axis events go to the console alone, which sees each first, as the
+	// original's input offers every key and axis to the console before its
+	// root window takes the mouse's (UEngine::InputEvent, Engine.dll
+	// 0x103814e0; extension-dll.md, the root window): no view turns under a
+	// menu (bugs.md ENG.61)
+	if (engine->dxRootWindow && engine->dxRootWindow->OnWindowRawMouseMove(dx, dy))
+	{
+		ConsoleMouseMoveX += dx;
+		ConsoleMouseMoveY += dy;
+		return;
+	}
 
 	MouseMoveX += dx;
 	MouseMoveY += dy;

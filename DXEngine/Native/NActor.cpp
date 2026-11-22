@@ -810,12 +810,17 @@ void NActor::Sleep(UObject* Self, float Seconds)
 
 void NActor::Spawn(UObject* Self, UObject* SpawnClass, std::optional<UObject*> SpawnOwner, std::optional<NameString> SpawnTag, std::optional<vec3> SpawnLocation, std::optional<Rotator> SpawnRotation, UObject*& ReturnValue)
 {
-	ReturnValue = UObject::Cast<UActor>(Self)->Spawn(
+	UActor* spawned = UObject::Cast<UActor>(Self)->Spawn(
 		UObject::Cast<UClass>(SpawnClass),
 		SpawnOwner ? std::optional<UActor*>(UObject::Cast<UActor>(*SpawnOwner)) : std::optional<UActor*>(),
-		SpawnTag,
 		SpawnLocation,
 		SpawnRotation);
+	// The tag asked, None when none was, set once the spawn's events are
+	// done, as the original's execSpawn writes it after its SpawnActor
+	// (Engine.dll 0x103e36d0): a player GameInfo.Login spawns has none.
+	if (spawned)
+		spawned->Tag() = SpawnTag ? *SpawnTag : NameString();
+	ReturnValue = spawned;
 }
 
 void NActor::Subtract_ColorColor(const Color& A, const Color& B, Color& ReturnValue)

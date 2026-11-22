@@ -20,6 +20,17 @@ inline int ftol(float v)
 	return ftol((double)v);
 }
 
+// The original's x87 fistp of a float to an int (appRound): the nearest,
+// ties to the even, the x87's default rounding; past an int's range, or NaN,
+// the integer indefinite, INT_MIN. lrint's long is 64 bits on Linux and 32
+// on Windows, so it gave a value past an int's range by the platform.
+inline int fistp(float v)
+{
+	if (!(v >= -2147483648.0f && v < 2147483648.0f))
+		return INT32_MIN;
+	return (int)std::nearbyint(v);
+}
+
 // The precision the original's x87 works its sums out at: 24 bits from its
 // render's PreRender to its PostRender (Render.dll 0x10b14560 and
 // 0x10b14700, through Core.dll's appEnableFastMath, 0x1016e050), which

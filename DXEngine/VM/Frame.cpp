@@ -19,6 +19,7 @@
 #include "Packages/Core/Properties/UStructProperty.h"
 #include "Engine.h"
 #include "Packages/Engine/Actors/UActor.h"
+#include "Packages/Engine/Actors/Info/ULevelInfo.h"
 #include "Package/PackageManager.h"
 #include "Network/NetDriver.h"
 #include "Network/NetDemo.h"
@@ -311,8 +312,12 @@ ExpressionValue Frame::Call(UFunction* func, UObject* instance, CallArguments& a
 	// assigned from it keeps its value, a bool is cleared (CallScript); its
 	// out arguments are copied back from the frame (CopyStartsBack). A
 	// demo, recorded or played back, takes such a call too, in single player
-	// as well.
-	if ((engine->LevelNetDriver || engine->LevelDemoDriver) && !(AllFlags(func->FuncFlags, FunctionFlags::Native) && func->NativeFuncIndex != 0) && NetProcessRemoteFunction(func, instance, args))
+	// as well. A net game is its level's net mode, the original's test, not
+	// a driver: a client's level begins play before its driver is the
+	// level's (LoadClientMap), and its proxies' events are taken from its
+	// first, a mover's PostBeginPlay among them (bugs.md NET.50).
+	bool netGame = engine->LevelNetDriver || engine->LevelDemoDriver || (engine->LevelInfo && engine->LevelInfo->NetMode() != NM_Standalone);
+	if (netGame && !(AllFlags(func->FuncFlags, FunctionFlags::Native) && func->NativeFuncIndex != 0) && NetProcessRemoteFunction(func, instance, args))
 	{
 		CopyStartsBack(func, args);
 		return ExpressionValue::NothingValue(true);

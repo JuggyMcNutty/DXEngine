@@ -1070,6 +1070,13 @@ by holder, and with glibc a map load's gives the freed memory back to the system
   in the conversation list's, each named by its class's count and public, as the original's;
   an actor's old ConListItems are deleted as it binds again, as `CriticalDelete` deletes. A
   package played as a level is tagged so (`Package::IsLevel`).
+- **The object table** (`GC/ObjectTable.h`), the original's, which `foreach AllObjects` walks
+  by slot, its end read again at each step: each object made takes the slot last freed, else
+  a new one at the end (`UObject::AddObject`, Core.dll `0x10157830`); a collection frees its
+  objects' slots in their order, as the original's `PurgeGarbage` deletes them
+  (`0x101581f0`), so the next object made takes the highest; a destroyed window and an object
+  `CriticalDelete` deletes give theirs up at once, as the original's deletion does, though the
+  collection frees them; a class's defaults take none.
 - **A class's defaults** are its own property block, which scripts read and write as `default.`
   values. The engine reads them through the class's defaults object
   (`UClass::GetDefaultObject`), made once, of the class's nearest native class, its block a view

@@ -140,9 +140,10 @@ void UHXDecoration::Tick(float elapsed)
 /////////////////////////////////////////////////////////////////////////////
 
 // HX's constructor drops the flag base the PlayerPawnExt's made (HX.dll
-// 0x1001ea30): none is made.
+// 0x1001ea30): none is made. DeusExPlayer's before it gives the cheats.
 void UHXPlayerPawn::InitNativeDefaults()
 {
+	InitCheats();
 }
 
 void UHXPlayerPawn::Tick(float elapsed)
@@ -417,7 +418,7 @@ UActor* UHXDecorationRenderIterator::CurrentItem()
 		else
 		{
 			UClass* proxyClass = engine->packages->FindClass("HX.HXRenderProxy");
-			proxy = proxyClass ? decoration->Spawn(proxyClass, decoration, {}, vec3(0.0f), Rotator(0, 0, 0), true) : nullptr;
+			proxy = proxyClass ? decoration->Spawn(proxyClass, decoration, vec3(0.0f), Rotator(0, 0, 0), true) : nullptr;
 			if (!proxy)
 				LogMessage("Failed to spawn RenderProxy for " + decoration->GetPathName() + ".");
 		}

@@ -1,6 +1,7 @@
 
 #include "Precomp.h"
 #include "UWindow.h"
+#include "GC/ObjectTable.h"
 #include "Packages/HX/UHX.h"
 #include "UGC.h"
 #include "UViewportWindow.h"
@@ -501,7 +502,10 @@ void UWindow::Destroy()
 	// (extension-dll.md, Destroy); DXEngine frees it at the next collection,
 	// as it frees a destroyed actor, and counts it into the same backlog, so
 	// the windows the menus, barks and conversations make and destroy on one
-	// map bring a collection on as the actors do
+	// map bring a collection on as the actors do. Its slot in the object
+	// table goes now, as the original's deletion frees it (bugs.md VM.45).
+	if (MakerLock == 0)
+		ObjectTable::Release(this);
 	if (engine && ++engine->GarbageDestroyedBacklog >= Engine::GarbageDestroyedThreshold)
 		engine->RequestGarbageCollection("destroyed actors and windows");
 }
@@ -1319,12 +1323,18 @@ UObject* UWindow::NewChild(UObject* NewClass, std::optional<bool> bShow)
 	// destroyed in its InitWindow is still shown, when asked, and asks for
 	// its layout, so its VisibilityChanged and ConfigurationChanged reach it
 	// after its DestroyWindow.
+	child->MakerLock++;
 	child->InitWindow();
 	if (show)
 		child->SetVisibility(true);
 	child->AskParentForReconfigure();
+	child->MakerLock--;
 	if (child->Destroyed)
+	{
+		if (child->MakerLock == 0)
+			ObjectTable::Release(child);
 		return nullptr;
+	}
 	return child;
 }
 

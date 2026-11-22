@@ -20,7 +20,7 @@
 #include "VM/ScriptCall.h"
 #include "VM/Frame.h"
 
-UActor* UActor::Spawn(UClass* SpawnClass, std::optional<UActor*> SpawnOwner, std::optional<NameString> SpawnTag, std::optional<vec3> SpawnLocation, std::optional<Rotator> SpawnRotation, bool noCollisionFail, bool remoteOwned)
+UActor* UActor::Spawn(UClass* SpawnClass, std::optional<UActor*> SpawnOwner, std::optional<vec3> SpawnLocation, std::optional<Rotator> SpawnRotation, bool noCollisionFail, bool remoteOwned)
 {
 	if (!SpawnClass || SpawnClass->ClsFlags & ClassFlags::Abstract)
 	{
@@ -77,7 +77,10 @@ UActor* UActor::Spawn(UClass* SpawnClass, std::optional<UActor*> SpawnOwner, std
 	actor->Outer() = XLevel()->Outer();
 	actor->XLevel() = XLevel();
 	actor->Level() = Level();
-	actor->Tag() = (SpawnTag && !SpawnTag->IsNone()) ? *SpawnTag : SpawnClass->Name;
+	// Tagged with its class's name for its spawn's events, as the original's
+	// SpawnActor spawns any: a script's Spawn sets the tag asked after them
+	// (NActor::Spawn).
+	actor->Tag() = SpawnClass->Name;
 	// Deus Ex's is not yet ticked, the opposite of the level's mark, as the
 	// original's: the level's pass reaches it at the list's end and ticks it
 	// the same frame.
@@ -88,9 +91,6 @@ UActor* UActor::Spawn(UClass* SpawnClass, std::optional<UActor*> SpawnOwner, std
 	actor->OldLocation() = location;
 	actor->Rotation() = rotation;
 	actor->Region().Zone = actor->Level();
-	// The original starts a spawned actor 10 s undrawn; the renderer keeps
-	// it from here.
-	actor->LastRenderTime() = Level()->TimeSeconds() - 10.0f;
 	actor->Index = (int)XLevel()->Actors.size();
 	XLevel()->Actors.push_back(actor);
 	XLevel()->ActorsVersion++;
@@ -112,6 +112,10 @@ UActor* UActor::Spawn(UClass* SpawnClass, std::optional<UActor*> SpawnOwner, std
 
 		actor->InitActorZone();
 
+		// Never drawn: -10, whatever the level's time, as the original's
+		// SpawnActor sets it here, after BeginPlay and before PostBeginPlay
+		// (Engine.dll 0x10394f60); the renderer keeps it from then on.
+		actor->LastRenderTime() = -10.0f;
 		CallEvent(actor, EventName::PostBeginPlay);
 
 		// Deus Ex: spawned into something that stops it (its EncroachingOn
@@ -150,6 +154,8 @@ UActor* UActor::Spawn(UClass* SpawnClass, std::optional<UActor*> SpawnOwner, std
 			}
 		}
 	}
+	else
+		actor->LastRenderTime() = -10.0f;
 
 	return actor;
 }

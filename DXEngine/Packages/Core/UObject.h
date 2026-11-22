@@ -274,6 +274,10 @@ public:
 	UObject(NameString name, UClass* base, ObjectFlags flags);
 	virtual ~UObject();
 
+	// Its slot in the original's object table (GC/ObjectTable.h), -1 for
+	// none
+	int32_t ObjectTableIndex = -1;
+
 	void LoadNow();
 	virtual void Load(ObjectStream* stream);
 	virtual void Save(PackageStreamWriter* stream);

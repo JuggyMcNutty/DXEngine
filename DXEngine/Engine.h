@@ -256,6 +256,7 @@ public:
 	// original's SpawnPlayActor does.
 	void Listen(const UnrealURL& url);
 	bool PreLogin(const std::string& options, const std::string& address, std::string& error, std::string& failcode);
+	UClass* LoadPlayerClass(const UnrealURL& url);
 	UPlayerPawn* SpawnPlayActor(UObject* player, uint8_t remoteRole, const UnrealURL& url, std::string& error);
 
 
@@ -543,6 +544,10 @@ public:
 
 	int MouseMoveX = 0;
 	int MouseMoveY = 0;
+	// The moves a window holding the mouse took, their axis events the
+	// console's alone (OnWindowRawMouseMove)
+	int ConsoleMouseMoveX = 0;
+	int ConsoleMouseMoveY = 0;
 
 	float CalcTimeElapsed();
 
@@ -677,7 +682,6 @@ private:
 	// given, for one it refuses at once.
 	bool ServerBrowse(const std::string& text, ETravelType travelType, std::string& error);
 	// OBJ MARK's objects, which OBJ MARKCHECK leaves out
-	std::set<UObject*> markedObjects;
 
 	void LogGamePackageSHA1Sums() const;
 	void GetLevelInfoObject();

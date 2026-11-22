@@ -424,6 +424,8 @@ set(DXCOMMON_SOURCES
 	DXEngine/Math/scale.h
 	DXEngine/GC/GC.cpp
 	DXEngine/GC/GC.h
+	DXEngine/GC/ObjectTable.cpp
+	DXEngine/GC/ObjectTable.h
 	DXEngine/PropertyOffsets.cpp
 	DXEngine/PropertyOffsets.h
 	DXEngine/ObjectTravelInfo.cpp

@@ -255,7 +255,7 @@ Array<UObject*> ActorTravelInfo::Accept(UPlayerPawn* pawn, const std::string& tr
 				// At the player's place whatever stands there, as the original's
 				// SpawnPlayActor spawns them (bNoCollisionFail): FindSpot dropped
 				// one whose cylinder did not fit
-				object = pawn->Spawn(cls, pawn, NameString(), {}, {}, true);
+				object = pawn->Spawn(cls, pawn, {}, {}, true);
 			}
 			else if (cls)
 			{

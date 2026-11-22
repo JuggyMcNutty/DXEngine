@@ -858,7 +858,12 @@ drawn on six walls in both engines, the one at 2 units not; with
 `Gap=2.0` every crate counted in both). A sprite whose left edge's pixel is the frame's last column or
 past it has no rectangle and does not count as drawn (`SpriteEdgeConsole`:
 its left edge 2.5 pixels short of the right edge seen in both engines,
-1.75 and 1.25 in neither, where the build before saw them). The walk
+1.75 and 1.25 in neither, where the build before saw them). A spawned
+actor starts as never drawn, its `LastRenderTime` -10 whatever the level's
+time, set before its `PostBeginPlay` as the original's `SpawnActor` sets it
+(Engine.dll `0x10394f60`), so its `LastRendered()` is the level's time and
+10 until it is drawn (`SpriteEdgeConsole`: a sprite not drawn 4 s into the
+level, `drawn 14` in both engines). The walk
 takes a mover's polygons where the brush tracker filed them as surfaces of
 the level's own, an opaque one filling the spans as a wall does, so what
 lies behind a closed door, an actor or a zone portal, counts as hidden
@@ -1162,7 +1167,9 @@ the occlusion: the original occludes each item's sprite through its span
 buffer; DXEngine clips items to the view (and a portal's spans) before its
 BSP walk and leaves the rest to the depth buffer. The look is the same; a
 hidden item's cost is paid. Whether the proxy counts as drawn is the
-original's.
+original's. An actor's iterator, made as it is first drawn, is named by its
+class's count as the original's (`LaserConsole` from the menu map: the
+fence's `LaserEmitter0.LaserIterator4` in both engines).
 
 ### Coronas
 
@@ -2432,7 +2439,13 @@ As the window loses the focus the game's input is reset, as the original's
 ([the keys](https://github.com/JuggyMcNutty/dx-reverse-info/blob/main/windrv-dll.md#the-keys)):
 the keys and buttons held forgotten and every `input` property of the
 player 0, no release sent, a pad's buttons and sticks with them, the pad
-not read while the window is without the focus. As the focus comes back the
+not read while the window is without the focus, nor the mouse's moves, as
+the original's window takes the pointer's moves only while it holds the
+mouse, which it lets go with the focus (`MouseLookConsole` beside
+`tools/dxcap/focusmouse.py`, the focus on another window and the mouse
+moved over the game's window or outside it: no turn on the X11 and SDL3
+windows, where the SDL3 window's turned by each move over it before). As
+the focus comes back the
 input is reset again and each key and mouse button the window holds down is
 pressed, a side's own code never (by choice: a key's name, [small](#small)),
 a pad's as the pad reads it (`FocusLossConsole` beside
@@ -2606,8 +2619,13 @@ a window that holds the keyboard keeps no key from the console
 (`KeyOrderConsole` beside `tools/dxcap/focusheld.py`, the main menu up and
 Left Shift and X held: both engines' consoles, in their state `Menuing`, log
 the presses; the build before logged none). A release the console takes
-marks its key up and runs no binding. Differs (bugs.md ENG.61): a mouse's
-move goes to the root window before the console.
+marks its key up and runs no binding. A mouse's move is the root window's
+pointer's while a window holds the mouse, and its `MouseX` and `MouseY`
+axis events then go to the console alone, which sees each first, the root
+window taking what it leaves, so no view turns under a menu (`KeyOrderConsole`
+beside `tools/dxcap/mouselook.py`, full screen, the main menu up: both
+engines' consoles see the mouse's axes as it moves; the build before saw
+none).
 
 ### The pad
 
@@ -3324,7 +3342,9 @@ Every other native the scripted runs compare matches the original
   a Coords') too, by choice: the original's crashes the game at a Plane's
   `==` with a NaN member; `FClamp` it to the lower, `FMax(NaN, 1)` 1 and `FMax(1, NaN)`
   the NaN, `Abs` turning its sign over (and keeping -0 as -0), `Normal` of
-  it zero; a float property is compared so with its default and, in a
+  it zero, the NaN's sign the CPU's: positive on the Xbox 360's and
+  aarch64's, so its text there is `1.#QNAN0` where x86's is `-1.#IND00`, and
+  `Abs`, `FMax` and `FMin` of it give the other sign (bugs.md D.110); a float property is compared so with its default and, in a
   script class, with what a client last got, as the original's `Identical`
   compares it, so a save and the travel leave a NaN out and replication
   does not send one; a
@@ -3392,7 +3412,11 @@ Every other native the scripted runs compare matches the original
   `Attempt to assigned variable through None` after it; a `+=` or `++`
   through None steps a zero and stores nothing (`Vm6Console`: a call, a
   read, a condition, an argument, an assignment, a call's result, `+=` and
-  `++`, the lines alike in both engines).
+  `++`, the lines alike in both engines). The log names a warning by the
+  function it was met in, as the original's `ScriptWarning:` names it, and
+  a native's own line by the one that called it (`DemoPlayConsole`: 162
+  warnings by the same five functions in both engines, `HUDBaseWindow`'s
+  `StyleChanged` the most; `OpsConsole`'s in `NewOps`).
 - **A static array's index out of range** (`Vm6Console`): held to the
   array, the first element or the last, after the original's warning,
   `Accessed array out of bounds (5/3)`.
@@ -3583,7 +3607,13 @@ original's; there DXEngine takes it off them, where the original's surfaces
 keep pointing at the deleted decal. A destroyed window, which the original
 deletes at its `Destroy` unless its `lockCount` holds it, DXEngine frees at
 the next collection too, counted among the destroyed actors that bring one
-on.
+on. `foreach AllObjects` walks the objects by their slots in an object table
+kept as the original's ([objects and memory](ENGINE.md#objects-and-memory)),
+a destroyed window's and a deleted object's slot let go at once, so it
+finds neither, as the original's (`WindowChurnConsole`: 65 windows found
+after 3,000 made and destroyed in both engines, 3,065 in DXEngine's
+before). Differs (bugs.md VM.45): what a map's start makes takes other slots
+than the original's, its collection coming after it.
 
 **`Object.CriticalDelete` 751** (20 call sites). The original frees the
 object at once, whatever still refers to it
@@ -3615,9 +3645,12 @@ plays on, as the original's; DXEngine's log says it.
 Differs (bugs.md WIN.57): the SDL windows name Katakana/Hiragana and the
 keypad's comma and equals `None`, and the X11 and Wayland windows those and
 Henkan, Muhenkan, Hangul, Hanja and the volume and media keys, so none can
-be bound, where the original passes each by its virtual-key code; and a move
-of the X11 window undoes a console `LODBIAS`, where the original's move is
-no resize.
+be bound, where the original passes each by its virtual-key code. A move
+of a window is no resize, as the original's takes `WM_SIZE` alone: the X11
+window's, as the SDL windows', sets no mode again, a console `LODBIAS` kept
+(a run on Liberty Island, the window moved twice by `xdotool windowmove`:
+its size taken once, at its start, where the build before took it 11 times
+and set the mode again).
 
 ## Small
 
@@ -4139,8 +4172,9 @@ DXEngine's objects for them (`PrefsConsole`'s `GET`s of `WinDrv.WindowsClient`
 `ScaleXYZ`, `IpDrv.TcpNetDriver` `MaxClientRate` and `Core.System` `Paths` alike in
 both engines); `GTIME`'s
 line to the log; `MEM`, whose allocator dump the game's build leaves out;
-`OBJ MARK` and `MARKCHECK` to the log, `OBJ CLASSES`'s tree and `OBJ LIST`'s
-tables, of DXEngine's own objects; `CRACKURL`'s parts of a URL, its `String`
+`OBJ MARK` and `MARKCHECK` to the log, each object marked by its flag as the
+original's `RF_Marked` and listed in the object table's order, `OBJ
+CLASSES`'s tree and `OBJ LIST`'s tables, of DXEngine's own objects; `CRACKURL`'s parts of a URL, its `String`
 line too, where the original's faults there, and "BAD URL"; a server's or
 client's `SOCKETS`; the viewport's `SHOWALL`, `SHOWACTORS`, `HIDEACTORS`,
 `INJECT` and `REPORT`, the report into the clipboard; a dedicated server's
@@ -4223,6 +4257,20 @@ at 1,000 ticks a second at 32,768 s and at 144 at 131,072 s, and the bots'
 recharges and the computers' lockouts with it. The clock starts from the
 `TimeSeconds` a level begins with: a new map's 0, a save's.
 
+A spawned actor's `Tag` is its class's name through its spawn's events
+(`Spawned`, `PreBeginPlay`, `BeginPlay`, `PostBeginPlay`,
+`SetInitialState`), then the tag a script's `Spawn` asks, None where it
+asks none, as the original's `execSpawn` writes it after its `SpawnActor`
+(Engine.dll `0x103e36d0`); an actor the engine spawns keeps the class's
+name. So the player `GameInfo.Login` spawns has none, and a search by the
+class's name does not find a script's spawn (`SpawnTagConsole`: every line
+alike in both engines; `NoneConsole` and `DestroyConsole` alike). Nor does a
+server's first bunch of such an actor carry a tag, which Deus Ex
+replicates, so a client runs the `PostNetBeginPlay` of none whose values
+are its class's but for its place (`ViewsServer`'s marker, dedicated, with
+`ViewsJoinConsole`: no arrival on either engine's client of DXEngine's
+server, as on DXEngine's of the original's, where both ran it before).
+
 ## The command line
 
 The original's command line reaches DXEngine as one string, `--cmdline=`,
@@ -4248,7 +4296,14 @@ What DXEngine does with each:
   `DX.dx`, whatever the ini's `[URL] LocalMap` names
   ([starting the game engine](https://github.com/JuggyMcNutty/dx-reverse-info/blob/main/engine-dll.md#starting-the-game-engine);
   `LocalMapConsole` with `LocalMap=01_NYC_UNATCOIsland.dx`: `DX.dx` in both
-  engines).
+  engines). `-hax0r` turns the game's cheats on too, as the original's
+  player's constructor does (DeusEx.dll `0x10013e70`): each player made, at
+  a spawn or a load, whose level is none or single player's sets its
+  `bCheatsEnabled` and logs `*** Cheats Enabled!  U R l337, d00D!  U
+  r0X0r!`, its level none as it is made, and the game's own scripts turn
+  them off in a net game (`TildeConsole` with it: `cheats=True` in both
+  engines, `False` without; `RevisitConsole`: the line at each new map's
+  login and with each level from Current, in both).
   `?loadgame=N` there, or as `--url`, starts a client on slot N's save,
   loaded before any map but Entry, as the original's first browse loads it
   (`StartConsole`, the original's with `DXCAP_START`), whatever map it
@@ -5305,7 +5360,16 @@ As in the original:
   each engine's server with its own client: a client's call of each type
   that goes to the server, one its proxy does not run, the game's
   `GivePlayerAugmentation`, and the server's three that go to the client
-  each leave the variable as it was, every client line alike).
+  each leave the variable as it was, every client line alike). A net game
+  is the level's net mode, as the original's actor takes it
+  (`ProcessRemoteFunction`, Engine.dll `0x103e5d90`), so a client's level
+  start, before its net driver is the level's, sends the map's static and
+  no-delete actors, its proxies there, their simulated events alone: a
+  mover's `PostBeginPlay`, which hides a mover the game finds not relevant
+  and finds none on a client, does not run, and a server's doors are seen
+  and solid on the client, a demo's on its playback (`MoverJoinConsole`,
+  either engine's client of DXEngine's server: DXMP_Cathedral's 12 movers
+  shown, colliding and blocking; `DemoPlayConsole`, no mover's warning).
 - A simulated proxy pawn -- another player's or an NPC on a client -- is
   sent no `AnimEnd`, as the original's actor tick has it
   ([the main animation's tick](https://github.com/JuggyMcNutty/dx-reverse-info/blob/main/engine-dll.md#blend-animations)):
@@ -5437,6 +5501,19 @@ As in the original:
   lines). A `TcpLink`'s `SendText` answers all it queued, the CR LF of line
   mode counted, a link with no connection yet queuing too (read: Engine.dll
   `0x1039f780`, IpDrv.dll `0x10708870`).
+- A player's pawn class, a client's and the local player's alike, is the
+  URL's `Class=`, else the user ini's `[DefaultPlayer]` `Class`, else the
+  ini's `[URL]` `Class`, each loaded as a `PlayerPawn`'s class and passed
+  over when it is not one, with none the original's fatal `LoadPlayerClass`
+  (read: Engine.dll `0x10396c94`): a client asking for `Class=Engine.Light`
+  joins as the default player on either engine's server, where DXEngine's
+  refused its join before, its `Login` failing to spawn a light
+  (`CommandConsole` opening the server with it). A client's name opens a
+  package of the server's own paths, as the original's load does. Each
+  actor's place in a tick's order is the original's product stored as a
+  float and made an int as its `fistp` makes it, `INT_MIN` past an int's
+  range, an optional actor's 100,000 taken off as 32 bits wrap (read:
+  Engine.dll `0x103a4458`-`0x103a4488`).
 - A `TcpLink` whose `BindPort` failed is left as the original's, its
   `Socket` 0: a second `BindPort` answers 0, logged as already bound;
   `Open`, `Listen` and `Close` answer true and do nothing; the sends and

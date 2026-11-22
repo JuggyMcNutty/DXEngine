@@ -247,7 +247,7 @@ void UTcpLink::CheckConnectionQueue()
 	{
 		// A new link of the accept class takes the connection, in the
 		// listener's link mode.
-		UTcpLink* link = UObject::TryCast<UTcpLink>(Spawn(AcceptClass(), this, {}, Location(), Rotation()));
+		UTcpLink* link = UObject::TryCast<UTcpLink>(Spawn(AcceptClass(), this, Location(), Rotation()));
 		if (!link)
 		{
 			CloseSocket(s);

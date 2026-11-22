@@ -1,6 +1,7 @@
 
 #include "Precomp.h"
 #include "UObject.h"
+#include "GC/ObjectTable.h"
 #include "UClass.h"
 #include "Properties/UProperty.h"
 #include "Properties/UBoolProperty.h"
@@ -18,10 +19,12 @@
 
 UObject::UObject(NameString name, UClass* cls, ObjectFlags flags) : Name(name), Class(cls), Flags(flags)
 {
+	ObjectTableIndex = ObjectTable::Add(this);
 }
 
 UObject::~UObject()
 {
+	ObjectTable::Remove(ObjectTableIndex);
 }
 
 void UObject::LoadNow()

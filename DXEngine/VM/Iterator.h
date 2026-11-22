@@ -42,8 +42,7 @@ public:
 private:
 	UObject* BaseClass = nullptr;
 	UObject** ReturnValue = nullptr;
-	GCObjectList m_Objects;
-	GCObjectList::iterator m_Iterator;
+	size_t index = 0;
 };
 
 class AllActorsIterator : public Iterator

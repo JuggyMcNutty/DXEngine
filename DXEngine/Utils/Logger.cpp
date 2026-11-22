@@ -4,6 +4,7 @@
 #include "Utils/JsonValue.h"
 #include "Utils/File.h"
 #include "VM/Frame.h"
+#include "Packages/Core/UFunction.h"
 #include <unordered_set>
 
 void LogMessage(const std::string& message)
@@ -25,11 +26,17 @@ void Logger::LogMessage(const std::string& message)
 	std::lock_guard<std::mutex> lock(mutex);
 	if (onMainThread && !Frame::Callstack.empty() && Frame::Callstack.back()->Func)
 	{
+		// The line's source is the script function it was met in: the top
+		// frame's -- the VM's own warnings, met in it --, or for a native's
+		// line, the native's own frame on top, the one that called it, as the
+		// original names a warning's function (bugs.md VM.44)
+		UFunction* top = UObject::TryCast<UFunction>(Frame::Callstack.back()->Func);
+		bool native = top && AllFlags(top->FuncFlags, FunctionFlags::Native);
 		std::string name;
 
-		if (Frame::Callstack.size() > 1)
+		if (!native || Frame::Callstack.size() > 1)
 		{
-			UStruct* func = Frame::Callstack[Frame::Callstack.size() - 2]->Func;
+			UStruct* func = Frame::Callstack[Frame::Callstack.size() - (native ? 2 : 1)]->Func;
 			for (UStruct* s = func; s != nullptr; s = s->StructParent)
 			{
 				if (name.empty())

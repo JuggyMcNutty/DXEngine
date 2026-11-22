@@ -476,7 +476,7 @@ void HXGameEngine::SpawnCoopStarts(ULevelInfo* levelInfo, const std::string& map
 	{
 		// HXSpawnSingleStart (HX.dll 0x10025cb0): the level's SpawnActor with
 		// no name, owner or instigator, a spawn that may fail
-		UActor* actor = levelInfo->Spawn(cls, nullptr, std::nullopt, start.location, start.rotation, false, false);
+		UActor* actor = levelInfo->Spawn(cls, nullptr, start.location, start.rotation, false, false);
 		if (!actor)
 		{
 			char text[512];

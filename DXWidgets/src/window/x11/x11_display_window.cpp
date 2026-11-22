@@ -1102,6 +1102,12 @@ void X11DisplayWindow::OnEvent(XEvent* event)
 
 void X11DisplayWindow::OnConfigureNotify(XEvent* event)
 {
+	// A size's change alone, not a move, as the original's window takes
+	// WM_SIZE and no WM_MOVE, and as the SDL windows take theirs: a move set
+	// the device's mode again two ticks later, a console LODBIAS undone and
+	// the client's config written (bugs.md WIN.57)
+	if (event->xconfigure.width == ClientSizeX && event->xconfigure.height == ClientSizeY)
+		return;
 	ClientSizeX = event->xconfigure.width;
 	ClientSizeY = event->xconfigure.height;
 	windowHost->OnWindowGeometryChanged();

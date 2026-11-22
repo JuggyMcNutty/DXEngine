@@ -216,7 +216,7 @@ public:
 	bool TakesStateFrame() const override { return true; }
 	using UObject::UObject;
 
-	UActor* Spawn(UClass* SpawnClass, std::optional<UActor*> SpawnOwner, std::optional<NameString> SpawnTag, std::optional<vec3> SpawnLocation, std::optional<Rotator> SpawnRotation, bool noCollisionFail = false, bool remoteOwned = false);
+	UActor* Spawn(UClass* SpawnClass, std::optional<UActor*> SpawnOwner, std::optional<vec3> SpawnLocation, std::optional<Rotator> SpawnRotation, bool noCollisionFail = false, bool remoteOwned = false);
 	// The original's DestroyActor(actor, bNetForce): netForce destroys an
 	// actor this side has no authority over, as a client's actor channel
 	// and a player's going do; every other call refuses one.
