@@ -5311,14 +5311,16 @@ As in the original:
   each engine's server with its own client: a client's call of each type
   that goes to the server, one its proxy does not run, the game's
   `GivePlayerAugmentation`, and the server's three that go to the client
-  each leave the variable as it was, every client line alike).
-  Differs (bugs.md NET.50): a client's level start, before its net driver
-  is set, runs the events of its map's static and no-delete actors though
-  they are proxies there, so each mover's `PostBeginPlay` finds no game,
-  takes the mover for one not relevant and hides it, its collision off: a
-  server's doors are unseen and passable on DXEngine's client, a demo's on
-  its playback (`JoinConsole`, `DemoPlayConsole`; the original's client
-  keeps them).
+  each leave the variable as it was, every client line alike). A net game
+  is the level's net mode, as the original's actor takes it
+  (`ProcessRemoteFunction`, Engine.dll `0x103e5d90`), so a client's level
+  start, before its net driver is the level's, sends the map's static and
+  no-delete actors, its proxies there, their simulated events alone: a
+  mover's `PostBeginPlay`, which hides a mover the game finds not relevant
+  and finds none on a client, does not run, and a server's doors are seen
+  and solid on the client, a demo's on its playback (`MoverJoinConsole`,
+  either engine's client of DXEngine's server: DXMP_Cathedral's 12 movers
+  shown, colliding and blocking; `DemoPlayConsole`, no mover's warning).
 - A simulated proxy pawn -- another player's or an NPC on a client -- is
   sent no `AnimEnd`, as the original's actor tick has it
   ([the main animation's tick](https://github.com/JuggyMcNutty/dx-reverse-info/blob/main/engine-dll.md#blend-animations)):
