@@ -1,6 +1,7 @@
 
 #include "Precomp.h"
 #include "GC.h"
+#include "GC/ObjectTable.h"
 #include "Package/NameString.h"
 
 static GCRootNode* roots;
@@ -389,7 +390,9 @@ GCCollectResult GC::Collect(const std::function<void(GCMarker&)>& markRoots, con
 	}
 
 	// Phase 2: destroyed and freed; the survivors unreferenced again for the
-	// next collection.
+	// next collection. The objects' slots go back in their order, as the
+	// original's PurgeGarbage frees them (GC/ObjectTable.h).
+	ObjectTable::BeginSweep();
 	GCAllocation* prev = nullptr;
 	GCAllocation* cur = allocations;
 	while (cur)
@@ -418,6 +421,7 @@ GCCollectResult GC::Collect(const std::function<void(GCMarker&)>& markRoots, con
 			cur = cur->allocklistNext;
 		}
 	}
+	ObjectTable::EndSweep();
 
 	collecting = false;
 	result.ObjectsAfter = stats.numObjects;

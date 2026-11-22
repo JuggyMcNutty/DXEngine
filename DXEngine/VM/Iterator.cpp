@@ -1,6 +1,7 @@
 
 #include "Precomp.h"
 #include "Iterator.h"
+#include "GC/ObjectTable.h"
 #include "Packages/Core/UClass.h"
 #include "Utils/File.h"
 #include "Utils/StrTools.h"
@@ -51,17 +52,19 @@ static ULevel* LevelOf(UObject* caller)
 }
 
 AllObjectsIterator::AllObjectsIterator(UObject* BaseClass, UObject** ReturnValue)
-	: BaseClass(BaseClass), ReturnValue(ReturnValue), m_Objects(GC::GetObjects()), m_Iterator(m_Objects.begin())
+	: BaseClass(BaseClass), ReturnValue(ReturnValue)
 {
 }
 
+// The object table by its slots, as the original's execAllObjects walks it
+// (Core.dll 0x1013f1f0): its end read again at each step, so an object made
+// in the loop at the end is reached, and one made in a freed slot behind it
+// is not (bugs.md VM.45).
 bool AllObjectsIterator::Next()
 {
-	while (m_Iterator != m_Objects.end())
+	while (index < ObjectTable::Size())
 	{
-		auto currentObject = dynamic_cast<UObject*>(*m_Iterator);
-
-		++m_Iterator;
+		UObject* currentObject = ObjectTable::At(index++);
 
 		// An object deleted (CriticalDelete) is gone to the script, as the
 		// original's leaves the object table; a class's defaults object was
@@ -533,8 +536,6 @@ bool TraceVisibleActorsIterator::Next()
 void AllObjectsIterator::Mark(GCMarker& marker)
 {
 	marker.MarkConst(BaseClass);
-	if (!(m_Iterator == m_Objects.end()))
-		marker.MarkConst(*m_Iterator);
 }
 
 void AllActorsIterator::Mark(GCMarker& marker)

@@ -3602,7 +3602,13 @@ original's; there DXEngine takes it off them, where the original's surfaces
 keep pointing at the deleted decal. A destroyed window, which the original
 deletes at its `Destroy` unless its `lockCount` holds it, DXEngine frees at
 the next collection too, counted among the destroyed actors that bring one
-on.
+on. `foreach AllObjects` walks the objects by their slots in an object table
+kept as the original's ([objects and memory](ENGINE.md#objects-and-memory)),
+a destroyed window's and a deleted object's slot let go at once, so it
+finds neither, as the original's (`WindowChurnConsole`: 65 windows found
+after 3,000 made and destroyed in both engines, 3,065 in DXEngine's
+before). Differs (bugs.md VM.45): what a map's start makes takes other slots
+than the original's, its collection coming after it.
 
 **`Object.CriticalDelete` 751** (20 call sites). The original frees the
 object at once, whatever still refers to it

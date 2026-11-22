@@ -2,6 +2,7 @@
 #include "Precomp.h"
 #include "Properties/UArrayProperty.h"
 #include "UClass.h"
+#include "GC/ObjectTable.h"
 #include "UEnum.h"
 #include "Properties/UIntProperty.h"
 #include "Properties/UClassProperty.h"
@@ -371,7 +372,9 @@ void UClass::Mark(GCMarker& marker)
 UObject* UClass::MakeDefaultsObject()
 {
 	// Named as the class, so a static call's Self reads as before (its path
-	// name the class's); no package counts it, and nothing saves it
+	// name the class's); no package counts it, and nothing saves it. Raw data
+	// in the original, it has no slot in its object table.
+	ObjectTable::NoSlot noSlot;
 	DefaultsObject = package->GetPackageManager()->CreateNativeObject(Name, this, ObjectFlags::Transient);
 	if (!DefaultsObject)
 		Exception::Throw("Could not find the native class for the defaults of " + Name.ToString());

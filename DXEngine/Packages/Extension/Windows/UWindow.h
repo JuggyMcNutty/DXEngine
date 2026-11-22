@@ -415,6 +415,9 @@ public:
 	float UsedX = 0.0f;
 	float UsedY = 0.0f;
 	bool Destroyed = false;
+	// The lock CreateNewWindow holds from the window's InitWindow to after
+	// its layout, which holds back its deletion (NewChild)
+	int MakerLock = 0;
 
 	class WTimer
 	{

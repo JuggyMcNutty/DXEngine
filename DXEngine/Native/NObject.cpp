@@ -1,6 +1,7 @@
 
 #include "Precomp.h"
 #include "NObject.h"
+#include "GC/ObjectTable.h"
 #include "VM/NativeFunc.h"
 #include "VM/Frame.h"
 #include "Package/PackageManager.h"
@@ -419,6 +420,9 @@ void NObject::CriticalDelete(UObject* Self, UObject* myObject)
 		return;
 	}
 	myObject->Flags |= ObjectFlags::EliminateObject;
+	// Its slot in the object table goes now, as the original's deletion
+	// frees it (bugs.md VM.45)
+	ObjectTable::Release(myObject);
 }
 
 // Deus Ex's timing natives (core-dll.md, clock, unclock and CyclesToSeconds)
