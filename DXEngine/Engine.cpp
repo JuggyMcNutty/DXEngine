@@ -1470,6 +1470,23 @@ static void SavePlayerKeys(PackageManager* packages, const UnrealURL& url)
 	}
 }
 
+// A map's collection, after its load and before its game, its BeginPlay and
+// its player's login, as the original's LoadMap collects (Engine.dll
+// 0x1038c1f0, its CollectGarbage before "Game class is"): what those make
+// takes the slots it frees, the last freed first (GC/ObjectTable.h; bugs.md
+// VM.45). None at the Entry level's load, as the original's collects for any
+// other map alone; one that cannot run now -- a script under way, objects
+// waiting to load -- stays asked for, run at the frame's end, as every one
+// was before.
+void Engine::CollectForMap(const std::string& reason, bool entryMap)
+{
+	if (entryMap)
+		return;
+	RequestGarbageCollection(reason, true);
+	if (Frame::Callstack.empty() && !packages->HasPendingLoads())
+		CollectGarbage();
+}
+
 bool Engine::LoadMap(const UnrealURL& url, const std::map<std::string, std::string>& travelInfo, bool asClient, std::string* error)
 {
 	// A map's load counts its own jumps, as the original's (UGameEngine::LoadMap)
@@ -1681,7 +1698,8 @@ bool Engine::LoadMap(const UnrealURL& url, const std::map<std::string, std::stri
 	// Deus Ex's movers filed into the level's BSP, as the original's LoadMap
 	// makes its brush tracker for every map but Entry -- with a client only:
 	// a dedicated server files none, and its lines pass its movers
-	if (!LaunchInfo.dedicatedServer && !StrTools::equals_ignore_case(LevelPackage->GetPackageName().ToString(), packages->GetIniValue("System", "URL", "EntryMap", "Entry")))
+	const bool entryMap = StrTools::equals_ignore_case(LevelPackage->GetPackageName().ToString(), packages->GetIniValue("System", "URL", "EntryMap", "Entry"));
+	if (!LaunchInfo.dedicatedServer && !entryMap)
 		Level->Collision.FileMovers();
 
 	if (asClient)
@@ -1699,12 +1717,14 @@ bool Engine::LoadMap(const UnrealURL& url, const std::map<std::string, std::stri
 		}
 		GameInfo = nullptr;
 		LevelInfo->Game() = nullptr;
+		CollectForMap("client map " + url.Map, entryMap);
 		BeginPlay(url);
-		RequestGarbageCollection("client map " + url.Map, true);
 		PrecacheOnFlip = renderdev && renderdev->UsePrecache;
 		SavePlayerKeys(packages.get(), url);
 		return true;
 	}
+
+	CollectForMap("map " + url.Map, entryMap);
 
 	// A level already begun -- one from Current -- keeps the game it was
 	// saved with, as the original's LoadMap spawns a game only when the
@@ -1772,8 +1792,6 @@ bool Engine::LoadMap(const UnrealURL& url, const std::map<std::string, std::stri
 		ServerLevel->BuildMasterMap(GameInfo);
 
 	BeginPlay(url);
-
-	RequestGarbageCollection("map " + url.Map, true);
 
 	// The render device flushed, a precache allowed (UGameEngine::LoadMap's
 	// Flush): its UsePrecache sets PrecacheOnFlip, as D3DDrv's does
@@ -2040,10 +2058,9 @@ bool Engine::LoadFromSaveFile(const UnrealURL& url)
 	if (!GameInfo)
 		Exception::Throw("Save file has no GameInfo actor for " + LevelPackage->GetPackageName().ToString() + "!");
 
+	CollectForMap("saved level " + LevelPackage->GetPackageName().ToString(), false);
 	CallPostPostBeginPlay();
 	Level->SortActors();
-
-	RequestGarbageCollection("saved level " + LevelPackage->GetPackageName().ToString(), true);
 	PrecacheOnFlip = renderdev && renderdev->UsePrecache;
 	// The travel's player keys, as a map's load writes them (SavePlayerKeys)
 	if (!LaunchInfo.dedicatedServer)

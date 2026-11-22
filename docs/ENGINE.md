@@ -974,11 +974,15 @@ in `Frame::CallScript`.
 
 `DXEngine/GC`: a mark and sweep from roots, as UE1's collector
 ([the original's](https://github.com/JuggyMcNutty/dx-reverse-info/blob/main/core-dll.md#garbage-collection)).
-A collection runs at the end of the frame, with no script running (`Engine::CollectGarbage`, in
-`EngineGC.cpp`), when asked for: by every map load but Entry's, by the console's `obj garbage`,
-by 2048 destroyed actors and windows let go since the last one
+A collection runs with no script running and no object half loaded (`Engine::CollectGarbage`,
+in `EngineGC.cpp`). Every map load's but Entry's runs within the load, after the level is read
+and before its game is spawned, its `BeginPlay` run and its player logged in, as the original's
+`LoadMap` collects (Engine.dll `0x1038c1f0`), a saved level's before its `PostPostBeginPlay`
+(`Engine::CollectForMap`); the rest run at the end of the frame, when asked for: by the
+console's `obj garbage`, by 2048 destroyed actors and windows let go since the last one
 ([destroyed actors](NATIVES.md#housekeeping-not-seen-directly)), and every `DXE_GC_STRESS`
-frames. A map load's and the console's do everything; the backlog's and the stress runs' mark
+frames, as does a map load's that cannot run within it. A map load's and the console's do
+everything; the backlog's and the stress runs' mark
 and sweep only, no level having departed since the last map load's. It logs the original's
 lines (`Collecting garbage`, `Purging garbage`, `Garbage: objects: ...; refs: ...`, the refs
 those followed, not the ones to code) with the milliseconds it took, the resident memory before

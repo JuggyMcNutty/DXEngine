@@ -3621,8 +3621,13 @@ kept as the original's ([objects and memory](ENGINE.md#objects-and-memory)),
 a destroyed window's and a deleted object's slot let go at once, so it
 finds neither, as the original's (`WindowChurnConsole`: 65 windows found
 after 3,000 made and destroyed in both engines, 3,065 in DXEngine's
-before). Differs (bugs.md VM.45): what a map's start makes takes other slots
-than the original's, its collection coming after it.
+before). A map's collection comes within its load, before its game, its
+`BeginPlay` and its player's login, as the original's `LoadMap` collects
+([when](ENGINE.md#objects-and-memory)), so what they make takes the slots it
+freed, the last freed first, as in the original (`LogoConsole` from the menu
+map: the quotes window's ten logos `SpinningLogoWindow0` to `9` in both
+engines, `2`, `1`, `0`, then `3` to `9` in DXEngine's when its collection came
+after the map's start).
 
 **`Object.CriticalDelete` 751** (20 call sites). The original frees the
 object at once, whatever still refers to it
