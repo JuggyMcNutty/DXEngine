@@ -134,89 +134,7 @@ void RenderPassManager::CreateScenePipelines(const ShaderManager::SceneShaders& 
 	// translucent draw biased by its slope came through the opaque one before
 	// it from afar (an augmentation canister's inside through its shell).
 	for (int i = 0; i < 33; i++)
-	{
-		GraphicsPipelineBuilder builder;
-		builder.AddVertexShader(vertShader);
-		builder.Viewport(0.0f, 0.0f, (float)renderer->Textures->Scene->Width, (float)renderer->Textures->Scene->Height);
-		builder.Scissor(0, 0, renderer->Textures->Scene->Width, renderer->Textures->Scene->Height);
-		builder.Topology(VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST);
-		builder.Cull(VK_CULL_MODE_NONE, VK_FRONT_FACE_CLOCKWISE);
-		builder.AddVertexBufferBinding(0, sizeof(SceneVertex));
-		builder.AddVertexAttribute(0, 0, VK_FORMAT_R32_UINT, offsetof(SceneVertex, Flags));
-		builder.AddVertexAttribute(1, 0, VK_FORMAT_R32G32B32_SFLOAT, offsetof(SceneVertex, Position));
-		builder.AddVertexAttribute(2, 0, VK_FORMAT_R32G32_SFLOAT, offsetof(SceneVertex, TexCoord));
-		builder.AddVertexAttribute(3, 0, VK_FORMAT_R32G32_SFLOAT, offsetof(SceneVertex, TexCoord2));
-		builder.AddVertexAttribute(4, 0, VK_FORMAT_R32G32_SFLOAT, offsetof(SceneVertex, TexCoord3));
-		builder.AddVertexAttribute(5, 0, VK_FORMAT_R32G32_SFLOAT, offsetof(SceneVertex, TexCoord4));
-		builder.AddVertexAttribute(6, 0, VK_FORMAT_R32G32B32A32_SFLOAT, offsetof(SceneVertex, Color));
-		builder.AddVertexAttribute(7, 0, VK_FORMAT_R32G32B32A32_SINT, offsetof(SceneVertex, TextureBinds));
-		builder.AddDynamicState(VK_DYNAMIC_STATE_VIEWPORT);
-		builder.AddDynamicState(VK_DYNAMIC_STATE_SCISSOR);
-		builder.AddDynamicState(VK_DYNAMIC_STATE_BLEND_CONSTANTS);
-		builder.Layout(layout);
-		builder.RenderPass(Scene.RenderPass.get());
-
-		// No depth clamp: what lies nearer than the near plane, view depth 1,
-		// or past the far one is clipped there, as D3DDrv's depth for it, under 0
-		// or over 1, is cut (dx-reverse-info d3ddrv-dll.md, the screen's pixels;
-		// Render.dll clips a frame at the view's four sides alone)
-
-		if (i < 32)
-		{
-			ColorBlendAttachmentBuilder colorblend;
-			switch (i & 3)
-			{
-			case 0: // PF_Translucent
-				colorblend.BlendMode(VK_BLEND_OP_ADD, VK_BLEND_FACTOR_ONE, VK_BLEND_FACTOR_ONE_MINUS_SRC_COLOR);
-				break;
-			case 1: // PF_Modulated
-				colorblend.BlendMode(VK_BLEND_OP_ADD, VK_BLEND_FACTOR_DST_COLOR, VK_BLEND_FACTOR_SRC_COLOR);
-				break;
-			case 2: // PF_Highlighted
-				colorblend.BlendMode(VK_BLEND_OP_ADD, VK_BLEND_FACTOR_ONE, VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA);
-				break;
-			case 3:
-				colorblend.BlendMode(VK_BLEND_OP_ADD, VK_BLEND_FACTOR_ONE, VK_BLEND_FACTOR_ZERO); // Hmm, is it faster to keep the blend mode enabled or to toggle it?
-				break;
-			}
-			builder.DepthBias(true, 0.0f, 0.0f, 0.0f);
-			builder.AddDynamicState(VK_DYNAMIC_STATE_DEPTH_BIAS);
-
-			if (i & 4) // PF_Invisible
-			{
-				colorblend.ColorWriteMask(0);
-			}
-
-			if (i & 8) // PF_Occlude
-			{
-				builder.DepthStencilEnable(true, true, false);
-			}
-			else
-			{
-				builder.DepthStencilEnable(true, false, false);
-			}
-
-			if (i & 16) // PF_Masked
-				builder.AddFragmentShader(fragShaderAlphaTest);
-			else
-				builder.AddFragmentShader(fragShader);
-
-			builder.AddColorBlendAttachment(colorblend.Create());
-		}
-		else // PF_SubpixelFont
-		{
-			builder.AddFragmentShader(fragShaderAlphaTest);
-			builder.AddColorBlendAttachment(ColorBlendAttachmentBuilder()
-				.BlendMode(VK_BLEND_OP_ADD, VK_BLEND_FACTOR_CONSTANT_COLOR, VK_BLEND_FACTOR_ONE_MINUS_SRC_COLOR)
-				.Create());
-		}
-
-		builder.RasterizationSamples(renderer->Textures->Scene->SceneSamples);
-		builder.DebugName(debugName);
-
-		pipelines[i].Pipeline = builder.Create(renderer->Device.get());
-		pipelines[i].DynamicDepthBias = i < 32;
-	}
+		CreateScenePipeline(i, vertShader, fragShader, fragShaderAlphaTest, pipelines[i]);
 
 	// Line pipeline
 	for (int i = 0; i < 2; i++)
@@ -259,6 +177,94 @@ void RenderPassManager::CreateScenePipelines(const ShaderManager::SceneShaders& 
 		}
 	}
 
+}
+
+// One of the 33 scene pipelines, i its index (GetPipeline)
+void RenderPassManager::CreateScenePipeline(int i, const std::vector<uint32_t>& vertShader, const std::vector<uint32_t>& fragShader, const std::vector<uint32_t>& fragShaderAlphaTest, PipelineState& pipeline)
+{
+	VulkanPipelineLayout* layout = Scene.PipelineLayout.get();
+	static const char* debugName = "ScenePipeline";
+	GraphicsPipelineBuilder builder;
+	builder.AddVertexShader(vertShader);
+	builder.Viewport(0.0f, 0.0f, (float)renderer->Textures->Scene->Width, (float)renderer->Textures->Scene->Height);
+	builder.Scissor(0, 0, renderer->Textures->Scene->Width, renderer->Textures->Scene->Height);
+	builder.Topology(VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST);
+	builder.Cull(VK_CULL_MODE_NONE, VK_FRONT_FACE_CLOCKWISE);
+	builder.AddVertexBufferBinding(0, sizeof(SceneVertex));
+	builder.AddVertexAttribute(0, 0, VK_FORMAT_R32_UINT, offsetof(SceneVertex, Flags));
+	builder.AddVertexAttribute(1, 0, VK_FORMAT_R32G32B32_SFLOAT, offsetof(SceneVertex, Position));
+	builder.AddVertexAttribute(2, 0, VK_FORMAT_R32G32_SFLOAT, offsetof(SceneVertex, TexCoord));
+	builder.AddVertexAttribute(3, 0, VK_FORMAT_R32G32_SFLOAT, offsetof(SceneVertex, TexCoord2));
+	builder.AddVertexAttribute(4, 0, VK_FORMAT_R32G32_SFLOAT, offsetof(SceneVertex, TexCoord3));
+	builder.AddVertexAttribute(5, 0, VK_FORMAT_R32G32_SFLOAT, offsetof(SceneVertex, TexCoord4));
+	builder.AddVertexAttribute(6, 0, VK_FORMAT_R32G32B32A32_SFLOAT, offsetof(SceneVertex, Color));
+	builder.AddVertexAttribute(7, 0, VK_FORMAT_R32G32B32A32_SINT, offsetof(SceneVertex, TextureBinds));
+	builder.AddDynamicState(VK_DYNAMIC_STATE_VIEWPORT);
+	builder.AddDynamicState(VK_DYNAMIC_STATE_SCISSOR);
+	builder.AddDynamicState(VK_DYNAMIC_STATE_BLEND_CONSTANTS);
+	builder.Layout(layout);
+	builder.RenderPass(Scene.RenderPass.get());
+
+	// No depth clamp: what lies nearer than the near plane, view depth 1,
+	// or past the far one is clipped there, as D3DDrv's depth for it, under 0
+	// or over 1, is cut (dx-reverse-info d3ddrv-dll.md, the screen's pixels;
+	// Render.dll clips a frame at the view's four sides alone)
+
+	if (i < 32)
+	{
+		ColorBlendAttachmentBuilder colorblend;
+		switch (i & 3)
+		{
+		case 0: // PF_Translucent
+			colorblend.BlendMode(VK_BLEND_OP_ADD, VK_BLEND_FACTOR_ONE, VK_BLEND_FACTOR_ONE_MINUS_SRC_COLOR);
+			break;
+		case 1: // PF_Modulated
+			colorblend.BlendMode(VK_BLEND_OP_ADD, VK_BLEND_FACTOR_DST_COLOR, VK_BLEND_FACTOR_SRC_COLOR);
+			break;
+		case 2: // PF_Highlighted
+			colorblend.BlendMode(VK_BLEND_OP_ADD, VK_BLEND_FACTOR_ONE, VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA);
+			break;
+		case 3:
+			colorblend.BlendMode(VK_BLEND_OP_ADD, VK_BLEND_FACTOR_ONE, VK_BLEND_FACTOR_ZERO); // Hmm, is it faster to keep the blend mode enabled or to toggle it?
+			break;
+		}
+		builder.DepthBias(true, 0.0f, 0.0f, 0.0f);
+		builder.AddDynamicState(VK_DYNAMIC_STATE_DEPTH_BIAS);
+
+		if (i & 4) // PF_Invisible
+		{
+			colorblend.ColorWriteMask(0);
+		}
+
+		if (i & 8) // PF_Occlude
+		{
+			builder.DepthStencilEnable(true, true, false);
+		}
+		else
+		{
+			builder.DepthStencilEnable(true, false, false);
+		}
+
+		if (i & 16) // PF_Masked
+			builder.AddFragmentShader(fragShaderAlphaTest);
+		else
+			builder.AddFragmentShader(fragShader);
+
+		builder.AddColorBlendAttachment(colorblend.Create());
+	}
+	else // PF_SubpixelFont
+	{
+		builder.AddFragmentShader(fragShaderAlphaTest);
+		builder.AddColorBlendAttachment(ColorBlendAttachmentBuilder()
+			.BlendMode(VK_BLEND_OP_ADD, VK_BLEND_FACTOR_CONSTANT_COLOR, VK_BLEND_FACTOR_ONE_MINUS_SRC_COLOR)
+			.Create());
+	}
+
+	builder.RasterizationSamples(renderer->Textures->Scene->SceneSamples);
+	builder.DebugName(debugName);
+
+	pipeline.Pipeline = builder.Create(renderer->Device.get());
+	pipeline.DynamicDepthBias = i < 32;
 }
 
 void RenderPassManager::CreateRenderPass()
