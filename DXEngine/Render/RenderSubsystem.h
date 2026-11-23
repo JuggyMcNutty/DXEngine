@@ -116,6 +116,14 @@ public:
 	int FrameCounter = 0;
 	int SceneFirstFrame = 0;   // the main view's FrameCounter: a frame's place in the scene counts from it
 
+	// The level's actors that may take an occlusion proxy in the scene's
+	// frames, gathered at its first frame for them all, while DrawScene draws
+	// its scene alone (ProxyScene the scene's SceneFirstFrame; -1 outside it:
+	// a canvas's frame, drawn after the scripts' PostRender, gathers its own)
+	Array<VisibleFrame::ProxyCandidate> ProxyCandidates;
+	int ProxyScene = -1;
+	bool ProxyCandidatesMade = false;
+
 	// The actors with a live render iterator, gathered by DrawScene's actor
 	// pass; each scene frame draws the items their iterators list
 	// (VisibleFrame::ProcessRenderIterators).

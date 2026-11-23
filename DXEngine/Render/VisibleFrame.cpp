@@ -313,38 +313,50 @@ bool VisibleFrame::BoundRectangle(const BBox& box, float& minX, float& minY, flo
 
 bool VisibleFrame::SpriteRectangle(UActor* actor, float& minX, float& minY, float& maxX, float& maxY, float& z)
 {
+	ProxyCandidate candidate;
+	if (!MakeProxyCandidate(actor, candidate))
+	{
+		z = (Frame.WorldToView * vec4(actor->Location(), 1.0f)).z;
+		return false;
+	}
+	return SpriteRectangle(candidate, minX, minY, maxX, maxY, z);
+}
+
+bool VisibleFrame::SpriteRectangle(ProxyCandidate& candidate, float& minX, float& minY, float& maxX, float& maxY, float& z)
+{
 	// Only a mesh or a sprite has one: at the depth of the actor's location,
 	// none when that is behind the viewer.
-	vec4 location = Frame.WorldToView * vec4(actor->Location(), 1.0f);
+	vec4 location = Frame.WorldToView * vec4(candidate.Location, 1.0f);
 	z = location.z;
 	if (z < 0.0f)
 		return false;
 
-	EDrawType dt = (EDrawType)actor->DrawType();
-	if (dt == DT_Mesh && actor->Mesh())
-		return BoundRectangle(MeshRenderBox(actor, actor->Mesh()), minX, minY, maxX, maxY);
-
-	if ((dt == DT_Sprite || dt == DT_SpriteAnimOnce) && actor->Texture())
+	if (candidate.Mesh)
 	{
-		// The texture's size at the draw scale, around where the location
-		// lands; none nearer than a unit.
-		if (z <= 1.0f)
-			return false;
-		float halfWidth = actor->Texture()->USize() * actor->DrawScale() * 0.5f;
-		float halfHeight = actor->Texture()->VSize() * actor->DrawScale() * 0.5f;
-		// None whose left edge's pixel, the column it rounds up to, is the
-		// frame's last or past it, as the original's has none (Render.dll
-		// 0x10b23c91-0x10b23c9a)
-		if (std::ceil(Frame.FX2 + (location.x - halfWidth) / z * (Frame.FX2 / FrustumTanX)) >= (float)(Frame.X - 1))
-			return false;
-		minX = std::max((location.x - halfWidth) / z, -FrustumTanX);
-		maxX = std::min((location.x + halfWidth) / z, FrustumTanX);
-		minY = std::max((location.y - halfHeight) / z, -FrustumTanY);
-		maxY = std::min((location.y + halfHeight) / z, FrustumTanY);
-		return minX < maxX && minY < maxY;
+		if (!candidate.MeshBoxMade)
+		{
+			candidate.MeshBox = MeshRenderBox(candidate.Actor, candidate.Actor->Mesh());
+			candidate.MeshBoxMade = true;
+		}
+		return BoundRectangle(candidate.MeshBox, minX, minY, maxX, maxY);
 	}
 
-	return false;
+	// A sprite: the texture's size at the draw scale, around where the
+	// location lands; none nearer than a unit.
+	if (z <= 1.0f)
+		return false;
+	float halfWidth = candidate.HalfWidth;
+	float halfHeight = candidate.HalfHeight;
+	// None whose left edge's pixel, the column it rounds up to, is the
+	// frame's last or past it, as the original's has none (Render.dll
+	// 0x10b23c91-0x10b23c9a)
+	if (std::ceil(Frame.FX2 + (location.x - halfWidth) / z * (Frame.FX2 / FrustumTanX)) >= (float)(Frame.X - 1))
+		return false;
+	minX = std::max((location.x - halfWidth) / z, -FrustumTanX);
+	maxX = std::min((location.x + halfWidth) / z, FrustumTanX);
+	minY = std::max((location.y - halfHeight) / z, -FrustumTanY);
+	maxY = std::min((location.y + halfHeight) / z, FrustumTanY);
+	return minX < maxX && minY < maxY;
 }
 
 // The polygon cut to the view's four sides, which all meet at the eye, so
@@ -421,6 +433,64 @@ void VisibleFrame::AddActorProxies()
 		return;
 	bool hasRenderIterators = PropOffsets_Actor.RenderInterface.DataOffset != ~(size_t)0;
 	const vec4& plane = PortalPlane;
+	auto beyondPlane = [&](const BBox& box)
+	{
+		// Behind a mirror, or before a warp zone's portal, nothing shows in
+		// its frame (VisibleActor::Process)
+		vec3 farthest(plane.x >= 0.0f ? box.max.x : box.min.x, plane.y >= 0.0f ? box.max.y : box.min.y, plane.z >= 0.0f ? box.max.z : box.min.z);
+		return dot(plane, vec4(farthest, 1.0f)) < 0.0f;
+	};
+
+	// In DrawScene's scene, the level's actors are gone through at its first
+	// frame alone, which keeps those that may take a proxy in any of its
+	// frames: a frame past the main one (PortalDepth over 0) passes over just
+	// what a main frame's other actors would be passed over for, the main
+	// frame the view's own actor too (VisibleActor::PassedOver)
+	RenderSubsystem* render = engine->render.get();
+	bool shared = render->ProxyScene >= 0;
+	if (shared && !render->ProxyCandidatesMade)
+	{
+		render->ProxyCandidates.clear();
+		// Most of a level's actors are hidden -- its lights, its paths, its
+		// triggers --, passed over on that flag alone, tested first; each is
+		// a miss in the cache, so the actors ahead are fetched while one is
+		// gone through, the object eight ahead, its flags four ahead
+		const Array<UActor*>& actors = engine->Level->Actors;
+		size_t hiddenOffset = PropOffsets_Actor.bHidden.DataOffset;
+		for (size_t i = 0, count = actors.size(); i < count; i++)
+		{
+			if (i + 8 < count && actors[i + 8])
+				__builtin_prefetch(actors[i + 8]);
+			if (i + 4 < count && actors[i + 4] && actors[i + 4]->PropertyData.Data)
+				__builtin_prefetch(static_cast<const uint8_t*>(actors[i + 4]->PropertyData.Data) + hiddenOffset);
+			UActor* actor = actors[i];
+			if (!actor || actor->bHidden() || actor->bDeleteMe() || UObject::TryCast<UMover>(actor))
+				continue;
+			if (hasRenderIterators && actor->RenderInterface())
+				continue;
+			if (VisibleActor::PassedOver(actor, 1))
+				continue;
+			ProxyCandidate candidate;
+			if (!MakeProxyCandidate(actor, candidate))
+				continue;
+			candidate.MainPassedOver = VisibleActor::PassedOver(actor, 0);
+			render->ProxyCandidates.push_back(candidate);
+		}
+		render->ProxyCandidatesMade = true;
+	}
+	if (shared)
+	{
+		for (ProxyCandidate& candidate : render->ProxyCandidates)
+		{
+			if (PortalDepth == 0 && candidate.MainPassedOver)
+				continue;
+			if (beyondPlane(candidate.Bounds))
+				continue;
+			AddOcclusionProxy(candidate);
+		}
+		return;
+	}
+
 	for (UActor* actor : engine->Level->Actors)
 	{
 		if (!actor || actor->bDeleteMe() || UObject::TryCast<UMover>(actor))
@@ -429,16 +499,42 @@ void VisibleFrame::AddActorProxies()
 			continue;
 		if (VisibleActor::PassedOver(actor, PortalDepth))
 			continue;
-
-		// Behind a mirror, or before a warp zone's portal, nothing shows in
-		// its frame (VisibleActor::Process)
-		const BBox& box = actor->BspInfo.BoundingBox;
-		vec3 farthest(plane.x >= 0.0f ? box.max.x : box.min.x, plane.y >= 0.0f ? box.max.y : box.min.y, plane.z >= 0.0f ? box.max.z : box.min.z);
-		if (dot(plane, vec4(farthest, 1.0f)) < 0.0f)
+		if (beyondPlane(actor->BspInfo.BoundingBox))
 			continue;
 
 		AddOcclusionProxy(actor);
 	}
+}
+
+bool VisibleFrame::MakeProxyCandidate(UActor* actor, ProxyCandidate& candidate)
+{
+	EDrawType dt = (EDrawType)actor->DrawType();
+	candidate.Actor = actor;
+	candidate.Bounds = actor->BspInfo.BoundingBox;
+	candidate.Location = actor->Location();
+	if (dt == DT_Mesh && actor->Mesh())
+	{
+		candidate.Mesh = true;
+		return true;
+	}
+	if ((dt == DT_Sprite || dt == DT_SpriteAnimOnce) && actor->Texture())
+	{
+		candidate.HalfWidth = actor->Texture()->USize() * actor->DrawScale() * 0.5f;
+		candidate.HalfHeight = actor->Texture()->VSize() * actor->DrawScale() * 0.5f;
+		return true;
+	}
+	return false;
+}
+
+void VisibleFrame::AddOcclusionProxy(ProxyCandidate& candidate)
+{
+	UActor* actor = candidate.Actor;
+	if (actor->LastRenderTime() == Now)
+		return;
+	float minX, minY, maxX, maxY, z;
+	if (!SpriteRectangle(candidate, minX, minY, maxX, maxY, z))
+		return;
+	AddProxyRectangle(actor, candidate.Mesh, minX, minY, maxX, maxY, z);
 }
 
 void VisibleFrame::AddOcclusionProxy(UActor* actor)
@@ -450,7 +546,11 @@ void VisibleFrame::AddOcclusionProxy(UActor* actor)
 	float minX, minY, maxX, maxY, z;
 	if (!SpriteRectangle(actor, minX, minY, maxX, maxY, z))
 		return;
+	AddProxyRectangle(actor, actor->DrawType() == DT_Mesh, minX, minY, maxX, maxY, z);
+}
 
+void VisibleFrame::AddProxyRectangle(UActor* actor, bool mesh, float minX, float minY, float maxX, float maxY, float z)
+{
 	// The rectangle set back at that depth, however near the eye, as the
 	// original's FDynamicSprite sets it (Render.dll 0x10b233c0): its pieces
 	// go down the BSP by that depth (SplitFragments), one at the eye's own
@@ -462,7 +562,7 @@ void VisibleFrame::AddOcclusionProxy(UActor* actor)
 	auto toWorld = [&](float x, float y) { return ViewToWorld * (vec3(x * zTest, y * zTest, zTest) - ViewTranslation); };
 	OcclusionFragment fragment;
 	fragment.Actor = actor;
-	fragment.Sample = actor->DrawType() == DT_Mesh ? 1.0f : 0.0f;
+	fragment.Sample = mesh ? 1.0f : 0.0f;
 	fragment.DepthScale = z < zTest ? z / zTest : 1.0f;
 	fragment.NumVerts = 4;
 	fragment.Verts[0] = toWorld(minX, minY);

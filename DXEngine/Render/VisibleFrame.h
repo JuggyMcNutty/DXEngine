@@ -47,6 +47,24 @@ public:
 	// if some piece of its proxy survives the world in front of it.
 	void AddOcclusionProxy(UActor* actor);
 
+	// An actor of the level that may take a proxy in the scene's frames, and
+	// what its proxy is made from that no frame of the scene changes: the
+	// level's actors gone through once a scene, not once a frame -- the sky's
+	// and each mirror's frame went through them all again --, and a mesh's
+	// render box, its turns' sines and cosines, worked out once
+	// (AddActorProxies; RenderSubsystem::ProxyCandidates).
+	struct ProxyCandidate
+	{
+		UActor* Actor = nullptr;
+		BBox Bounds;          // its BspInfo's, for a mirror's or a warp zone's plane
+		vec3 Location;
+		BBox MeshBox;         // a mesh's render box in the world, once MeshBoxMade
+		float HalfWidth = 0.0f, HalfHeight = 0.0f; // a sprite's texture at its draw scale
+		bool Mesh = false;    // a mesh's, else a sprite's
+		bool MeshBoxMade = false;
+		bool MainPassedOver = false; // the view's own actor, passed over in the main frame (VisibleActor::PassedOver)
+	};
+
 	// Whether a mover's polygon reflects this frame (ProcessMoverMirrors)
 	bool HasMoverMirror(const UMover* mover, const Poly* poly) const;
 
@@ -67,6 +85,9 @@ public:
 	// none for a location behind the viewer or another draw type. In the
 	// view's x across and y up over the depth; z the location's depth.
 	bool SpriteRectangle(UActor* actor, float& minX, float& minY, float& maxX, float& maxY, float& z);
+	bool SpriteRectangle(ProxyCandidate& candidate, float& minX, float& minY, float& maxX, float& maxY, float& z);
+	// The actor as a candidate, false for none: no mesh or sprite to draw
+	static bool MakeProxyCandidate(UActor* actor, ProxyCandidate& candidate);
 
 	// A tile drawn in the frame, as the original's sprite is, lies half a
 	// pixel left of and above its polygons (SceneNode::PolygonsAtFX15): the
@@ -98,6 +119,8 @@ private:
 
 	void SetupSceneFrame(const mat4& worldToView);
 	void AddActorProxies();
+	void AddOcclusionProxy(ProxyCandidate& candidate);
+	void AddProxyRectangle(UActor* actor, bool mesh, float minX, float minY, float maxX, float maxY, float z);
 	bool BoundRectangle(const BBox& box, float& minX, float& minY, float& maxX, float& maxY);
 	void ProcessNode(int nodeIndex, size_t fragFirst, size_t fragCount, bool outside);
 	void SplitFragments(size_t first, size_t count, const vec4& plane, bool viewerInFront);

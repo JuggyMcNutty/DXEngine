@@ -64,6 +64,8 @@ void RenderSubsystem::DrawScene()
 	filterClock.reset();
 	mat4 worldToView = Coords::ViewToRenderDev().ToMatrix() * Coords::Rotation(engine->CameraRotation).Inverse().ToMatrix() * Coords::Location(engine->CameraLocation).ToMatrix();
 	SceneFirstFrame = FrameCounter;
+	ProxyScene = SceneFirstFrame;
+	ProxyCandidatesMade = false;
 	MainFrame.Process(engine->CameraLocation, worldToView, Coords::Rotation(engine->CameraRotation));
 	MainView = MainFrame.Frame;
 	MainFrame.Draw();
@@ -72,6 +74,7 @@ void RenderSubsystem::DrawScene()
 	// turns them off for SoftDrv
 	if (engine->renderdev->Coronas)
 		MainFrame.DrawCoronas();
+	ProxyScene = -1;
 }
 
 // The level's static actors, which do not move -- the level puts them first,
