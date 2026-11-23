@@ -8,13 +8,12 @@
 #include <immintrin.h>
 #endif
 
-// The pixel a screen coordinate falls in, held to 0..limit: floored in
-// float, so a coordinate far off the grid cannot overflow the cast.
+// The pixel a screen coordinate falls in, held to 0..limit: clamped in
+// float, so a coordinate far off the grid cannot overflow the cast, and
+// truncated, which is the floor of one not below 0
 int16_t BspClipper::PixelFloor(float v, int limit)
 {
-	if (!(v > 0.0f)) // a NaN too
-		return 0;
-	return (int16_t)std::min(std::floor(v), (float)limit);
+	return (int16_t)PixelClamp(v, (float)limit);
 }
 
 BspClipper::BspClipper()
@@ -320,27 +319,42 @@ bool BspClipper::DrawPolygon(const vec3* vertices, uint32_t count, bool solid)
 	startEdge(right, topY);
 	clock.Next(Stats.SpanTime);
 
+	// The rows' ends found a run of rows at a time, before any of them is
+	// given to the grid: each end converted to an integer and stored, read
+	// back only when the run's rows are drawn. A conversion read back at
+	// once waits for its store on the Xbox 360's in-order core, twice a row.
+	enum { RowRun = 64 };
+	int32_t lefts[RowRun], rights[RowRun];
+	float limit = (float)clipright;
 	bool result = false;
-	for (int16_t y = topY; y < bottomY; y++)
+	for (int16_t runStart = topY; runStart < bottomY; runStart += RowRun)
 	{
-		if (y >= left.endRow && left.vertex != bottom)
+		int runRows = std::min((int)RowRun, bottomY - runStart);
+		for (int i = 0; i < runRows; i++)
 		{
-			left.vertex = (left.vertex + left.dir + n) % n;
-			startEdge(left, y);
+			int16_t y = runStart + i;
+			if (y >= left.endRow && left.vertex != bottom)
+			{
+				left.vertex = (left.vertex + left.dir + n) % n;
+				startEdge(left, y);
+			}
+			if (y >= right.endRow && right.vertex != bottom)
+			{
+				right.vertex = (right.vertex + right.dir + n) % n;
+				startEdge(right, y);
+			}
+			lefts[i] = PixelClamp(left.pos, limit);
+			rights[i] = PixelClamp(right.pos, limit);
+			left.pos += left.step;
+			right.pos += right.step;
 		}
-		if (y >= right.endRow && right.vertex != bottom)
+		for (int i = 0; i < runRows; i++)
 		{
-			right.vertex = (right.vertex + right.dir + n) % n;
-			startEdge(right, y);
+			int16_t x0 = (int16_t)lefts[i];
+			int16_t x1 = (int16_t)rights[i];
+			if (x1 < x0) std::swap(x0, x1);
+			result |= DrawSpan(runStart + i, x0, x1, solid);
 		}
-
-		int16_t x0 = PixelFloor(left.pos, clipright);
-		int16_t x1 = PixelFloor(right.pos, clipright);
-		if (x1 < x0) std::swap(x0, x1);
-		result |= DrawSpan(y, x0, x1, solid);
-
-		left.pos += left.step;
-		right.pos += right.step;
 	}
 	return result;
 }

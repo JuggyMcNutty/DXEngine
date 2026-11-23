@@ -110,6 +110,13 @@ private:
 
 	bool DrawClippedTriangle(const vec4* const* vertices, bool solid);
 	static int16_t PixelFloor(float v, int limit);
+	// PixelFloor's pixel as an int32_t, for the caller to store
+	static int32_t PixelClamp(float v, float limit)
+	{
+		v = v > 0.0f ? v : 0.0f; // a NaN too
+		v = v < limit ? v : limit;
+		return (int32_t)v;
+	}
 	bool DrawSpan(int16_t y, int16_t x0, int16_t x1, bool solid);
 
 	static bool IsDegenerate(const vec4* const* vert);
