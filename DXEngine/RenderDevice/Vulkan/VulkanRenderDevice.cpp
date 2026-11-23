@@ -543,7 +543,33 @@ void VulkanRenderDevice::DrawComplexSurface(SceneNode* Frame, SurfaceInfo& Surfa
 		DetailVMult = GetVMult(*Surface.FogMap);
 	}
 
+#ifdef __XSDK__
+	// Xenos's shader for these flags alone (Scene.frag's SPECIALIZED_FLAGS),
+	// a detail texture's bands those the surface's nearest corner reaches:
+	// a band's pixels are those nearer than its bound, and the view's depth
+	// across a polygon is least at a corner (its clip w, which the vertex
+	// shader passes as viewDepth). A corner behind the eye takes them all.
+	uint32_t variant = flags;
+	if (flags & 4)
+	{
+		const float* m = pushconstants.objectToProjection.matrix;
+		float nearest = 1.0e30f;
+		for (uint32_t i = 0; i < Facet.VertexCount; i++)
+		{
+			const vec3& p = Facet.Vertices[i];
+			nearest = std::min(nearest, m[3] * p.x + m[7] * p.y + m[11] * p.z + m[15]);
+		}
+		// The shader's bounds, 380 and each the last divided by 4.223, a
+		// hundredth over for its rounding
+		uint32_t bands = 0;
+		for (float bound = 380.0f; bands < 3 && nearest < bound * 1.01f; bound /= 4.223f)
+			bands++;
+		variant = (flags & ~4u) | (bands ? 4u | (bands << 8) : 0u);
+	}
+	SetPipeline(RenderPasses->GetPipeline(PolyFlags, variant), Surface.DepthBias);
+#else
 	SetPipeline(RenderPasses->GetPipeline(PolyFlags), Surface.DepthBias);
+#endif
 
 	ivec4 textureBinds = GetTextureIndexes(PolyFlags, tex, lightmap, macrotex, detailtex);
 	vec4 color(1.0f);
@@ -603,16 +629,21 @@ void VulkanRenderDevice::DrawGouraudPolygon(SceneNode* Frame, TextureInfo& Info,
 
 	PolyFlags = ApplyPrecedenceRules(PolyFlags);
 
+	int flags = (PolyFlags & (PF_RenderFog | PF_Translucent | PF_Modulated)) == PF_RenderFog ? 16 : 0;
+
+	if ((PolyFlags & (PF_Translucent | PF_Modulated)) == 0 && LightMode == 2) flags |= 32;
+
+#ifdef __XSDK__
+	SetPipeline(RenderPasses->GetPipeline(PolyFlags, (uint32_t)flags));
+#else
 	SetPipeline(RenderPasses->GetPipeline(PolyFlags));
+#endif
 
 	CachedTexture* tex = Textures->GetTexture(&Info, !!(PolyFlags & PF_Masked));
 	ivec4 textureBinds = GetTextureIndexes(PolyFlags, tex);
 
 	float UMult = GetUMult(Info);
 	float VMult = GetVMult(Info);
-	int flags = (PolyFlags & (PF_RenderFog | PF_Translucent | PF_Modulated)) == PF_RenderFog ? 16 : 0;
-
-	if ((PolyFlags & (PF_Translucent | PF_Modulated)) == 0 && LightMode == 2) flags |= 32;
 
 	auto alloc = ReserveVertices(NumPts, (NumPts - 2) * 3);
 	if (alloc.vptr)
@@ -705,16 +736,21 @@ void VulkanRenderDevice::DrawGouraudTriangles(SceneNode* Frame, TextureInfo& Inf
 	uint32_t requestedFlags = PolyFlags;
 	PolyFlags = ApplyPrecedenceRules(PolyFlags);
 
+	int flags = (PolyFlags & (PF_RenderFog | PF_Translucent | PF_Modulated)) == PF_RenderFog ? 16 : 0;
+
+	if ((PolyFlags & (PF_Translucent | PF_Modulated)) == 0 && LightMode == 2) flags |= 32;
+
+#ifdef __XSDK__
+	SetPipeline(RenderPasses->GetPipeline(PolyFlags, (uint32_t)flags));
+#else
 	SetPipeline(RenderPasses->GetPipeline(PolyFlags));
+#endif
 
 	CachedTexture* tex = Textures->GetTexture(&Info, !!(PolyFlags & PF_Masked));
 	ivec4 textureBinds = GetTextureIndexes(PolyFlags, tex);
 
 	float UMult = GetUMult(Info);
 	float VMult = GetVMult(Info);
-	int flags = (PolyFlags & (PF_RenderFog | PF_Translucent | PF_Modulated)) == PF_RenderFog ? 16 : 0;
-
-	if ((PolyFlags & (PF_Translucent | PF_Modulated)) == 0 && LightMode == 2) flags |= 32;
 
 	int NumPts = NumTris * 3;
 	auto alloc = ReserveVertices(NumPts, NumPts);

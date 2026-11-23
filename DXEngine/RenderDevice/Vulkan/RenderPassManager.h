@@ -32,6 +32,10 @@ public:
 	void CreateBloomPipeline();
 
 	PipelineState* GetPipeline(uint32_t polyflags);
+#ifdef __XSDK__
+	// Xenos's: the pipeline for a draw's flags, key as ShaderManager::SceneVariant's
+	PipelineState* GetPipeline(uint32_t polyflags, uint32_t key);
+#endif
 	PipelineState* GetEndFlashPipeline();
 	PipelineState* GetLinePipeline(bool occludeLines) { return &(MirrorClip ? Scene.ClipLinePipeline : Scene.LinePipeline)[occludeLines]; }
 
@@ -50,6 +54,10 @@ public:
 		PipelineState ClipLinePipeline[2];
 	} Scene;
 	bool MirrorClip = false;
+#ifdef __XSDK__
+	// GetPipeline's variants by key and index, made as draws take them
+	std::map<uint32_t, PipelineState> SceneVariants;
+#endif
 	// The sample count the scene's pass and its pipelines were made for
 	VkSampleCountFlagBits RenderPassSamples = (VkSampleCountFlagBits)0;
 	VkSampleCountFlagBits PipelineSamples = (VkSampleCountFlagBits)0;

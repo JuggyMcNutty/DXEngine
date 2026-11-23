@@ -102,6 +102,9 @@ void RenderPassManager::CreatePipelines()
 	if (Scene.Pipeline[0].Pipeline && PipelineSamples == renderer->Textures->Scene->SceneSamples)
 		return;
 	PipelineSamples = renderer->Textures->Scene->SceneSamples;
+#ifdef __XSDK__
+	SceneVariants.clear();
+#endif
 
 	CreateScenePipelines(renderer->Shaders->Scene, Scene.Pipeline, Scene.LinePipeline);
 	if (!renderer->Shaders->SceneClip.VertexShader.empty())
@@ -284,6 +287,29 @@ void RenderPassManager::CreateScenePipeline(int i, const std::vector<uint32_t>& 
 	pipeline.Pipeline = builder.Create(renderer->Device.get());
 	pipeline.DynamicDepthBias = i < 32;
 }
+
+#ifdef __XSDK__
+// A pipeline of the 33 with a flags' variant of the scene's fragment shader,
+// made the first time a draw takes it (ShaderManager::SceneVariant)
+PipelineState* RenderPassManager::GetPipeline(uint32_t PolyFlags, uint32_t key)
+{
+	PipelineState* base = GetPipeline(PolyFlags);
+	if (key == 0 || MirrorClip)
+		return base;
+	int index = (int)(base - Scene.Pipeline);
+	PipelineState& pipeline = SceneVariants[key * 64 + index];
+	if (!pipeline.Pipeline)
+	{
+		ShaderManager* shaders = renderer->Shaders.get();
+		bool alphaTest = index == 32 || (index & 16);
+		const std::vector<uint32_t>& frag = shaders->SceneVariant(key, alphaTest);
+		CreateScenePipeline(index, shaders->Scene.VertexShader, frag, frag, pipeline);
+		pipeline.MinDepth = base->MinDepth;
+		pipeline.MaxDepth = base->MaxDepth;
+	}
+	return &pipeline;
+}
+#endif
 
 void RenderPassManager::CreateRenderPass()
 {

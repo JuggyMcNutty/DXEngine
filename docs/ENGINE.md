@@ -421,7 +421,15 @@ By area, as the code stands. Each device's numbers are its port's, such as
   flags a float, its bits read by float maths after rounding, as xost interpolates every
   varying, `flat` or not; the pixel's depth from the vertex, not `gl_FragCoord.w`; the dither's
   size given, not queried; the blur's texel step a push constant, not an offset; a mirror's clip
-  plane in clip space, `dot(gl_Position, plane)` being the one clip distance xost takes. Its
+  plane in clip space, `dot(gl_Position, plane)` being the one clip distance xost takes. The
+  scene's fragment shader is a variant for each set of flags a draw takes (`SPECIALIZED_FLAGS`),
+  what the draw does not use left out, compiled the first time a draw takes it
+  (`ShaderManager::SceneVariant`, `RenderPassManager::GetPipeline`): xost runs both arms of every
+  branch whose arm samples a texture, so the one shader for all the flags fetched every texture
+  and worked out every path for every pixel, 117 instructions and 11 fetches where a wall with a
+  light map alone takes 8 and 2, and Liberty Island's GPU took 32.8 ms a frame where it takes
+  12.3 with the variants, the frame's picture the same. A detail texture's bands are those the
+  surface's nearest corner reaches, the view's depth across a polygon least at a corner. Its
   display has its one mode, the game full screen on it: `TOGGLEFULLSCREEN` and `ENDFULLSCREEN`
   log as the original's and change nothing, vulkan4xenon making a swapchain of the display's
   size alone (`RenderWordsConsole` on the console: both toggles logged, the swapchain kept, its

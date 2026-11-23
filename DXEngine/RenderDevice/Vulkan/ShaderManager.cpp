@@ -30,11 +30,24 @@ ShaderManager::ShaderManager(VulkanRenderDevice* renderer)
 #else
 	const std::string xenos;
 #endif
+#ifdef __XSDK__
+	Renderer = renderer;
+	SceneDefines = sceneDefines;
+#endif
 	auto compileScene = [&](SceneShaders& shaders, const std::string& defines) {
 		shaders.VertexShader = GLSLCompiler()
 			.Type(ShaderType::Vertex)
 			.AddSource("shaders/Scene.vert", LoadShaderCode("shaders/Scene.vert", defines))
 			.Compile(renderer->Device.get());
+#ifdef __XSDK__
+		// The flags' variants (SceneVariant): key 0's for the draws with none
+		if (&shaders == &Scene)
+		{
+			shaders.FragmentShader = SceneVariant(0, false);
+			shaders.FragmentShaderAlphaTest = SceneVariant(0, true);
+			return;
+		}
+#endif
 
 		shaders.FragmentShader = GLSLCompiler()
 			.Type(ShaderType::Fragment)
@@ -105,6 +118,25 @@ ShaderManager::ShaderManager(VulkanRenderDevice* renderer)
 		.AddSource("shaders/BlurHorizontal.frag", LoadShaderCode("shaders/Blur.frag", xenos + "#define BLUR_HORIZONTAL"))
 		.Compile(renderer->Device.get());
 }
+
+#ifdef __XSDK__
+const std::vector<uint32_t>& ShaderManager::SceneVariant(uint32_t key, bool alphaTest)
+{
+	uint32_t id = key * 2 + (alphaTest ? 1 : 0);
+	auto it = SceneVariants.find(id);
+	if (it != SceneVariants.end())
+		return it->second;
+	std::string defines = SceneDefines + "#define SPECIALIZED_FLAGS " + std::to_string(key & 0x7f) + "\r\n" +
+		"#define DETAIL_BAND_COUNT " + std::to_string((key >> 8) & 3) + "\r\n";
+	if (alphaTest)
+		defines += "#define ALPHATEST\r\n";
+	std::vector<uint32_t> code = GLSLCompiler()
+		.Type(ShaderType::Fragment)
+		.AddSource("shaders/Scene.frag", LoadShaderCode("shaders/Scene.frag", defines))
+		.Compile(Renderer->Device.get());
+	return SceneVariants.emplace(id, std::move(code)).first->second;
+}
+#endif
 
 ShaderManager::~ShaderManager()
 {

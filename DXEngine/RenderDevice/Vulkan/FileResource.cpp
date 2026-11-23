@@ -162,6 +162,77 @@ std::string FileResource::readAllText(const std::string& filename)
 			vec4 textureLightmap(vec2 uv) { return texture(texLightmap, uv); }
 			#endif
 
+			#if defined(SPECIALIZED_FLAGS)
+			// Xenos's: a variant of the shader for each set of flags a draw
+			// takes, fixed as it is compiled (ShaderManager::SceneVariant),
+			// what the draw does not use left out. xost runs both arms of every
+			// branch whose arm samples a texture, so one shader for all the
+			// flags fetched every texture and worked out every path for every
+			// pixel: 117 instructions and 11 fetches where a wall with a light
+			// map alone takes 8 and 2. DETAIL_BAND_COUNT is how many of the
+			// detail's bands the draw's nearest point reaches (VulkanRenderDevice's
+			// DrawComplexSurface): a band no pixel is near enough for changes none.
+			// The colour is kept in a local to the end, as xost reads no output
+			// back where nothing branches.
+			void main()
+			{
+				vec4 c = darkClamp(textureTex(texCoord)) * color;
+				#if (SPECIALIZED_FLAGS & 32) != 0
+				c.rgb *= 1.5;
+				#endif
+
+				#if (SPECIALIZED_FLAGS & 64) != 0
+				#define LIGHTMAP_ONE_X 1.0
+				#else
+				#define LIGHTMAP_ONE_X 2.0
+				#endif
+				#if (SPECIALIZED_FLAGS & 2) != 0 // Macro texture
+				c.rgb = min(c.rgb * darkClamp(textureMacro(texCoord3)).rgb * 2.0, 1.0);
+				#define LIGHTMAP_SCALE (LIGHTMAP_ONE_X * 2.0)
+				#else
+				#define LIGHTMAP_SCALE LIGHTMAP_ONE_X
+				#endif
+
+				#if (SPECIALIZED_FLAGS & 1) != 0 // Lightmap
+				c.rgb *= clamp(textureLightmap(texCoord2).rgb, 0.0, 1.0) * LIGHTMAP_SCALE;
+				#endif
+
+				#if (SPECIALIZED_FLAGS & 4) != 0 && defined(DETAIL_BANDS) // Detail texture, in bands
+				float z = PIXEL_DEPTH;
+				vec2 detailDx = dFdx(texCoord4);
+				vec2 detailDy = dFdy(texCoord4);
+				float bound = 380.0;
+				float repeat = 1.0;
+				for (int band = 0; band < DETAIL_BAND_COUNT; band++)
+				{
+					if (z < bound)
+					{
+						float a = min((bound / z - 1.0) * (100.0 / 255.0), 1.0);
+						vec3 detailColor = textureDetailGrad(texCoord4 * repeat, detailDx * repeat, detailDy * repeat).rgb;
+						c.rgb = min(c.rgb * 2.0 * mix(vec3(0.5), detailColor, a), 1.0);
+					}
+					bound /= 4.223;
+					repeat *= 4.223;
+				}
+				#elif (SPECIALIZED_FLAGS & 4) != 0 // Detail texture
+				float a = clamp(2.0f - PIXEL_DEPTH / 380.0f, 0.0f, 1.0f);
+				vec4 detailColor = (textureDetail(texCoord4) - 0.5) * 0.8 + 1.0;
+				c.rgb = mix(c.rgb, c.rgb * detailColor.rgb, a);
+				#elif (SPECIALIZED_FLAGS & 8) != 0 // Fog map
+				vec4 fogcolor = textureDetail(texCoord4);
+				c.rgb = fogcolor.rgb + c.rgb * (1.0 - fogcolor.a);
+				#elif (SPECIALIZED_FLAGS & 16) != 0 // Fog color
+				vec4 fogcolor = vec4(texCoord2, texCoord3);
+				c.rgb = fogcolor.rgb + c.rgb * (1.0 - fogcolor.a);
+				#endif
+
+				#if defined(ALPHATEST)
+				if (c.a <= 127.0 / 255.0) discard;
+				#endif
+
+				outColor = clamp(c, 0.0, 1.0);
+			}
+			#else
 			void main()
 			{
 				#if defined(CLIP_DISCARD)
@@ -244,6 +315,7 @@ std::string FileResource::readAllText(const std::string& filename)
 
 				outColor = clamp(outColor, 0.0, 1.0);
 			}
+			#endif
 		)";
 	}
 	else if (filename == "shaders/PPStep.vert")

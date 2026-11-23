@@ -2,6 +2,7 @@
 
 #include <dxgpu/vulkanobjects.h>
 #include "Math/mat.h"
+#include <map>
 
 class VulkanRenderDevice;
 
@@ -75,4 +76,17 @@ public:
 	} Bloom;
 
 	static std::string LoadShaderCode(const std::string& filename, const std::string& defines = {});
+
+#ifdef __XSDK__
+	// Xenos's scene fragment shader for a draw's flags, compiled the first
+	// time a draw takes them and kept (Scene.frag's SPECIALIZED_FLAGS): key's
+	// low 7 bits Scene.frag's flags, bits 8 and 9 the detail's bands; Scene's
+	// fragment shaders are key 0's
+	const std::vector<uint32_t>& SceneVariant(uint32_t key, bool alphaTest);
+
+private:
+	VulkanRenderDevice* Renderer = nullptr;
+	std::string SceneDefines;
+	std::map<uint32_t, std::vector<uint32_t>> SceneVariants;
+#endif
 };
