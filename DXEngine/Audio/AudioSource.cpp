@@ -7,6 +7,8 @@
 #include "Utils/File.h"
 #include "Utils/StrTools.h"
 #include <functional>
+#include <system_error>
+#include <thread>
 
 #ifdef _MSC_VER
 #pragma warning(disable: 4267)
@@ -617,6 +619,37 @@ std::unique_ptr<AudioSource> AudioSource::CreateWav(Array<uint8_t> filedata)
 std::unique_ptr<AudioSource> AudioSource::CreateOgg(Array<uint8_t> filedata, bool loop)
 {
 	return std::make_unique<OggAudioSource>(std::move(filedata), loop);
+}
+
+extern "C" void dxe_openmpt_prime_resampler_cache(); // Thirdparty/openmpt/soundlib/Tables.cpp
+
+// libopenmpt's resampler tables, made at its first song and copied to each
+// after, made from the engine's start on a thread of their own (bugs.md
+// ENG.64): 2.3 s on the Xbox 360, the first song's draw held that long. A
+// song made before they are done waits on them, as it would have made them;
+// the thread is joined as the process ends. One that cannot start leaves
+// them to the first song.
+void AudioSource::PrepareSongs()
+{
+	struct Preparer
+	{
+		std::thread thread;
+		~Preparer()
+		{
+			if (thread.joinable())
+				thread.join();
+		}
+	};
+	static Preparer preparer;
+	if (preparer.thread.joinable())
+		return;
+	try
+	{
+		preparer.thread = std::thread([] { dxe_openmpt_prime_resampler_cache(); });
+	}
+	catch (const std::system_error&)
+	{
+	}
 }
 
 std::unique_ptr<AudioSource> AudioSource::CreateMod(Array<uint8_t> filedata, bool loop, int subsong)

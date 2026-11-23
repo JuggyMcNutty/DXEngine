@@ -1119,7 +1119,11 @@ its code is:
   own to it: its mixer given Galaxy's pan law and mono mix (`render.panning.galaxy`), its
   player Galaxy's entry into order 0, its 8xx's pans and surrounds, its vibrato, retrigger and
   note cut, and its section change, the section starting as the playing row ends and the
-  order count the order before it until then (`play.galaxy`); a
+  order count the order before it until then (`play.galaxy`); its resampler's tables, which
+  it makes at its first song and copies to each after, made on a thread of their own from the
+  engine's start (`AudioSource::PrepareSongs`), and its windowed FIR's table made again only
+  for a cutoff or a type of its own, where each song's interpolation made it again: 0.3 s on
+  the Xbox 360 at a map's first frame (bugs.md ENG.64); a
   section past a song's last order is refused, logged as Galaxy logs it. With no output that
   starts, a device
   that plays nothing takes OpenAL's place (`Audio initialization failed.`). An output OpenAL

@@ -53,6 +53,7 @@
 #include "Packages/Engine/Subsystems/UGameEngine.h"
 #include "Packages/Engine/Subsystems/UDXEngineRenderDevice.h"
 #include "Packages/Engine/Subsystems/UDXEngineAudioDevice.h"
+#include "Audio/AudioSource.h"
 #include "LauncherLine.h"
 #include "ServerConsole.h"
 #include "OriginalCommandLine.h"
@@ -213,6 +214,9 @@ Engine* engine = nullptr;
 Engine::Engine(GameLaunchInfo launchinfo) : LaunchInfo(launchinfo)
 {
 	engine = this;
+
+	// The song player's tables made while the packages load
+	AudioSource::PrepareSongs();
 
 	packages = std::make_unique<PackageManager>(LaunchInfo);
 	// The pad's DXController mode's ini sections completed before the mod's
