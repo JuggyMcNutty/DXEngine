@@ -409,7 +409,14 @@ By area, as the code stands. Each device's numbers are its port's, such as
   held at 1 (`SupportsRenderScale`), and the bloom's own images, which its steps filter, are
   B8G8R8A8 (`BloomFormat`). It binds its textures a batch at a time; a texture's
   changed rectangle goes as whole rows, which vulkan4xenon copies straight in, where a part of
-  each row it reads back from the GPU's write-combined memory first, slowly. Its shaders are
+  each row it reads back from the GPU's write-combined memory first, slowly. Its staging buffer
+  is in vulkan4xenon's cached memory, the CPU's own (`BufferManager::CreateUploadBuffer`),
+  which each copy from it into an image, made on the CPU, reads at the cache's speed. From the
+  write-combined memory it took before, which the CPU reads at some 40 MB/s, Liberty Island's
+  first frame waited 1.4 s on its textures and light maps (bugs.md ENG.64), and with the
+  copies vulkan4xenon drew on the GPU from there, those it could, the light maps of some
+  surfaces came out wrong, which ones changing from build to build: wall tops lit, a plaque and
+  a bench dark, where the desktop's are not (bugs.md REN.97). Its shaders are
   compiled on the console by vulkan4xenon's xost, whose GLSL they keep to (`XENOS`): a vertex's
   flags a float, its bits read by float maths after rounding, as xost interpolates every
   varying, `flat` or not; the pixel's depth from the vertex, not `gl_FragCoord.w`; the dither's
