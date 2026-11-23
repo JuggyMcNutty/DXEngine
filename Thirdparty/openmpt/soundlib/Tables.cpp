@@ -841,7 +841,7 @@ void CResampler::InitializeTablesFromScratch(bool force)
 
 	// DXEngine (bugs.md ENG.64): the windowed FIR's table made again only
 	// for a cutoff or a type of its own, not at each change of the mode --
-	// each song's linear interpolation made it again, 0.56 s on the Xbox 360
+	// each song's linear interpolation made it again as the song started
 	if(force || m_OldSettings.gdWFIRCutoff != m_Settings.gdWFIRCutoff || m_OldSettings.gbWFIRType != m_Settings.gbWFIRType)
 	{
 		m_WindowedFIR.InitTable(m_Settings.gdWFIRCutoff, m_Settings.gbWFIRType);
@@ -900,7 +900,7 @@ OPENMPT_NAMESPACE_END
 
 // DXEngine (bugs.md ENG.64): the cache made ahead of the first song, on a
 // thread of the engine's while its packages load (AudioSource::PrepareSongs):
-// 2.3 s on the Xbox 360, the first song's draw held that long
+// 0.3 s on the Xbox 360, a map's first frame held that long
 extern "C" void dxe_openmpt_prime_resampler_cache()
 {
 #ifdef MPT_RESAMPLER_TABLES_CACHED
