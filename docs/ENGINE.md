@@ -788,9 +788,9 @@ scripts' PreRender, the scene's filing and visibility --, run while the GPU draw
 frame (`CommandBufferManager` keeps one frame in flight, and `WaitForFrame()` collects it before
 anything it uses is touched: at the frame's first vertex (`ReserveVertices`) or texture uploaded
 whole, or before a texture cache cleared or the scene's images made again; what a frame lets go
-is deleted once that frame has been drawn. On the Xbox 360, where the GPU's frame takes some
-33 ms, the device's Lock had waited for it 18.5 ms of Liberty Island's 105.5 ms frame; the
-wait at the first vertex takes 0.01 ms, the frame 89.1); the swapchain is made again for a new
+is deleted once that frame has been drawn. On the Xbox 360, its GPU's frame then 33 ms, the
+device's Lock had waited for it 18.5 ms of Liberty Island's 105.5 ms frame; the wait at the
+first vertex took 0.01 ms, the frame 89.1); the swapchain is made again for a new
 size asked, not for an extent the surface clamps, after waiting for the device; one the driver
 refuses is logged once with its result and tried again at each frame, its present pass made
 only with it). Without every descriptor-indexing feature its bindless set uses (partial

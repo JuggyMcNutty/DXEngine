@@ -10,6 +10,9 @@
 #include "PropertyOffsets.h"
 #include "GC/GC.h"
 #include <set>
+#include <atomic>
+#include <cstdint>
+#include <cstring>
 #include <optional>
 
 class UObject;
@@ -426,12 +429,31 @@ public:
 		return target;
 	}
 
+	// dynamic_cast's answer for an object rests on its class alone, which the
+	// object's vtable pointer names: each T keeps its last answers by vtable,
+	// so the class tree is walked once a class, not at each call. A failed
+	// cast walked every base of the object's class, comparing type names, at
+	// each call: on the Xbox 360 some 8% of a frame, every actor tested as a
+	// mover each frame. An answer that moves the pointer, as a second base's
+	// would, is never kept; a slot is one word, its vtable and its answer, so
+	// threads casting at once read either answer whole.
 	template<typename T>
 	static T* TryCast(UObject* obj)
 	{
+		if (!obj)
+			return nullptr;
+		uintptr_t vtable;
+		memcpy(&vtable, (const void*)obj, sizeof(vtable));
+		static std::atomic<uintptr_t> answers[64];
+		std::atomic<uintptr_t>& slot = answers[(vtable >> 4) & 63];
+		uintptr_t answer = slot.load(std::memory_order_relaxed);
+		if ((answer & ~(uintptr_t)1) == vtable)
+			return (answer & 1) ? reinterpret_cast<T*>(obj) : nullptr;
+
+		T* target;
 		try
 		{
-			return dynamic_cast<T*>(obj);
+			target = dynamic_cast<T*>(obj);
 		}
 		catch (const std::exception& e)
 		{
@@ -441,6 +463,9 @@ public:
 #endif
 			Exception::Throw(e.what());
 		}
+		if (!target || (const void*)target == (const void*)obj)
+			slot.store(vtable | (target ? 1 : 0), std::memory_order_relaxed);
+		return target;
 	}
 
 	template<typename T>
