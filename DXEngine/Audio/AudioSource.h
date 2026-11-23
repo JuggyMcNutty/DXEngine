@@ -13,6 +13,8 @@ public:
 	static std::unique_ptr<AudioSource> CreateMod(Array<uint8_t> filedata, bool loop = true, int subsong = 0);
 	// The source read from its start again at its end, as a song loops
 	static std::unique_ptr<AudioSource> CreateLooped(std::unique_ptr<AudioSource> source);
+	// The song player's resampler tables made on a thread of their own, once
+	static void PrepareSongs();
 
 	AudioSource() = default;
 	virtual ~AudioSource() = default;
