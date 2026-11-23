@@ -96,7 +96,7 @@ bool UPlayerPawn::AddAdditionalView(UActor* actor)
 {
 	if (!actor)
 		return true;
-	if (PropOffsets_PlayerPawn.AdditionalViews.DataOffset == ~(size_t)0)
+	if (!PropOffsets_PlayerPawn.AdditionalViews.Exists())
 		return false;
 	for (UActor*& view : AdditionalViews())
 	{
@@ -114,7 +114,7 @@ bool UPlayerPawn::AddAdditionalView(UActor* actor)
 // left as it was.
 void UPlayerPawn::RemoveAdditionalView(UActor* actor)
 {
-	if (!actor || PropOffsets_PlayerPawn.AdditionalViews.DataOffset == ~(size_t)0)
+	if (!actor || !PropOffsets_PlayerPawn.AdditionalViews.Exists())
 		return;
 	auto views = AdditionalViews();
 	for (size_t i = 0; i < views.size(); i++)

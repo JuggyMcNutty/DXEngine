@@ -6,9 +6,19 @@ void InitPropertyOffsets(PackageManager* packages);
 
 struct PropertyDataOffset
 {
+	// A property its class lacks is past any property block: from
+	// MissingBase on, its name kept by its place after it where it was
+	// asked for by name (UObject::GetPropertyDataOffset), for the error an
+	// accessor bound by it meets (bugs.md VM.40); the default, ~0, none
+	static constexpr size_t MissingBase = ~(size_t)0 - 0xFFFF;
 	size_t DataOffset = ~(size_t)0;
 	uint32_t BitfieldMask = 1;
+	bool Exists() const { return DataOffset < MissingBase; }
 };
+
+// The class's and the property's names of a missing property's offset, or
+// none
+std::string MissingPropertyName(size_t offset);
 
 struct PropertyOffsets_Object
 {

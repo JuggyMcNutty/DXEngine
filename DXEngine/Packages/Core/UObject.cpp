@@ -233,7 +233,39 @@ PropertyDataOffset UObject::GetPropertyDataOffset(const NameString& name) const
 	// 0x10143fd0): PlayerPawn's bSinglePlayer, not Actor's
 	if (UProperty* prop = PropertyData.Class->FindProperty(name))
 		return prop->DataOffset;
-	return PropertyDataOffset();
+	return MissingProperty(PropertyData.Class ? PropertyData.Class->Name.ToString() : std::string(), name.ToString());
+}
+
+// The names of the properties asked for that their classes lack, an
+// offset's place past PropertyDataOffset::MissingBase each
+static std::vector<std::string>& MissingProperties()
+{
+	static std::vector<std::string> names;
+	return names;
+}
+
+PropertyDataOffset UObject::MissingProperty(const std::string& className, const std::string& propertyName)
+{
+	std::vector<std::string>& names = MissingProperties();
+	std::string full = className + "." + propertyName;
+	size_t index = std::find(names.begin(), names.end(), full) - names.begin();
+	if (index == names.size())
+	{
+		if (index >= 0xFFFF)
+			return PropertyDataOffset();
+		names.push_back(full);
+	}
+	PropertyDataOffset offset;
+	offset.DataOffset = PropertyDataOffset::MissingBase + index;
+	return offset;
+}
+
+std::string MissingPropertyName(size_t offset)
+{
+	const std::vector<std::string>& names = MissingProperties();
+	if (offset < PropertyDataOffset::MissingBase || offset - PropertyDataOffset::MissingBase >= names.size())
+		return std::string();
+	return names[offset - PropertyDataOffset::MissingBase];
 }
 
 UProperty* UObject::GetMemberProperty(const NameString& propName) const
