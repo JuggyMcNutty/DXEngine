@@ -473,7 +473,9 @@ By area, as the code stands. Each device's numbers are its port's, such as
   package streams, their blocks with them. A package is read a few bytes at a time, from here
   and there across its thousands of exports, and the Xbox 360's reads take milliseconds each,
   newlib's stdio reading a 1 KB block at each seek: the console's start, its reads 16 s of 20
-  that way, is 12.6 s, 2,444 reads (bugs.md ENG.65).
+  that way, is 12.6 s, 2,444 reads (bugs.md ENG.65). The blocks let go stay in newlib's heap,
+  which keeps its high-water mark: the console's title 5.9 MB larger after the menu map's
+  collection for them, 2.8 MB after Liberty Island's, the space free for what comes after.
 - **Windows**: windows-x86_64's build is llvm-mingw's, Clang on the UCRT, its C++ runtime and
   SDL3 built in and OpenAL Soft beside it as `OpenAL32.dll`, the libraries named to the linker
   where MSVC's `#pragma comment(lib)` named them. It waits as long as it asks
