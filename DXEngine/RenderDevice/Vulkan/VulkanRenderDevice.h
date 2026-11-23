@@ -125,6 +125,11 @@ private:
 
 	VertexReserveInfo ReserveVertices(size_t vcount, size_t icount)
 	{
+		// The frame in flight drawn first: this frame's vertices go where
+		// its went (Submit)
+		if (Commands->IsFramePending())
+			Commands->WaitForFrame();
+
 		// If buffers are full, flush and wait for room.
 		if (SceneVertexPos + vcount > (size_t)BufferManager::SceneVertexBufferSize || SceneIndexPos + icount > (size_t)BufferManager::SceneIndexBufferSize)
 		{

@@ -198,6 +198,9 @@ void VulkanRenderDevice::SubmitAndWait(bool present, int presentWidth, int prese
 
 void VulkanRenderDevice::Submit(bool present, int presentWidth, int presentHeight, bool wait)
 {
+	// The frame in flight drawn before the bindless set it reads is written
+	// again
+	Commands->WaitForFrame();
 	if (SupportsBindless)
 		DescriptorSets->UpdateBindlessSet();
 
@@ -274,8 +277,13 @@ void VulkanRenderDevice::Lock(vec4 InFlashScale, vec4 InFlashFog, vec4 ScreenCle
 
 	VulkanTraceFrame();
 
-	// The previous frame may still be drawing (Unlock does not wait for it).
-	Commands->WaitForFrame();
+	// The previous frame may still be drawing (Unlock does not wait for it):
+	// it is waited for at this frame's first vertex (ReserveVertices) or
+	// texture uploaded whole (UploadManager::UploadTexture), so the work the
+	// frame does before its first draw -- the scripts' PreRender, the scene's
+	// filing and visibility -- runs while the GPU draws it. What is made
+	// again here waits for it first: the texture cache's clearing itself,
+	// the scene's images here.
 
 	// A new mip bias: the scene samplers made again, with nothing drawing,
 	// every texture's descriptor written again with them (SetLODBias)
@@ -291,7 +299,10 @@ void VulkanRenderDevice::Lock(vec4 InFlashScale, vec4 InFlashFog, vec4 ScreenCle
 
 	// If frame textures no longer match the window or user settings, recreate them along with the swap chain
 	if (!Textures->Scene || Textures->Scene->Width != GetRenderWidth() || Textures->Scene->Height != GetRenderHeight() ||Textures->Scene->Multisample != GetSettingsMultisample())
+	{
+		Commands->WaitForFrame();
 		CreateSceneTargets();
+	}
 
 	auto cmdbuffer = Commands->GetDrawCommands();
 

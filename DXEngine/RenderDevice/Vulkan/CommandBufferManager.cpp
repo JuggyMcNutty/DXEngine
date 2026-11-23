@@ -59,7 +59,7 @@ void CommandBufferManager::WaitForFrame()
 	FramePending = false;
 	PendingDrawCommands.reset();
 	PendingTransferCommands.reset();
-	DeleteFrameObjects();
+	PendingDeleteList.reset();
 }
 
 void CommandBufferManager::WaitForTransfer()
@@ -152,6 +152,8 @@ void CommandBufferManager::SubmitCommands(bool present, int presentWidth, int pr
 		FramePending = true;
 		PendingDrawCommands = std::move(DrawCommands);
 		PendingTransferCommands = std::move(TransferCommands);
+		PendingDeleteList = std::move(FrameDeleteList);
+		FrameDeleteList = std::make_unique<DeleteList>();
 		return;
 	}
 
@@ -213,7 +215,6 @@ VulkanCommandBuffer* CommandBufferManager::GetTransferCommands()
 {
 	if (!TransferCommands)
 	{
-		WaitForFrame();
 		TransferCommands = CommandPool->createBuffer();
 		TransferCommands->begin();
 	}
@@ -224,7 +225,6 @@ VulkanCommandBuffer* CommandBufferManager::GetDrawCommands()
 {
 	if (!DrawCommands)
 	{
-		WaitForFrame();
 		DrawCommands = CommandPool->createBuffer();
 		DrawCommands->begin();
 	}
