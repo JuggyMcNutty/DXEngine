@@ -696,14 +696,19 @@ passes bind samplers of their own, as the others' do: the bloom, the present and
 gamma-corrected read-back sample the image linearly, held at its edges, and the present the
 dither texel for texel, repeated.
 
-**The Vulkan device**: the game tick runs while the GPU draws the previous frame
-(`CommandBufferManager` keeps one frame in flight, and `WaitForFrame()` collects it before
-anything it uses is touched; the swapchain is made again for a new size asked, not for an
-extent the surface clamps, after waiting for the device; one the driver refuses is logged once
-with its result and tried again at each frame, its present pass made only with it). Without
-every descriptor-indexing
-feature its bindless set uses (partial binding, runtime arrays, non-uniform indexing,
-update-after-bind, a variable count) and room for that set, it binds a descriptor set per
+**The Vulkan device**: the game tick, and the next frame's work up to its first vertex -- the
+scripts' PreRender, the scene's filing and visibility --, run while the GPU draws the previous
+frame (`CommandBufferManager` keeps one frame in flight, and `WaitForFrame()` collects it before
+anything it uses is touched: at the frame's first vertex (`ReserveVertices`) or texture uploaded
+whole, or before a texture cache cleared or the scene's images made again; what a frame lets go
+is deleted once that frame has been drawn. On the Xbox 360, where the GPU's frame takes some
+33 ms, the device's Lock had waited for it 18.5 ms of Liberty Island's 105.5 ms frame; the
+wait at the first vertex takes 0.01 ms, the frame 89.1); the swapchain is made again for a new
+size asked, not for an extent the surface clamps, after waiting for the device; one the driver
+refuses is logged once with its result and tried again at each frame, its present pass made
+only with it). Without every descriptor-indexing feature its bindless set uses (partial
+binding, runtime arrays, non-uniform indexing, update-after-bind, a variable count) and room
+for that set, it binds a descriptor set per
 batch instead of bindless textures. A clamped tile's sampler mirrors once and clamps where the
 GPU has `VK_KHR_sampler_mirror_clamp_to_edge`, else clamps to the edge, the same texels, as
 the GL device falls back. Its swapchain takes an 8-bit UNORM format in the sRGB colour space,

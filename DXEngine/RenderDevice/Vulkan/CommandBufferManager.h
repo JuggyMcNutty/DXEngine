@@ -22,6 +22,9 @@ public:
 	// is one. Anything that writes a buffer, image or descriptor the GPU may
 	// still be reading calls this first.
 	void WaitForFrame();
+	bool IsFramePending() const { return FramePending; }
+	// The command buffers, begun anew, while a frame may still be in flight:
+	// what they record runs after it, SubmitCommands waiting for it first
 	VulkanCommandBuffer* GetTransferCommands();
 	VulkanCommandBuffer* GetDrawCommands();
 	void DeleteFrameObjects();
@@ -33,6 +36,7 @@ public:
 		std::vector<std::unique_ptr<VulkanBuffer>> buffers;
 		std::vector<std::unique_ptr<VulkanDescriptorSet>> descriptors;
 	};
+	// What the frame being recorded let go, deleted once it has been drawn
 	std::unique_ptr<DeleteList> FrameDeleteList;
 
 	std::shared_ptr<VulkanSwapChain> SwapChain;
@@ -61,6 +65,7 @@ private:
 	bool FramePending = false;
 	std::unique_ptr<VulkanCommandBuffer> PendingDrawCommands;
 	std::unique_ptr<VulkanCommandBuffer> PendingTransferCommands;
+	std::unique_ptr<DeleteList> PendingDeleteList;
 
 	// The create's failure last logged, logged again only when it changes or
 	// after a swapchain was made
