@@ -285,6 +285,161 @@ public:
 	std::string name; // the file's, for an error's text
 };
 
+// A file opened to be read, read from blocks of its own: a package is read a
+// few bytes at a time, from here and there across its thousands of exports,
+// and on the Xbox 360 each of the system's reads takes milliseconds, the
+// engine's start tens of thousands of them (bugs.md ENG.65). Its blocks are
+// 8 KB, 256 at most, the one longest unread taken for the next; a read of a
+// block or more is the file's own, at once. The stream unbuffered, each
+// block is one read of the system's, where newlib's buffer of 1 KB made a
+// block eight; a seek moves the reader alone. A collection closes the
+// package streams, their blocks with them (EngineGC.cpp).
+class ReadFileImpl : public FileImpl
+{
+public:
+	ReadFileImpl(FILE* handle, std::string name) : FileImpl(handle, std::move(name))
+	{
+		setvbuf(handle, nullptr, _IONBF, 0);
+	}
+
+	int64_t size() override
+	{
+		if (fileSize < 0)
+			fileSize = FileImpl::size();
+		return fileSize;
+	}
+
+	void read(void *data, size_t size) override
+	{
+		if (size == 0)
+			return;
+
+		uint8_t* out = (uint8_t*)data;
+		if (size >= BlockSize)
+		{
+			StreamTo(position);
+			streamPos = -1;
+			errno = 0;
+			if (fread(out, size, 1, handle) != 1)
+				ReadFailed();
+			streamPos = position + (int64_t)size;
+			position += size;
+			return;
+		}
+		while (size > 0)
+		{
+			const Block& block = BlockAt(position / BlockSize);
+			size_t offset = (size_t)(position % BlockSize);
+			if (offset >= block.length)
+			{
+				errno = 0;
+				ReadFailed();
+			}
+			size_t n = std::min(size, block.length - offset);
+			memcpy(out, block.data.get() + offset, n);
+			out += n;
+			size -= n;
+			position += n;
+		}
+	}
+
+	void seek(int64_t offset, SeekPoint origin = SeekPoint::begin) override
+	{
+		int64_t target = offset;
+		if (origin == SeekPoint::current)
+			target = position + offset;
+		else if (origin == SeekPoint::end)
+			target = size() + offset;
+		if (target < 0)
+			Exception::Throw("fseek failed");
+		position = target;
+	}
+
+	uint64_t tell() override
+	{
+		return (uint64_t)position;
+	}
+
+private:
+	static constexpr size_t BlockSize = 8 * 1024;
+	static constexpr size_t MaxBlocks = 256;
+
+	struct Block
+	{
+		int64_t index = -1; // the file's block it holds, none at -1
+		size_t length = 0; // less than a block's at the file's end
+		uint64_t lastRead = 0;
+		std::unique_ptr<uint8_t[]> data;
+	};
+
+	// The file named, and one that ends before what is read of it told
+	// from one the system could not read (a save or a package cut short:
+	// a copy that stopped, a full disk as it was written)
+	[[noreturn]] void ReadFailed()
+	{
+		Exception::Throw("Could not read " + name + ": " + (feof(handle) || errno == 0 ? std::string("the file is cut short") : std::string(strerror(errno))));
+	}
+
+	void StreamTo(int64_t offset)
+	{
+		if (offset == streamPos)
+			return;
+		if (fseek(handle, (long)offset, SEEK_SET) != 0)
+			Exception::Throw("fseek failed");
+		streamPos = offset;
+	}
+
+	const Block& BlockAt(int64_t index)
+	{
+		readCount++;
+		if (current < blocks.size() && blocks[current].index == index)
+		{
+			blocks[current].lastRead = readCount;
+			return blocks[current];
+		}
+		size_t slot = blocks.size();
+		for (size_t i = 0; i < blocks.size(); i++)
+		{
+			if (blocks[i].index == index)
+			{
+				current = i;
+				blocks[i].lastRead = readCount;
+				return blocks[i];
+			}
+			if (slot == blocks.size() || blocks[i].lastRead < blocks[slot].lastRead)
+				slot = i;
+		}
+		if (blocks.size() < MaxBlocks)
+		{
+			std::unique_ptr<uint8_t[]> data(new uint8_t[BlockSize]);
+			slot = blocks.size();
+			blocks.emplace_back();
+			blocks[slot].data = std::move(data);
+		}
+		Block& block = blocks[slot];
+		block.index = -1;
+		StreamTo(index * (int64_t)BlockSize);
+		streamPos = -1;
+		errno = 0;
+		size_t got = fread(block.data.get(), 1, BlockSize, handle);
+		if (got < BlockSize && ferror(handle))
+			ReadFailed();
+		streamPos = index * (int64_t)BlockSize + (int64_t)got;
+		block.index = index;
+		block.length = got;
+		block.lastRead = readCount;
+		current = slot;
+		return block;
+	}
+
+	std::vector<Block> blocks;
+	size_t current = 0; // the block last read
+	uint64_t readCount = 0;
+	int64_t position = 0; // the reader's
+	int64_t streamPos = 0; // the stream's, unknown at -1 after a failed read
+	int64_t fileSize = -1;
+};
+
 std::shared_ptr<File> File::create_always(const std::string &filename)
 {
 	FILE* handle = fopen(filename.c_str(), "wb");
@@ -300,7 +455,7 @@ std::shared_ptr<File> File::open_existing(const std::string &filename)
 	if (handle == nullptr)
 		Exception::Throw("Could not open " + filename);
 
-	return std::make_shared<FileImpl>(handle, filename);
+	return std::make_shared<ReadFileImpl>(handle, filename);
 }
 
 bool File::try_delete(const std::string& filename)

@@ -352,6 +352,12 @@ void Engine::CollectGarbage()
 		namesFreed = NameString::Sweep().size();
 	}
 
+	// The package streams closed, each file's blocks of what was read let
+	// go (Utils/File.cpp, bugs.md ENG.65), the files opened again as they
+	// are next read
+	if (!dryRun)
+		packages->CloseStreams();
+
 #if defined(__GLIBC__)
 	if (!dryRun && full)
 		malloc_trim(0);

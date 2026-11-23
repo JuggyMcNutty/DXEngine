@@ -391,6 +391,14 @@ By area, as the code stands. Each device's numbers are its port's, such as
   Xbox 360's file system will not remove a folder that is held open, as libstdc++'s
   `std::filesystem::remove_all` holds each while it removes what is in it, which left a slot
   that held a folder with part of what it held.
+- **A file read from blocks of its own** -- every file opened to be read, but on Windows
+  (`ReadFileImpl`, `DXEngine/Utils/File.cpp`): blocks of 8 KB, 256 at most a file, the one
+  longest unread taken for the next, a read of a block or more the file's own at once, the
+  stream unbuffered so that each block is one read of the system's; each collection closes the
+  package streams, their blocks with them. A package is read a few bytes at a time, from here
+  and there across its thousands of exports, and the Xbox 360's reads take milliseconds each,
+  newlib's stdio reading a 1 KB block at each seek: the console's start, its reads 16 s of 20
+  that way, is 12.6 s, 2,444 reads (bugs.md ENG.65).
 - **Windows**: windows-x86_64's build is llvm-mingw's, Clang on the UCRT, its C++ runtime and
   SDL3 built in and OpenAL Soft beside it as `OpenAL32.dll`, the libraries named to the linker
   where MSVC's `#pragma comment(lib)` named them. It waits as long as it asks
