@@ -6,6 +6,11 @@
 #include "VM/Frame.h"
 #include "Packages/Core/UFunction.h"
 #include <unordered_set>
+#ifdef __XSDK__
+#include <cstdio>
+#include <system_error>
+#include <xsdk/thread.h>
+#endif
 
 void LogMessage(const std::string& message)
 {
@@ -78,6 +83,9 @@ void Logger::Add(LogMessageLine line)
 	Log.push_back(std::move(line));
 	if (LastRun)
 		StreamLine(Log.back());
+#ifdef __XSDK__
+	WriteStderr(Log.back());
+#endif
 	if (printLogDebugger)
 		printLogDebugger(Log.back());
 	if (Log.size() == HeadLines + 1)
@@ -188,6 +196,15 @@ void Logger::StreamLine(const LogMessageLine& line)
 	try
 	{
 		std::string text = PlainLine(line);
+#ifdef __XSDK__
+		if (WritingBehind)
+		{
+			QueuedLastRun += text;
+			LastRunLines++;
+			WriterWake.notify_one();
+			return;
+		}
+#endif
 		LastRun->write(text.data(), text.size());
 		LastRun->flush();
 		LastRunLines++;
@@ -198,9 +215,124 @@ void Logger::StreamLine(const LogMessageLine& line)
 	}
 }
 
+#ifdef __XSDK__
+// A line onto the title's log, under the log's lock: handed to the writer
+// while it runs, else written at once. A line the memory will not take is
+// left out of it, not thrown at the thread that logs.
+void Logger::WriteStderr(const LogMessageLine& line)
+{
+	try
+	{
+		std::string text = "[" + line.Source + "] " + line.Text + "\n";
+		if (WritingBehind)
+		{
+			QueuedStderr += text;
+			WriterWake.notify_one();
+		}
+		else
+		{
+			fwrite(text.data(), 1, text.size(), stderr);
+		}
+	}
+	catch (const std::bad_alloc&)
+	{
+	}
+}
+
+// The writer: what is handed it written as it comes, outside the log's lock,
+// the title's log a line a write, until it is stopped with nothing left. On
+// the last hardware thread, where the engine's is the first. The last run's
+// lines handed after its file is let go (SaveLastRun) are dropped, the file
+// written whole.
+void Logger::WriteBehind()
+{
+	xsdk_thread_move(XSDK_HARDWARE_THREADS - 1);
+	std::unique_lock<std::mutex> lock(mutex);
+	while (true)
+	{
+		WriterWake.wait(lock, [this] { return WriterStopping || !QueuedStderr.empty() || !QueuedLastRun.empty(); });
+		if (QueuedStderr.empty() && QueuedLastRun.empty())
+		{
+			WritingBehind = false;
+			return;
+		}
+		std::string lines, lastRun;
+		lines.swap(QueuedStderr);
+		lastRun.swap(QueuedLastRun);
+		std::shared_ptr<File> file;
+		if (!lastRun.empty())
+			file = LastRun;
+		lock.unlock();
+		for (size_t pos = 0; pos < lines.size();)
+		{
+			size_t end = lines.find('\n', pos);
+			end = end == std::string::npos ? lines.size() : end + 1;
+			fwrite(lines.data() + pos, 1, end - pos, stderr);
+			pos = end;
+		}
+		bool written = true;
+		if (file)
+		{
+			try
+			{
+				file->write(lastRun.data(), lastRun.size());
+				file->flush();
+			}
+			catch (...)
+			{
+				written = false;
+			}
+			file.reset();
+		}
+		lock.lock();
+		if (!written)
+			LastRun.reset();
+	}
+}
+
+void Logger::StopWriter()
+{
+	{
+		std::lock_guard<std::mutex> lock(mutex);
+		WriterStopping = true;
+	}
+	WriterWake.notify_one();
+	if (Writer.joinable())
+		Writer.join();
+	std::lock_guard<std::mutex> lock(mutex);
+	WriterStopping = false;
+}
+
+Logger::~Logger()
+{
+	try
+	{
+		StopWriter();
+	}
+	catch (...)
+	{
+	}
+}
+#endif
+
 void Logger::BeginLastRun()
 {
+#ifdef __XSDK__
+	StopWriter();
+#endif
 	std::lock_guard<std::mutex> lock(mutex);
+#ifdef __XSDK__
+	// The writer started before the lines so far are handed it; where no
+	// thread can be had, the thread that logs writes them
+	try
+	{
+		Writer = std::thread([this] { WriteBehind(); });
+		WritingBehind = true;
+	}
+	catch (const std::system_error&)
+	{
+	}
+#endif
 	try
 	{
 		LastRun = File::create_always(LastRunFilename());
@@ -233,6 +365,11 @@ bool Logger::SaveLastRun()
 			std::lock_guard<std::mutex> lock(mutex);
 			LastRun.reset();
 		}
+#ifdef __XSDK__
+		// and the writer's hold on it with the writer, what it holds for
+		// the title's log written first
+		StopWriter();
+#endif
 		SaveLogAsPlaintext(LastRunFilename());
 		return true;
 	}

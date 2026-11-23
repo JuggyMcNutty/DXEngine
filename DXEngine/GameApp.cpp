@@ -122,11 +122,11 @@ int GameApp::main(Array<std::string> args)
 		// a test rig or an embedded target -- and LogUnimplemented() is exactly
 		// how we find out which natives a game still needs.
 #ifdef __XSDK__
-		// The Xbox 360: always, its stderr the title's log beside the .xex, and
-		// each line to a dedicated server's screen (Xbox360/ServerScreen.cpp)
+		// The Xbox 360: each line to a dedicated server's screen
+		// (Xbox360/ServerScreen.cpp), the log writing each onto stderr
+		// itself, the title's log beside the .xex (Utils/Logger.cpp)
 		Logger::Get()->SetCallback([](const LogMessageLine& line)
 		{
-			std::cerr << "[" << line.Source << "] " << line.Text << std::endl;
 			ServerScreen::Get().AddLogLine(line);
 		});
 #else

@@ -133,6 +133,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int)
 #include <xsdk/thread.h>
 #include <xsdk/net.h>
 #include "LauncherLine.h"
+#include "Utils/Logger.h"
 #include <cerrno>
 #include <pthread.h>
 #include <algorithm>
@@ -222,6 +223,15 @@ static void* EngineThread(void* result)
 	catch (...)
 	{
 		*(int*)result = 1;
+	}
+	// The log's writer stopped, what it holds written, before the title goes
+	// (Utils/Logger.cpp, bugs.md ENG.66)
+	try
+	{
+		Logger::Get()->StopWriter();
+	}
+	catch (...)
+	{
 	}
 	// The hand-back, however the engine ended -- an exception thrown as it
 	// reported one, out of memory in the report itself, among them (bugs.md

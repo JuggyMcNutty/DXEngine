@@ -7,6 +7,9 @@
 #include <thread>
 #include <functional>
 #include <memory>
+#ifdef __XSDK__
+#include <condition_variable>
+#endif
 
 class File;
 
@@ -47,6 +50,12 @@ public:
 	bool SaveLastRun();
 	static std::string LastRunFilename();
 	static std::list<LogMessageLine> LoadLog(const std::string& filename);
+#ifdef __XSDK__
+	// The writer below stopped once what it holds is written, the lines from
+	// here written by the thread that logs them: by SaveLastRun, before the
+	// title ends (MainGame.cpp) and at the process's end
+	void StopWriter();
+#endif
 
 private:
 	void Add(LogMessageLine line);
@@ -67,11 +76,31 @@ private:
 	std::shared_ptr<File> LastRun; // the last run's log while lines are added to it
 	size_t LastRunLines = 0;
 	void StreamLine(const LogMessageLine& line);
+#ifdef __XSDK__
+	// The Xbox 360's: each line onto the title's log too (stderr, the log
+	// beside the .xex), in one write, so one datagram on the network log.
+	// From BeginLastRun until the writer stops, the lines for both are
+	// handed to a thread of its own, which writes them as they come: the
+	// console's disk takes up to 0.4 s over a write now and then, which held
+	// the thread that logged, the game's among them (bugs.md ENG.66). A line
+	// before or after is written by the thread that logs it.
+	std::string QueuedStderr;
+	std::string QueuedLastRun;
+	std::condition_variable WriterWake;
+	std::thread Writer;
+	bool WritingBehind = false;
+	bool WriterStopping = false;
+	void WriteStderr(const LogMessageLine& line);
+	void WriteBehind();
+#endif
 	static std::string PlainLine(const LogMessageLine& line);
 	std::function<void(const LogMessageLine& line)> printLogDebugger;
 	static std::vector<std::string> SplitNewlines(const std::string& str);
 
 	Logger() = default;
+#ifdef __XSDK__
+	~Logger();
+#endif
 	Logger(const Logger&) = delete;
 	Logger& operator=(const Logger&) = delete;
 };
