@@ -448,7 +448,10 @@ By area, as the code stands. Each device's numbers are its port's, such as
   display has its one mode, the game full screen on it: `TOGGLEFULLSCREEN` and `ENDFULLSCREEN`
   log as the original's and change nothing, vulkan4xenon making a swapchain of the display's
   size alone (`RenderWordsConsole` on the console: both toggles logged, the swapchain kept, its
-  shots the run's before). Its sound is SDL3's (`DXE_AUDIO_SDL3`). The log's lines reach the
+  shots the run's before). Its sound is SDL3's (`DXE_AUDIO_SDL3`), its two threads, SDL's feeder and
+  the engine's mix, on the last hardware thread, where each started on its maker's, the engine's,
+  and took turns with the frame there (`SDL_AUDIO_XSDK_HARDWARE_THREAD` in the environment names
+  another). The log's lines reach the
   title's log (stderr, beside the `.xex`) and the last run's from a thread of their own, on the
   last hardware thread, handed to it as they are logged (`Logger::WriteBehind`), from the last
   run's start to its save: the console's disk takes up to 0.4 s over a write now and then, which

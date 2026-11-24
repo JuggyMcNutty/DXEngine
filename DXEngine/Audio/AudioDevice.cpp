@@ -25,7 +25,12 @@
 // mixes them (GalaxyMixer, MixMusic).
 #ifdef DXE_AUDIO_SDL3
 #include <SDL3/SDL_audio.h>
+#include <SDL3/SDL_hints.h>
 #include <SDL3/SDL_init.h>
+#ifdef __XSDK__
+#include <cstdlib>
+#include <xsdk/thread.h>
+#endif
 #else
 #include <AL/al.h>
 #include <AL/alc.h>
@@ -48,6 +53,14 @@ public:
 		// is thrown, as OpenAL's below
 		if (!SDL_InitSubSystem(SDL_INIT_AUDIO))
 			Exception::Throw(std::string("Failed to initialize SDL's audio: ") + SDL_GetError());
+#ifdef __XSDK__
+		// The output's threads, SDL's feeder and the mix (MixThreadMain), on
+		// the last hardware thread: each would start on its maker's, the
+		// engine's, and take turns with its frame there (xsdk's GUIDE.md,
+		// threads). SDL_AUDIO_XSDK_HARDWARE_THREAD in the environment names
+		// another for both.
+		SDL_SetHint(SDL_HINT_AUDIO_XSDK_HARDWARE_THREAD, "5");
+#endif
 		const SDL_AudioSpec spec = { SDL_AUDIO_F32, 2, inFrequency };
 		sdlStream = SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &spec, nullptr, nullptr);
 		if (sdlStream == nullptr)
@@ -600,6 +613,12 @@ public:
 	// the first are in
 	void MixThreadMain()
 	{
+#ifdef __XSDK__
+		// On the hardware thread SDL's feeder takes (the output's start)
+		const char* place = SDL_GetHint(SDL_HINT_AUDIO_XSDK_HARDWARE_THREAD);
+		if (place && *place)
+			xsdk_thread_move((uint32_t)std::atoi(place) % XSDK_HARDWARE_THREADS);
+#endif
 		std::vector<float> block(mixBufferFrames * 2);
 		const int blockBytes = (int)(block.size() * sizeof(float));
 		bool started = false;
