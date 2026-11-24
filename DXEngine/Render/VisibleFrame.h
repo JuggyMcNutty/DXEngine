@@ -144,7 +144,14 @@ private:
 	std::vector<MeshPrep> MeshPreps;
 	std::unordered_map<UActor*, size_t> MeshPrepIndex;
 	void AddActorProxies();
-	void AddOcclusionProxy(ProxyCandidate& candidate);
+	// A candidate's rectangle in this frame, worked out on the scene's
+	// workers (AddActorProxies): none when it takes no proxy here
+	struct ProxyRect
+	{
+		float MinX, MinY, MaxX, MaxY, Z;
+		bool Taken;
+	};
+	Array<ProxyRect> ProxyRects;
 	void AddProxyRectangle(UActor* actor, bool mesh, float minX, float minY, float maxX, float maxY, float z);
 	bool BoundRectangle(const BBox& box, float& minX, float& minY, float& maxX, float& maxY);
 	void ProcessNode(int nodeIndex, size_t fragFirst, size_t fragCount, bool outside);
