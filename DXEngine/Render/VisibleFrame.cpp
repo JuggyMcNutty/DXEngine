@@ -451,45 +451,95 @@ void VisibleFrame::AddActorProxies()
 	// frame the view's own actor too (VisibleActor::PassedOver)
 	RenderSubsystem* render = engine->render.get();
 	bool shared = render->ProxyScene >= 0;
+	// Both passes below share their items out among the scene's workers,
+	// each item's work its own, what they find taken up in the level's order
+	SoftwareWorkers* workers = render->SceneWorkers();
+	if (workers && workers->Begun())
+		workers = nullptr;
 	if (shared && !render->ProxyCandidatesMade)
 	{
 		render->ProxyCandidates.clear();
 		// Most of a level's actors are hidden -- its lights, its paths, its
 		// triggers --, passed over on that flag alone, tested first; each is
 		// a miss in the cache, so the actors ahead are fetched while one is
-		// gone through, the object eight ahead, its flags four ahead
+		// gone through, the object eight ahead, its flags four ahead. In runs
+		// of the level's list, each run's candidates in order, joined in order.
 		const Array<UActor*>& actors = engine->Level->Actors;
 		size_t hiddenOffset = PropOffsets_Actor.bHidden.DataOffset;
-		for (size_t i = 0, count = actors.size(); i < count; i++)
+		size_t count = actors.size();
+		int runs = workers && count >= 256 ? workers->Threads() * 4 : 1;
+		std::vector<std::vector<ProxyCandidate>> found(runs);
+		auto gather = [&](int run, int)
 		{
-			if (i + 8 < count && actors[i + 8])
-				DXE_PREFETCH(actors[i + 8]);
-			if (i + 4 < count && actors[i + 4] && actors[i + 4]->PropertyData.Data)
-				DXE_PREFETCH(static_cast<const uint8_t*>(actors[i + 4]->PropertyData.Data) + hiddenOffset);
-			UActor* actor = actors[i];
-			if (!actor || actor->bHidden() || actor->bDeleteMe() || UObject::TryCast<UMover>(actor))
-				continue;
-			if (hasRenderIterators && actor->RenderInterface())
-				continue;
-			if (VisibleActor::PassedOver(actor, 1))
-				continue;
-			ProxyCandidate candidate;
-			if (!MakeProxyCandidate(actor, candidate))
-				continue;
-			candidate.MainPassedOver = VisibleActor::PassedOver(actor, 0);
-			render->ProxyCandidates.push_back(candidate);
-		}
+			std::vector<ProxyCandidate>& kept = found[run];
+			for (size_t i = count * run / runs, end = count * (run + 1) / runs; i < end; i++)
+			{
+				if (i + 8 < end && actors[i + 8])
+					DXE_PREFETCH(actors[i + 8]);
+				if (i + 4 < end && actors[i + 4] && actors[i + 4]->PropertyData.Data)
+					DXE_PREFETCH(static_cast<const uint8_t*>(actors[i + 4]->PropertyData.Data) + hiddenOffset);
+				UActor* actor = actors[i];
+				if (!actor || actor->bHidden() || actor->bDeleteMe() || UObject::TryCast<UMover>(actor))
+					continue;
+				if (hasRenderIterators && actor->RenderInterface())
+					continue;
+				if (VisibleActor::PassedOver(actor, 1))
+					continue;
+				ProxyCandidate candidate;
+				if (!MakeProxyCandidate(actor, candidate))
+					continue;
+				candidate.MainPassedOver = VisibleActor::PassedOver(actor, 0);
+				kept.push_back(candidate);
+			}
+		};
+		if (runs > 1)
+			workers->Run(runs, gather);
+		else
+			gather(0, 0);
+		for (const std::vector<ProxyCandidate>& kept : found)
+			render->ProxyCandidates.insert(render->ProxyCandidates.end(), kept.begin(), kept.end());
 		render->ProxyCandidatesMade = true;
 	}
 	if (shared)
 	{
-		for (ProxyCandidate& candidate : render->ProxyCandidates)
+		// Each candidate's rectangle in this frame, then its proxy added in
+		// the candidates' order (AddOcclusionProxy's own steps)
+		Array<ProxyCandidate>& candidates = render->ProxyCandidates;
+		size_t count = candidates.size();
+		ProxyRects.resize(count);
+		auto rectangle = [&](size_t i)
 		{
+			ProxyCandidate& candidate = candidates[i];
+			ProxyRect& rect = ProxyRects[i];
+			rect.Taken = false;
 			if (PortalDepth == 0 && candidate.MainPassedOver)
-				continue;
+				return;
 			if (beyondPlane(candidate.Bounds))
-				continue;
-			AddOcclusionProxy(candidate);
+				return;
+			if (candidate.Actor->LastRenderTime() == Now)
+				return;
+			rect.Taken = SpriteRectangle(candidate, rect.MinX, rect.MinY, rect.MaxX, rect.MaxY, rect.Z);
+		};
+		const size_t perItem = 16;
+		int items = (int)((count + perItem - 1) / perItem);
+		if (workers && items > 1)
+		{
+			workers->Run(items, [&](int item, int)
+			{
+				for (size_t i = (size_t)item * perItem, end = std::min(count, i + perItem); i < end; i++)
+					rectangle(i);
+			});
+		}
+		else
+		{
+			for (size_t i = 0; i < count; i++)
+				rectangle(i);
+		}
+		for (size_t i = 0; i < count; i++)
+		{
+			const ProxyRect& rect = ProxyRects[i];
+			if (rect.Taken)
+				AddProxyRectangle(candidates[i].Actor, candidates[i].Mesh, rect.MinX, rect.MinY, rect.MaxX, rect.MaxY, rect.Z);
 		}
 		return;
 	}
@@ -527,17 +577,6 @@ bool VisibleFrame::MakeProxyCandidate(UActor* actor, ProxyCandidate& candidate)
 		return true;
 	}
 	return false;
-}
-
-void VisibleFrame::AddOcclusionProxy(ProxyCandidate& candidate)
-{
-	UActor* actor = candidate.Actor;
-	if (actor->LastRenderTime() == Now)
-		return;
-	float minX, minY, maxX, maxY, z;
-	if (!SpriteRectangle(candidate, minX, minY, maxX, maxY, z))
-		return;
-	AddProxyRectangle(actor, candidate.Mesh, minX, minY, maxX, maxY, z);
 }
 
 void VisibleFrame::AddOcclusionProxy(UActor* actor)

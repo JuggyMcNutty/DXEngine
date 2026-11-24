@@ -123,6 +123,8 @@ public:
 	// process may run on, as the software device takes them, six at most,
 	// the Xbox 360's hardware threads; none on one CPU (DXE_SW_THREADS=1)
 	SoftwareWorkers* SceneWorkers();
+	// The dynamic actors' boxes as DrawScene's filing made them this frame
+	Array<BBox> DynamicBoxes;
 	std::unique_ptr<SoftwareWorkers> SceneWorkerPool;
 	bool SceneWorkersMade = false;
 
