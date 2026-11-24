@@ -2,6 +2,8 @@
 
 #include "Math/mat.h"
 #include "RenderDevice/RenderDevice.h"
+#include "Light/LightSystem.h"
+#include "Packages/Engine/Actors/UActor.h"
 
 class UActor;
 class UMesh;
@@ -29,6 +31,34 @@ struct CachedMeshVertex
 	vec3 Point;
 	vec3 Normal;
 	vec3 Light;
+	// Worked out ahead of the draw (MeshPrep): its light, lit, at its place
+	// moved out by the fatness, which a lit corner of a face takes
+	bool Prepared = false;
+	vec3 PrepLight;
+};
+
+// A mesh actor's vertices worked out ahead of its draws on a worker thread
+// (VisibleFrame::StartMeshes): placed at the frame's pose, their normals
+// made and each lit at its place, as the draw works them out, which its draws
+// in the frame -- the opaque pass's, the translucent pass's -- then take,
+// drawing the same. The actor's lights are set up before, on the frame's
+// thread in the actors' order, as its first draw would set them up
+// (LightSystem::InitVertexLight). Its own mesh alone: a LOD mesh, not
+// particles; what it holds is worked out as it is drawn.
+struct MeshPrep
+{
+	UActor* Actor = nullptr;
+	UMesh* Mesh = nullptr;
+	VertexLight Light;
+	Array<CachedMeshVertex> Vertices;
+	uint32_t Generation = 0;
+	bool Ready = false; // worked out whole; else the draw works its own out
+	// Whether a draw has taken Light as its own lights' set-up; until then
+	// the set-up can be undone, the actor's lights as they were before it
+	// and the STAT MESH figure it counted (VisibleFrame::DropLiveMeshPreps)
+	mutable bool Taken = false;
+	decltype(UActor::MeshLights) LightsBefore;
+	int VtricsCounted = 0;
 };
 
 // Which of a mesh's faces a draw takes: the opaque ones, the translucent ones
@@ -54,6 +84,14 @@ public:
 	// (Render.dll 0x10b262c0; LightSystem::SetupForActorDX)
 	bool OnItsOwn = false;
 
+	// The actor's vertices worked out ahead (MeshPrep), which its draw takes
+	const MeshPrep* Prepared = nullptr;
+	// Whether a scene's draw of the actor can take a MeshPrep
+	static bool CanPrepare(UActor* actor);
+	// The MeshPrep's vertices worked out, on a worker: nothing drawn, no
+	// texture brought up to date, no figure counted
+	void Prepare(VisibleFrame* frame, MeshPrep& prep);
+
 private:
 	void DrawDebugInfo(VisibleFrame* frame, UActor* actor);
 	bool WireTriangleInView(VisibleFrame* frame);
@@ -72,4 +110,7 @@ private:
 	Array<CachedMeshVertex> vertexCache;
 	uint32_t vertexCacheGeneration = 0;
 	Array<GouraudVertex> faceBatch;
+
+	// Working out PrepareInto (Prepare), not drawing
+	MeshPrep* PrepareInto = nullptr;
 };

@@ -135,6 +135,14 @@ SoftwareWorkers::SoftwareWorkers(int threads)
 
 SoftwareWorkers::~SoftwareWorkers()
 {
+	// A phase begun finished before the workers go
+	try
+	{
+		End();
+	}
+	catch (...)
+	{
+	}
 	if (BackgroundThread.joinable())
 	{
 		try
@@ -201,6 +209,50 @@ void SoftwareWorkers::Run(int count, const std::function<void(int item, int thre
 
 	// An item's throw, on the caller now that no thread reads the phase:
 	// on a worker it would std::terminate the game with nothing logged
+	if (Error)
+	{
+		std::exception_ptr error = std::move(Error);
+		Error = nullptr;
+		std::rethrow_exception(error);
+	}
+}
+
+void SoftwareWorkers::Begin(int count, std::function<void(int item, int thread)> work)
+{
+	End();
+	if (count <= 0)
+		return;
+	if (Pool.empty())
+	{
+		for (int i = 0; i < count; i++)
+			work(i, 0);
+		return;
+	}
+
+	// Published as Run publishes a phase; the workers alone share it
+	BegunWork = std::move(work);
+	Work = &BegunWork;
+	Count = count;
+	Next.store(0, std::memory_order_relaxed);
+	Finished.store(0, std::memory_order_relaxed);
+	{
+		std::lock_guard<std::mutex> lock(Mutex);
+		Generation.fetch_add(1, std::memory_order_release);
+	}
+	Wake.notify_all();
+	BegunPending = true;
+}
+
+void SoftwareWorkers::End()
+{
+	if (!BegunPending)
+		return;
+	BegunPending = false;
+	{
+		std::unique_lock<std::mutex> lock(Mutex);
+		PhaseDone.wait(lock, [&]() { return Finished.load(std::memory_order_acquire) == (int)Pool.size(); });
+	}
+	BegunWork = nullptr;
 	if (Error)
 	{
 		std::exception_ptr error = std::move(Error);

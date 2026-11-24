@@ -357,6 +357,9 @@ ExpressionValue Frame::Call(UFunction* func, UObject* instance, CallArguments& a
 
 ExpressionValue Frame::CallScript(UFunction* func, UObject* instance, CallArguments& args, ExpressionValue* into)
 {
+	if (ScriptRunHook)
+		ScriptRunHook();
+
 	// Deus Ex: a singular function held off gives nothing, a zero to whatever
 	// reads it, and leaves a variable assigned from it as it was, as the
 	// original's, whose Let has the call write its result in the variable

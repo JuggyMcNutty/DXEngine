@@ -1,6 +1,7 @@
 
 #include "Precomp.h"
 #include "Utils/Prefetch.h"
+#include "RenderDevice/Software/SoftwareWorkers.h"
 #include "VisibleFrame.h"
 #include <tuple>
 #include "RenderSubsystem.h"
@@ -12,6 +13,7 @@
 #include "Packages/Engine/Actors/Brush/UMover.h"
 #include "VisibleBrush.h"
 #include "VM/ScriptCall.h"
+#include "VM/Frame.h"
 #include "Packages/Engine/Resources/Textures/UTexture.h"
 #include "Packages/Engine/Resources/Mesh/UMesh.h"
 #include "Packages/Engine/Actors/Info/UWarpZoneInfo.h"
@@ -1318,11 +1320,21 @@ int VisibleFrame::FindZoneAt(const vec4& location, BspNode* node, BspNode* nodes
 
 void VisibleFrame::Draw()
 {
+	// The meshes worked out ahead are its draws' alone (EndMeshPreps)
+	struct MeshPrepsEnd
+	{
+		VisibleFrame* frame;
+		~MeshPrepsEnd() { frame->EndMeshPreps(); }
+	} meshPrepsEnd{ this };
+
 	DrawPortals();
 	// The frames through its portals drawn, each from its own eye: its own
 	// draws from its own
 	engine->Level->Light.SetEye(ViewLocation.xyz(), SceneIndex, Frame.WorldToView);
+	// The meshes worked out on the workers while the BSP's surfaces draw
+	StartMeshes();
 	DrawOpaqueNodes();
+	FinishMeshes();
 	DrawOpaqueActors();
 	SortTranslucent();
 	DrawTranslucent();
@@ -1371,6 +1383,114 @@ void VisibleFrame::DrawOpaqueActors()
 	Device->SetSceneNode(&Frame);
 	for (VisibleActor& actor : Actors)
 		actor.DrawOpaque(this);
+}
+
+// Each mesh actor's own mesh worked out on the scene's worker threads while
+// the BSP's surfaces draw (MeshPrep): its vertices placed, their normals made
+// and each lit, the draws then taking them, the frame's thread left the
+// faces, the textures and the device. Its lights are set up first, on this
+// thread in the actors' order, as its first draw would set them up: which
+// lights an actor's draw takes rests on no other actor's draw, nor on the
+// surfaces', which take no actor's.
+void VisibleFrame::StartMeshes()
+{
+	DropLiveMeshPreps();
+	MeshPreps.clear();
+	MeshPrepIndex.clear();
+	SoftwareWorkers* workers = engine->render->SceneWorkers();
+	if (!workers || workers->Begun())
+		return;
+
+	auto& panel = engine->render->PanelStats;
+	bool timed = engine->render->StatPanels[RenderSubsystem::StatMesh];
+	LightSystem* lightsys = &engine->Level->Light;
+	for (VisibleActor& visible : Actors)
+	{
+		UActor* actor = visible.Actor;
+		if (visible.Type != DT_Mesh || !VisibleMesh::CanPrepare(actor) || MeshPrepIndex.count(actor))
+			continue;
+		MeshPrepIndex[actor] = MeshPreps.size();
+		MeshPrep& prep = MeshPreps.emplace_back();
+		prep.Actor = actor;
+		prep.Mesh = actor->Mesh();
+		prep.LightsBefore = actor->MeshLights;
+		int vtricsBefore = panel.MeshVtrics;
+		StatClock lightSetClock(panel.MeshLightSet, timed);
+		lightsys->InitVertexLight(prep.Light, actor, actor, engine->GetZoneActor(actor->Region().ZoneNumber), true);
+		prep.VtricsCounted = panel.MeshVtrics - vtricsBefore;
+	}
+	if (MeshPreps.empty())
+		return;
+
+	// One that fails is drawn as ever, the draw working its own out
+	MeshWorkers = workers;
+	workers->Begin((int)MeshPreps.size(), [this](int item, int)
+	{
+		MeshPrep& prep = MeshPreps[item];
+		try
+		{
+			VisibleMesh mesh;
+			mesh.Prepare(this, prep);
+		}
+		catch (...)
+		{
+			prep.Ready = false;
+		}
+	});
+
+	// From here a script that runs before the frame's draws are done drops
+	// them: it may move an actor, or change what its draw takes, after its
+	// mesh was worked out, or before
+	LiveMeshPreps = this;
+	Frame::ScriptRunHook = &VisibleFrame::DropLiveMeshPreps;
+}
+
+void VisibleFrame::FinishMeshes()
+{
+	SoftwareWorkers* workers = MeshWorkers;
+	MeshWorkers = nullptr;
+	if (!workers)
+		return;
+	try
+	{
+		workers->End();
+	}
+	catch (...)
+	{
+		for (MeshPrep& prep : MeshPreps)
+			prep.Ready = false;
+	}
+}
+
+void VisibleFrame::DropLiveMeshPreps()
+{
+	VisibleFrame* frame = LiveMeshPreps;
+	LiveMeshPreps = nullptr;
+	Frame::ScriptRunHook = nullptr;
+	if (!frame)
+		return;
+	frame->FinishMeshes();
+	auto& panel = engine->render->PanelStats;
+	for (MeshPrep& prep : frame->MeshPreps)
+	{
+		// An actor not yet drawn sets its lights up as its draw comes, as ever
+		if (!prep.Taken)
+		{
+			prep.Actor->MeshLights = prep.LightsBefore;
+			panel.MeshVtrics -= prep.VtricsCounted;
+		}
+		prep.Ready = false;
+	}
+}
+
+void VisibleFrame::EndMeshPreps()
+{
+	FinishMeshes();
+	if (LiveMeshPreps == this)
+	{
+		LiveMeshPreps = nullptr;
+		Frame::ScriptRunHook = nullptr;
+	}
 }
 
 void VisibleFrame::DrawTranslucent()

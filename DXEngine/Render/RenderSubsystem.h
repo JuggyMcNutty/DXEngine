@@ -2,7 +2,9 @@
 
 #include "VisibleFrame.h"
 #include "Utils/StatClock.h"
+#include "RenderDevice/Software/SoftwareWorkers.h"
 #include <chrono>
+#include <memory>
 
 class RenderDevice;
 class UWindow;
@@ -115,6 +117,14 @@ public:
 	int TextureFrameCounter = 0;
 	int FrameCounter = 0;
 	int SceneFirstFrame = 0;   // the main view's FrameCounter: a frame's place in the scene counts from it
+
+	// The threads a scene's meshes are worked out on ahead of their draws
+	// (VisibleFrame::StartMeshes), made with the first scene: the CPUs the
+	// process may run on, as the software device takes them, six at most,
+	// the Xbox 360's hardware threads; none on one CPU (DXE_SW_THREADS=1)
+	SoftwareWorkers* SceneWorkers();
+	std::unique_ptr<SoftwareWorkers> SceneWorkerPool;
+	bool SceneWorkersMade = false;
 
 	// The level's actors that may take an occlusion proxy in the scene's
 	// frames, gathered at its first frame for them all, while DrawScene draws

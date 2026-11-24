@@ -649,6 +649,19 @@ The renderer's CPU work is lighter than Surreal Engine's:
 - **Meshes**: a LOD mesh's each vertex animated, lit and fogged once a draw, a plain mesh's
   worked at each face's corners; a run of faces with one texture drawn in one device call, set up
   once (the GL device's `DrawGouraudTriangles` too).
+- **Meshes worked out on worker threads**: while the BSP's opaque surfaces draw, each mesh
+  actor's own LOD mesh but a particles one is worked out on the scene's workers
+  (`RenderSubsystem::SceneWorkers`: the CPUs the process may run on, six at most, none on one,
+  `DXE_SW_THREADS` as the software device's), its vertices placed at the frame's pose, their
+  normals made and each lit, as its draw would, the actor's lights set up before on the frame's
+  thread in the actors' order as its first draw sets them up (`VisibleFrame::StartMeshes`,
+  `MeshPrep`). Its draws, the opaque pass's and the translucent's, take them, the frame's thread
+  left the faces, the textures and the device in their order; what it holds is worked out as it
+  is drawn. A script about to run while they are live (`Frame::ScriptRunHook`) waits for the
+  workers and drops their work, the lights set up for an actor not yet drawn undone, so each
+  draw from there works its own out: a script can move an actor before its draw. The picture is
+  the same: 1.4 million draws of five consoles' runs checked against the work done as it was,
+  each vertex's place, normal and light the same bits.
 - **A portal's spans** are put in order by row in linear time, not sorted (`SortPortalSpans`).
 
 Deus Ex's look, as `Render.dll` and `D3DDrv.dll` make it, is described by feature in
