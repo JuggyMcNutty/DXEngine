@@ -287,6 +287,9 @@ private:
 	ULevel* Level = nullptr;
 	CellTable<UActor*> ActorCells;
 	BrushTracker Tracker;
+	// RefileMovers' runs of the level's actors on the scene's workers: each
+	// run's brushes, in order, kept from frame to frame
+	Array<Array<UActor*>> FoundBrushes;
 	uint64_t FiledCount = 0; // the filings so far, each actor's its filing's
 
 	friend class CollisionTester;

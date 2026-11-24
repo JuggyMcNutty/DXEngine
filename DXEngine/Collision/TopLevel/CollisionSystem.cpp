@@ -9,6 +9,9 @@
 #include "Packages/Engine/Resources/Level/UModel.h"
 #include "Packages/Engine/Resources/Level/UPolys.h"
 #include "Math/floating.h"
+#include "Engine.h"
+#include "Render/RenderSubsystem.h"
+#include "Utils/Prefetch.h"
 #include "Math/coords.h"
 #include "Collision/BottomLevel/TraceRayModel.h"
 #include "Collision/TopLevel/OverlapTest.h"
@@ -243,15 +246,49 @@ void CollisionSystem::RefileMovers(const std::function<bool(UMover*)>& shown)
 {
 	if (!Level || !Tracker.Active())
 		return;
-	// A brush first: the cast looks the type up, which a frame of every
-	// actor's cost the Xbox 360 a percent of its time
-	for (UActor* actor : Level->Actors)
+	// The level's brushes among its actors, each actor a miss in the cache
+	// and most of them no brush: found in runs of the level's list on the
+	// scene's workers, the actors ahead fetched, each run's in order
+	// (LightSystem::BeginFrame's pass). Then each, in the level's order, a
+	// mover the frame shows filed again where it has moved; a brush first,
+	// as the cast looks the type up. Filing one changes no actor's brush.
+	const Array<UActor*>& actors = Level->Actors;
+	size_t count = actors.size();
+	SoftwareWorkers* workers = engine->render ? engine->render->SceneWorkers() : nullptr;
+	if (workers && workers->Begun())
+		workers = nullptr;
+	int runs = workers && count >= 256 ? workers->Threads() * 4 : 1;
+	if (FoundBrushes.size() < (size_t)runs)
+		FoundBrushes.resize(runs);
+	size_t brushOffset = PropOffsets_Actor.Brush.DataOffset;
+	auto gather = [&](int run, int)
 	{
-		if (!actor || !actor->Brush())
-			continue;
-		UMover* mover = UObject::TryCast<UMover>(actor);
-		if (mover && !mover->bStatic() && shown(mover))
-			Tracker.Update(mover);
+		Array<UActor*>& kept = FoundBrushes[run];
+		kept.clear();
+		for (size_t i = count * run / runs, end = count * (run + 1) / runs; i < end; i++)
+		{
+			if (i + 8 < end && actors[i + 8])
+				DXE_PREFETCH(actors[i + 8]);
+			if (i + 4 < end && actors[i + 4] && actors[i + 4]->PropertyData.Data)
+				DXE_PREFETCH(static_cast<const uint8_t*>(actors[i + 4]->PropertyData.Data) + brushOffset);
+			UActor* actor = actors[i];
+			if (actor && actor->Brush())
+				kept.push_back(actor);
+		}
+	};
+	if (runs > 1)
+		workers->Run(runs, gather);
+	else
+		gather(0, 0);
+
+	for (int run = 0; run < runs; run++)
+	{
+		for (UActor* actor : FoundBrushes[run])
+		{
+			UMover* mover = UObject::TryCast<UMover>(actor);
+			if (mover && !mover->bStatic() && shown(mover))
+				Tracker.Update(mover);
+		}
 	}
 }
 

@@ -1011,7 +1011,9 @@ in `Frame::CallScript`.
   and the point check), `UActor_Phys*.cpp` and `UPawn_Tick.cpp`: its backoffs; the multi-hit
   check's times and order; the movers a line meets where the level's BSP last filed them,
   filed by `CollisionSystem::FileMovers` at a map's load, but a dedicated server's, and a
-  save, and `RefileMovers` each frame drawn, in a `CellTable` of their own; a mover's move and
+  save, and `RefileMovers` each frame drawn, the level's brushes found in runs of its actors on
+  the scene's workers, each run's in order, then each mover refiled in the level's order, in a
+  `CellTable` of their own; a mover's move and
   turn as one (`UActor::MoveBrush`); `FindSpot` and encroachment, moves held off what they
   meet as `ULevel::MoveActor` holds them, landing as `processLanded`;
   walking, falling, swimming, flying, rolling, a player's ladders, the speed pawns move at and
