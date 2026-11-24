@@ -276,6 +276,18 @@ public:
 	bool LowerRenderScale(const char* device, const std::string& refused);
 	// Said once the scene is made at a scale LowerRenderScale lowered to
 	void LogLoweredRenderScale(const char* device);
+#ifdef __XSDK__
+	// The render scale another device lowered itself to taken, for the
+	// device thread's wrapper of it, which the engine asks the frame's size
+	// of (Xbox360/DeviceThread.h)
+	void TakeRenderScale(const RenderDevice& other)
+	{
+		MemoryScale = other.MemoryScale;
+		MemoryScaleWidth = other.MemoryScaleWidth;
+		MemoryScaleHeight = other.MemoryScaleHeight;
+		MemoryScaleAsked = other.MemoryScaleAsked;
+	}
+#endif
 
 	bool ParseCommand(std::string* cmd, const std::string& keyword) { return false; }
 

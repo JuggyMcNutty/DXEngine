@@ -9,6 +9,10 @@
 #ifdef WIN32
 #include "D3D11/D3D11RenderDevice.h"
 #endif
+#ifdef __XSDK__
+#include "Xbox360/DeviceThread.h"
+#include <cstdlib>
+#endif
 #include "Packages/Engine/Resources/Level/ULevel.h"
 #include "Packages/Engine/Resources/Level/UModel.h"
 #include <dxwidgets/core/colorf.h>
@@ -110,7 +114,20 @@ std::unique_ptr<RenderDevice> RenderDevice::Create(Widget* viewport, RenderAPI r
 {
 	if (renderAPI == RenderAPI::Vulkan)
 	{
+#ifdef __XSDK__
+		// On a thread of its own (Xbox360/DeviceThread.h), but where
+		// DXE_DEVICE_THREAD=0 keeps it on the engine's
+		std::unique_ptr<RenderDevice> device = std::make_unique<VulkanRenderDevice>(viewport);
+		const char* asked = std::getenv("DXE_DEVICE_THREAD");
+		if (asked && std::string(asked) == "0")
+		{
+			LogMessage("VulkanDrv: the device on the engine's thread (DXE_DEVICE_THREAD=0)");
+			return device;
+		}
+		return std::make_unique<DeviceThread>(std::move(device));
+#else
 		return std::make_unique<VulkanRenderDevice>(viewport);
+#endif
 	}
 	else if (renderAPI == RenderAPI::OpenGL || renderAPI == RenderAPI::GLES)
 	{

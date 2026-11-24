@@ -429,7 +429,22 @@ By area, as the code stands. Each device's numbers are its port's, such as
   and worked out every path for every pixel, 117 instructions and 11 fetches where a wall with a
   light map alone takes 8 and 2, and Liberty Island's GPU took 32.8 ms a frame where it takes
   12.3 with the variants, the frame's picture the same. A detail texture's bands are those the
-  surface's nearest corner reaches, the view's depth across a polygon least at a corner. Its
+  surface's nearest corner reaches, the view's depth across a polygon least at a corner. The Vulkan
+  device runs on a thread of its own, on the second core's first hardware thread at a priority over
+  the scene's worker there (`DXEngine/Xbox360/DeviceThread.cpp`): each call the engine makes is
+  recorded with copies of what it was given and made there in its order, so that the device's
+  vertices, batches and uploads and the frame's submission to the GPU run beside the engine's work,
+  the device called from that thread alone once made, as xsdk's GPU layer is called from one thread
+  at a time. What it reads through the copies is what it would have read at the call: a texture new
+  to its cache is uploaded at the call itself, the engine waiting; a texture's changed texels are
+  written before the frame's first draw of it and not again within the frame, a light map's place in
+  its page its own until the map's level goes (`LightmapAtlas`); the frame's draws are all made
+  before `Unlock` returns, its submission running beside the next tick, and the engine collects
+  garbage and loads maps outside a frame alone; a call that answers waits for every call before it.
+  Each draw's textures, hashed as recorded and again as made, came out the same in 70.7 million
+  draws of twelve DXCapture consoles on a desktop build of this branch with the thread switched on
+  and in 4 million of Liberty Island's and Hong Kong's on the console. `DXE_DEVICE_THREAD=0` keeps
+  the device on the engine's thread. Its
   display has its one mode, the game full screen on it: `TOGGLEFULLSCREEN` and `ENDFULLSCREEN`
   log as the original's and change nothing, vulkan4xenon making a swapchain of the display's
   size alone (`RenderWordsConsole` on the console: both toggles logged, the swapchain kept, its
