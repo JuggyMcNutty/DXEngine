@@ -160,6 +160,29 @@ bool RenderSubsystem::ReadLastFrame(Array<TextureColor>& pixels, int& width, int
 // drawn every frame. The time is the real time the frame was begun at, as
 // the original's viewport hands it, whatever the level's TimeDilation or
 // pause
+SoftwareWorkers* RenderSubsystem::SceneWorkers()
+{
+	if (!SceneWorkersMade)
+	{
+		SceneWorkersMade = true;
+		int threads = std::min(SoftwareWorkers::DefaultThreads(), 6);
+		if (threads > 1)
+		{
+			try
+			{
+				SceneWorkerPool = std::make_unique<SoftwareWorkers>(threads);
+			}
+			catch (const std::exception& e)
+			{
+				// The system refused a thread: the meshes are worked out as
+				// they are drawn
+				LogMessage(std::string("Render: no threads for the meshes: ") + e.what());
+			}
+		}
+	}
+	return SceneWorkerPool.get();
+}
+
 void RenderSubsystem::UpdateTexture(UTexture* tex)
 {
 	if (tex && tex->FrameCounter != TextureFrameCounter)

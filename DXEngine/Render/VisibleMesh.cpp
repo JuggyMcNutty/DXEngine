@@ -144,17 +144,31 @@ bool VisibleMesh::DrawsInFaceOrder(UActor* actor)
 	return mesh && mesh->OpaqueAfterTranslucent && actor->Style() != STY_Translucent && actor->Style() != STY_Modulated;
 }
 
+bool VisibleMesh::CanPrepare(UActor* actor)
+{
+	UMesh* mesh = actor->Mesh();
+	return mesh && UObject::TryCast<ULodMesh>(mesh) && !actor->bParticles();
+}
+
+void VisibleMesh::Prepare(VisibleFrame* frame, MeshPrep& prep)
+{
+	PrepareInto = &prep;
+	DrawMesh(frame, prep.Actor, MeshPass::Opaque);
+	PrepareInto = nullptr;
+}
+
 bool VisibleMesh::DrawMesh(VisibleFrame* frame, UActor* actor, MeshPass pass)
 {
 	UMesh* mesh = actor->Mesh();
 	if (!mesh)
 		return false;
 
-	engine->render->Stats.Actors++;
+	if (!PrepareInto)
+		engine->render->Stats.Actors++;
 	// Timed for STAT GLOBAL's Mesh and STAT MESH, as the original's DrawMesh
 	// and DrawLodMesh clock each (Render.dll 0x10b0d252, 0x10b0eac4), with
 	// what it holds (DrawMeshAtLocation counts each)
-	StatClock clock(engine->render->PanelStats.Mesh);
+	StatClock clock(engine->render->PanelStats.Mesh, !PrepareInto);
 	// The actor's lights are picked in SetupForActorDX, not here
 
 	// DrawDebugInfo(frame, actor);
@@ -166,6 +180,9 @@ bool VisibleMesh::DrawMesh(VisibleFrame* frame, UActor* actor, MeshPass pass)
 	mat3 meshNormalToWorld = mat3(Coords::Rotation(actor->Rotation()).ToMatrix() * Coords::Rotation(mesh->RotOrigin).ToMatrix());
 
 	bool needsTranslucentPass = DrawMeshAtLocation(frame, actor, actor, mesh, meshToWorld, meshNormalToWorld, pass);
+	// Worked out ahead, the actor's own mesh alone (MeshPrep)
+	if (PrepareInto)
+		return needsTranslucentPass;
 
 	// A pawn's own attachments (render-dll.md, A pawn's attachments): where its
 	// mesh has a triangle to hold a weapon at, the weapon in its third-person
@@ -249,11 +266,16 @@ bool VisibleMesh::DrawMeshAtLocation(VisibleFrame* frame, UActor* actor, UActor*
 	// Counted for STAT MESH's MeshCount, as the original's DrawMesh and
 	// DrawLodMesh count each mesh they draw (0x10b0e9a7, 0x10b10d2f): once,
 	// though a mesh with faces of both kinds is drawn in two passes
-	if (pass != MeshPass::Translucent)
+	if (pass != MeshPass::Translucent && !PrepareInto)
 		engine->render->PanelStats.Meshes++;
 	if (auto lodmesh = UObject::TryCast<ULodMesh>(mesh))
 	{
 		return DrawLodMeshDX(frame, actor, lightLocationActor, lodmesh, meshToWorld, meshNormalToWorld, pass);
+	}
+	else if (PrepareInto)
+	{
+		// A LOD mesh's alone (CanPrepare)
+		return false;
 	}
 	else
 	{
@@ -881,7 +903,10 @@ bool VisibleMesh::DrawLodMeshDX(VisibleFrame* frame, UActor* actor, UActor* ligh
 		}
 	}
 
-	SetupMeshTextures(actor, mesh);
+	// The textures brought up to date as the draw takes them, in the frame's
+	// order, not ahead of it
+	if (!PrepareInto)
+		SetupMeshTextures(actor, mesh);
 	FindAttachmentPoints(mesh, ObjectToWorld, vertexOffsets, t0, t1);
 	return DrawLodMeshFaceDX(frame, actor, lightLocationActor, mesh, mesh->Faces, ObjectToWorld, ObjectNormalToWorld, mesh->SpecialVerts, vertexOffsets, t0, t1, pass, blends, blendCount);
 }
@@ -912,16 +937,35 @@ bool VisibleMesh::DrawLodMeshFaceDX(VisibleFrame* frame, UActor* actor, UActor* 
 
 	UZoneInfo* zoneActor = engine->GetZoneActor(actor->Region().ZoneNumber);
 
+	// Worked out ahead into a MeshPrep, or its draw taking one: the actor's
+	// own mesh, its faces all
+	bool preparing = PrepareInto && PrepareInto->Actor == actor && PrepareInto->Mesh == mesh && &faces == &mesh->Faces;
+	if (PrepareInto && !preparing)
+		return false;
+	const MeshPrep* prepared = Prepared && Prepared->Ready && Prepared->Actor == actor && Prepared->Mesh == mesh && &faces == &mesh->Faces ? Prepared : nullptr;
+
 	// STAT MESH's figures, as DrawMeshDX's: the lights picked as the
-	// original's DrawLodMesh clocks them (0x10b107b7-0x10b1080b)
+	// original's DrawLodMesh clocks them (0x10b107b7-0x10b1080b); none
+	// counted while worked out ahead, its lights set up before
 	auto& panel = engine->render->PanelStats;
-	bool timed = engine->render->StatPanels[RenderSubsystem::StatMesh];
+	bool timed = engine->render->StatPanels[RenderSubsystem::StatMesh] && !preparing;
 	VertexLight vertexLight;
+	if (preparing)
+	{
+		vertexLight = PrepareInto->Light;
+	}
+	else
 	{
 		StatClock lightSetClock(panel.MeshLightSet, timed);
-		lightsys->InitVertexLight(vertexLight, actor, lightLocationActor, zoneActor, !OnItsOwn);
+		if (prepared)
+		{
+			vertexLight = prepared->Light;
+			prepared->Taken = true;
+		}
+		else
+			lightsys->InitVertexLight(vertexLight, actor, lightLocationActor, zoneActor, !OnItsOwn);
 	}
-	if (pass != MeshPass::Translucent)
+	if (pass != MeshPass::Translucent && !preparing)
 		panel.MeshLights += vertexLight.NumLights;
 	vec3 eye = frame->ViewLocation.xyz();
 
@@ -1196,6 +1240,7 @@ bool VisibleMesh::DrawLodMeshFaceDX(VisibleFrame* frame, UActor* actor, UActor* 
 			c.Normal = vec3(0.0f);
 			c.LightKey = 0;
 			c.TakenUnlit = false;
+			c.Prepared = false;
 		}
 		entry = &c;
 		return true;
@@ -1225,39 +1270,69 @@ bool VisibleMesh::DrawLodMeshFaceDX(VisibleFrame* frame, UActor* actor, UActor* 
 	// for STAT MESH's GetFrame, as the original's DrawLodMesh clocks its
 	// GetFrame (0x10b0edd0-0x10b0ee3c)
 	std::optional<StatClock> getFrameClock(std::in_place, panel.MeshGetFrame, timed);
-	size_t normalFace = (size_t)-1;
-	for (const MeshFace& face : faces)
+	if (prepared)
 	{
-		normalFace++;
-		if (lodActive && mesh->FaceLevel[normalFace] > lodBudget)
-			continue;
-		if (face.Indices[0] >= mesh->Wedges.size() || face.Indices[1] >= mesh->Wedges.size() || face.Indices[2] >= mesh->Wedges.size())
-			continue;
-		CachedMeshVertex* corners[3];
-		vec3 points[3];
-		for (int i = 0; i < 3; i++)
-		{
-			uint16_t vertex = mesh->Wedges[cornerWedge(face.Indices[i])].Vertex;
-			if (!cachedVertex(vertex, corners[i]))
-				return false;
-			if (corners[i])
-				points[i] = corners[i]->Point;
-			else if (!placeVertex(vertex, points[i]))
-				return false;
-		}
-		vec3 n = faceNormal(points[0], points[1], points[2]);
-		for (int i = 0; i < 3; i++)
-		{
-			if (corners[i])
-				corners[i]->Normal += n;
-		}
+		// As the worker placed them, their normals made and each lit
+		vertexCache = prepared->Vertices;
+		for (CachedMeshVertex& c : vertexCache)
+			c.Generation = c.Generation == prepared->Generation ? generation : 0;
 	}
-	for (CachedMeshVertex& c : vertexCache)
+	else
 	{
-		if (c.Generation == generation)
-			c.Normal = c.Normal * (1.0f / std::sqrt(dot(c.Normal, c.Normal) + 0.001f));
+		size_t normalFace = (size_t)-1;
+		for (const MeshFace& face : faces)
+		{
+			normalFace++;
+			if (lodActive && mesh->FaceLevel[normalFace] > lodBudget)
+				continue;
+			if (face.Indices[0] >= mesh->Wedges.size() || face.Indices[1] >= mesh->Wedges.size() || face.Indices[2] >= mesh->Wedges.size())
+				continue;
+			CachedMeshVertex* corners[3];
+			vec3 points[3];
+			for (int i = 0; i < 3; i++)
+			{
+				uint16_t vertex = mesh->Wedges[cornerWedge(face.Indices[i])].Vertex;
+				if (!cachedVertex(vertex, corners[i]))
+					return false;
+				if (corners[i])
+					points[i] = corners[i]->Point;
+				else if (!placeVertex(vertex, points[i]))
+					return false;
+			}
+			vec3 n = faceNormal(points[0], points[1], points[2]);
+			for (int i = 0; i < 3; i++)
+			{
+				if (corners[i])
+					corners[i]->Normal += n;
+			}
+		}
+		for (CachedMeshVertex& c : vertexCache)
+		{
+			if (c.Generation == generation)
+				c.Normal = c.Normal * (1.0f / std::sqrt(dot(c.Normal, c.Normal) + 0.001f));
+		}
 	}
 	getFrameClock.reset();
+
+	// Worked out ahead: each vertex placed lit, at its place moved out by the
+	// fatness, as a lit corner of a face is lit below, and kept for the draws
+	if (preparing)
+	{
+		for (CachedMeshVertex& c : vertexCache)
+		{
+			if (c.Generation != generation)
+				continue;
+			vec3 point = c.Point;
+			if (fatness != 0.0f)
+				point += c.Normal * fatness;
+			c.PrepLight = vertexLight.GetVertexLight(point, c.Normal, false);
+			c.Prepared = true;
+		}
+		PrepareInto->Vertices = std::move(vertexCache);
+		PrepareInto->Generation = generation;
+		PrepareInto->Ready = true;
+		return false;
+	}
 
 	// The faces, timed for STAT MESH's Sub less their light and draws, as
 	// the original clocks its face draw (0x10b0bc36-0x10b0c4fd)
@@ -1473,7 +1548,8 @@ bool VisibleMesh::DrawLodMeshFaceDX(VisibleFrame* frame, UActor* actor, UActor* 
 				// counts its own (0x10b0282e-0x10b02fdc, 0x10b02894)
 				StatClock lightClock(panel.MeshLight, timed);
 				panel.VertLights += vertexLight.NumLights;
-				vertices[i].Light = vertexLight.GetVertexLight(vertices[i].Point, normals[i], cornerUnlit);
+				// A lit corner lit ahead, on a worker, at this place (MeshPrep)
+				vertices[i].Light = c && c->Prepared && !cornerUnlit ? c->PrepLight : vertexLight.GetVertexLight(vertices[i].Point, normals[i], cornerUnlit);
 				if (c)
 				{
 					c->Light = vertices[i].Light;

@@ -6,7 +6,12 @@
 #include "VisibleActor.h"
 #include "VisiblePortal.h"
 #include "BspClipper.h"
+#include "VisibleMesh.h"
 #include "RenderDevice/RenderDevice.h"
+#include <unordered_map>
+#include <vector>
+
+class SoftwareWorkers;
 
 class VisibleFrame
 {
@@ -42,6 +47,15 @@ public:
 	Array<VisibleNode> OpaqueNodes;
 	Array<VisibleActor> Actors;
 	Array<VisiblePortal> Portals;
+
+	// The mesh actors' vertices worked out on the scene's worker threads
+	// before the opaque actors draw (MeshPrep), each draw of the actor in the
+	// frame taking its own: none for an actor not worked out
+	const MeshPrep* FindMeshPrep(UActor* actor) const
+	{
+		auto it = MeshPrepIndex.find(actor);
+		return it != MeshPrepIndex.end() ? &MeshPreps[it->second] : nullptr;
+	}
 
 	// Whether an actor counts as drawn, for its LastRenderTime: stamped only
 	// if some piece of its proxy survives the world in front of it.
@@ -118,6 +132,17 @@ private:
 	};
 
 	void SetupSceneFrame(const mat4& worldToView);
+	void StartMeshes();
+	void FinishMeshes();
+	SoftwareWorkers* MeshWorkers = nullptr; // its phase begun, till FinishMeshes
+	// A script about to run while the live frame's meshes are worked out
+	// ahead: their work dropped, the lights set up for an actor not yet drawn
+	// undone, so that every draw from here works its own out as ever
+	static void DropLiveMeshPreps();
+	static inline VisibleFrame* LiveMeshPreps = nullptr;
+	void EndMeshPreps();
+	std::vector<MeshPrep> MeshPreps;
+	std::unordered_map<UActor*, size_t> MeshPrepIndex;
 	void AddActorProxies();
 	void AddOcclusionProxy(ProxyCandidate& candidate);
 	void AddProxyRectangle(UActor* actor, bool mesh, float minX, float minY, float maxX, float maxY, float z);

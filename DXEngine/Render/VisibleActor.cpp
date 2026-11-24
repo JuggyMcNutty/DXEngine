@@ -105,6 +105,7 @@ void VisibleActor::DrawOpaque(VisibleFrame* frame)
 		// in face order with the solid actors, as the original draws a
 		// mesh's faces; the rest leave their translucent faces for later
 		VisibleMesh vismesh;
+		vismesh.Prepared = frame->FindMeshPrep(Actor);
 		if (VisibleMesh::DrawsInFaceOrder(Actor))
 			vismesh.DrawMesh(frame, Actor, MeshPass::FaceOrder);
 		else if (vismesh.DrawMesh(frame, Actor, MeshPass::Opaque))
@@ -137,6 +138,7 @@ void VisibleActor::DrawTranslucent(VisibleFrame* frame)
 	if (Type == DT_Mesh)
 	{
 		VisibleMesh vismesh;
+		vismesh.Prepared = frame->FindMeshPrep(Actor);
 		vismesh.DrawMesh(frame, Actor, MeshPass::Translucent);
 	}
 	else if (Type == DT_Sprite || Type == DT_SpriteAnimOnce)

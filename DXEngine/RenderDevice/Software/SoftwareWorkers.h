@@ -34,6 +34,13 @@ public:
 	// is done with the phase.
 	void Run(int count, const std::function<void(int item, int thread)>& work, bool callerShares = true);
 
+	// A phase left to the workers alone, the caller going on (Begin) until it
+	// waits for it (End), Running or Beginning nothing in between: its work
+	// done on the caller at once with no worker. End throws an item's throw.
+	void Begin(int count, std::function<void(int item, int thread)> work);
+	void End();
+	bool Begun() const { return BegunPending; }
+
 	// A job on the background thread, which may Run phases; the caller goes
 	// on, and Waits for it before it Runs or Starts anything itself. The
 	// job's throw is thrown by the Wait after it.
@@ -64,6 +71,10 @@ private:
 	std::atomic<int> Finished{ 0 }; // the workers done with the phase
 	std::mutex ErrorMutex;
 	std::exception_ptr Error; // the phase's first throw
+
+	// Begin's phase, kept until End
+	std::function<void(int, int)> BegunWork;
+	bool BegunPending = false;
 
 	// The background thread, made with the first job
 	std::thread BackgroundThread;

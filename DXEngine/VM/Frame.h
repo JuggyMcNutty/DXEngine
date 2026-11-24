@@ -181,6 +181,11 @@ public:
 	static ExpressionValue Call(UFunction* func, UObject* instance, CallArguments& args, ExpressionValue* into = nullptr);
 	static const Array<UProperty*>& CallParms(UFunction* func);
 	static std::string GetCallstack();
+
+	// Called before any script function runs, while set: the scene's meshes
+	// worked out ahead, which a script could change what they were worked
+	// out from, drop their work (VisibleFrame::DropLiveMeshPreps)
+	static inline void (*ScriptRunHook)() = nullptr;
 	static std::string GetDisassembly(Expression* statement);
 
 	static Array<Frame*> Callstack;
