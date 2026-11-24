@@ -454,6 +454,17 @@ public:
 		BspNode* Node = nullptr;
 		UActor* Prev = nullptr;
 		UActor* Next = nullptr;
+		// VisualBoundingBox's last mesh box and what it was made from, the
+		// same mesh and the same bits of the place, the pre-pivot, the turn
+		// and the draw scale making the same box: none while Mesh is null
+		struct
+		{
+			UMesh* Mesh = nullptr;
+			vec3 Location, PrePivot;
+			int Pitch = 0, Yaw = 0, Roll = 0;
+			float DrawScale = 0.0f;
+			BBox Box;
+		} MeshBox;
 	} BspInfo;
 
 	// Tweening animation state: where the tween began, as offsets into the

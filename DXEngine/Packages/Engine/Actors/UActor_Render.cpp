@@ -1,5 +1,6 @@
 
 #include "Precomp.h"
+#include <cstring>
 #include "UActor.h"
 #include "Packages/Engine/Actors/Brush/UMover.h"
 #include "Packages/Engine/Resources/Level/ULevel.h"
@@ -24,10 +25,33 @@ BBox UActor::VisualBoundingBox()
 	EDrawType dt = (EDrawType)DrawType();
 	if (dt == DT_Mesh && Mesh())
 	{
+		// Each dynamic actor's box is made each frame drawn (UpdateBspInfo),
+		// its turn's sines and cosines with it, while most stand still: the
+		// last box again when nothing it is made from has changed
 		UMesh* mesh = Mesh();
-		mat4 objectToWorld = mat4::translate(Location() + PrePivot()) * Coords::Rotation(Rotation()).ToMatrix() * mat4::scale(DrawScale());
+		const vec3& location = Location();
+		const vec3& prePivot = PrePivot();
+		const Rotator& rotation = Rotation();
+		float drawScale = DrawScale();
+		auto& last = BspInfo.MeshBox;
+		if (last.Mesh == mesh && std::memcmp(&last.Location, &location, sizeof(vec3)) == 0 &&
+			std::memcmp(&last.PrePivot, &prePivot, sizeof(vec3)) == 0 && last.Pitch == rotation.Pitch &&
+			last.Yaw == rotation.Yaw && last.Roll == rotation.Roll &&
+			std::memcmp(&last.DrawScale, &drawScale, sizeof(float)) == 0)
+		{
+			return last.Box;
+		}
+		mat4 objectToWorld = mat4::translate(location + prePivot) * Coords::Rotation(rotation).ToMatrix() * mat4::scale(drawScale);
 		mat4 meshToWorld = objectToWorld * mesh->meshToObject;
 		bbox = mesh->BoundingBox.transform(meshToWorld);
+		last.Mesh = mesh;
+		last.Location = location;
+		last.PrePivot = prePivot;
+		last.Pitch = rotation.Pitch;
+		last.Yaw = rotation.Yaw;
+		last.Roll = rotation.Roll;
+		last.DrawScale = drawScale;
+		last.Box = bbox;
 	}
 	else if ((dt == DT_Sprite || dt == DT_SpriteAnimOnce) && Texture() && !Texture()->UsedMipmaps.empty())
 	{
