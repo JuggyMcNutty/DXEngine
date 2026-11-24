@@ -1,5 +1,6 @@
 
 #include "Precomp.h"
+#include "Utils/Prefetch.h"
 #include "VisibleFrame.h"
 #include <tuple>
 #include "RenderSubsystem.h"
@@ -460,9 +461,9 @@ void VisibleFrame::AddActorProxies()
 		for (size_t i = 0, count = actors.size(); i < count; i++)
 		{
 			if (i + 8 < count && actors[i + 8])
-				__builtin_prefetch(actors[i + 8]);
+				DXE_PREFETCH(actors[i + 8]);
 			if (i + 4 < count && actors[i + 4] && actors[i + 4]->PropertyData.Data)
-				__builtin_prefetch(static_cast<const uint8_t*>(actors[i + 4]->PropertyData.Data) + hiddenOffset);
+				DXE_PREFETCH(static_cast<const uint8_t*>(actors[i + 4]->PropertyData.Data) + hiddenOffset);
 			UActor* actor = actors[i];
 			if (!actor || actor->bHidden() || actor->bDeleteMe() || UObject::TryCast<UMover>(actor))
 				continue;
