@@ -758,6 +758,10 @@ The renderer's CPU work is lighter than Surreal Engine's:
   on the scene's workers, what they find taken up in the level's order.
 - **Movers' mirrors**: each frame looks only at the movers with a mirrored face, found with the
   static actors (`RenderSubsystem::MirrorMovers`).
+- **The level's lights** each frame (`LightSystem::BeginFrame`): found among its actors in runs
+  on the scene's workers, the actors ahead fetched into the cache, each run's in order, then
+  taken in the level's order, a flickering light's draw of the random numbers and an animating
+  light's stamp among it, as when the actors were gone through one by one.
 - **Light maps in shared pages** of 1024 texels a side (`LightmapAtlas`), each map placed when
   it is first built at its size, with a border of 4 texels repeating its edges: a surface's
   points lie between its map's first and last texel centres, where the bilinear filter takes
