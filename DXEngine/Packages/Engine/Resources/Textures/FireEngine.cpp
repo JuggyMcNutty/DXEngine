@@ -5,6 +5,7 @@
 #include <climits>
 #include <cmath>
 #include <cstdlib>
+#include <cstring>
 
 namespace FireEngine
 {
@@ -945,13 +946,33 @@ namespace FireEngine
 		}
 	}
 
+	// Each texel the source's, shifted along its row by the water's step
+	// there. Eight texels' shifts are read at once and their texels stored
+	// at once: a texel's shift read just after the one before it was
+	// stored, a byte apart, waited on that store on the Xbox 360's in-order
+	// core (a load-hit-store). A texture its own source (SourceTexture) is
+	// shifted a texel at a time, as before, a read taking a texel written
+	// before it.
 	void ApplyWet(uint8_t* bits, const uint8_t* source, int usize, int vsize, int ubits, int umask)
 	{
+		bool apart = source != bits;
 		for (int y = 0; y < vsize; y++)
 		{
 			uint8_t* line = bits + ((size_t)y << ubits);
 			const uint8_t* sourceLine = source + ((size_t)y << ubits);
-			for (int x = 0; x < usize; x++)
+			int x = 0;
+			if (apart)
+			{
+				for (; x + 8 <= usize; x += 8)
+				{
+					uint8_t shift[8], texel[8];
+					memcpy(shift, line + x, 8);
+					for (int i = 0; i < 8; i++)
+						texel[i] = sourceLine[(x + i + shift[i]) & umask];
+					memcpy(line + x, texel, 8);
+				}
+			}
+			for (; x < usize; x++)
 				line[x] = sourceLine[(x + line[x]) & umask];
 		}
 	}

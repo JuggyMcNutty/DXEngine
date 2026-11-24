@@ -677,7 +677,10 @@ The renderer's CPU work is lighter than Surreal Engine's:
 - **A portal's spans** are put in order by row in linear time, not sorted (`SortPortalSpans`).
 - **The water's step** takes a place round a texture's power-of-two sides by its low bits, as
   the original's masks take it, not by remainders, and keeps its copy of the fields from step
-  to step (`FireEngine::WaterPass`).
+  to step (`FireEngine::WaterPass`). A wet texture's texels are shifted eight at a time, their
+  shifts read and their texels stored at once (`FireEngine::ApplyWet`): a byte read just after
+  the one before it was stored waited on that store on the Xbox 360's in-order core, 1.10 ms a
+  step of Liberty Island's 256 by 256 where it takes 0.24; one its own source a texel at a time.
 
 Deus Ex's look, as `Render.dll` and `D3DDrv.dll` make it, is described by feature in
 [`NATIVES.md`](NATIVES.md); its code is in `DXEngine/Render/` (`VisibleFrame.cpp`,
