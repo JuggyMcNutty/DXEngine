@@ -634,7 +634,14 @@ The renderer's CPU work is lighter than Surreal Engine's:
 - **The actors' places in the BSP**: a static actor, which does not move, is filed when the
   level sorts its actors (static first, as the original's), then a sixteenth of them a frame,
   in turn, should a script change one's look; only those with a render iterator are visited
-  each frame (`RenderSubsystem::UpdateStaticActors`). The dynamic ones are filed each frame.
+  each frame (`RenderSubsystem::UpdateStaticActors`). The dynamic ones are filed each frame,
+  an actor's mesh box kept while its mesh and the bits of its place, pre-pivot, turn and draw
+  scale stay the same (`UActor::BspInfo.MeshBox`), the actors ahead fetched into the cache
+  (`DXE_PREFETCH`).
+- **The occlusion proxies**: the level's actors that may take one, and a mesh's render box, are
+  gone through once a scene, at its first frame, the sky's and the mirrors' frames taking them
+  (`RenderSubsystem::ProxyCandidates`), a hidden actor passed over on that flag first and the
+  actors ahead fetched into the cache.
 - **Movers' mirrors**: each frame looks only at the movers with a mirrored face, found with the
   static actors (`RenderSubsystem::MirrorMovers`).
 - **Light maps in shared pages** of 1024 texels a side (`LightmapAtlas`), each map placed when
@@ -663,6 +670,9 @@ The renderer's CPU work is lighter than Surreal Engine's:
   the same: 1.4 million draws of five consoles' runs checked against the work done as it was,
   each vertex's place, normal and light the same bits.
 - **A portal's spans** are put in order by row in linear time, not sorted (`SortPortalSpans`).
+- **The water's step** takes a place round a texture's power-of-two sides by its low bits, as
+  the original's masks take it, not by remainders, and keeps its copy of the fields from step
+  to step (`FireEngine::WaterPass`).
 
 Deus Ex's look, as `Render.dll` and `D3DDrv.dll` make it, is described by feature in
 [`NATIVES.md`](NATIVES.md); its code is in `DXEngine/Render/` (`VisibleFrame.cpp`,
@@ -959,7 +969,9 @@ commonest operators (`UFunction::FastOperator`) and assignments to plain variabl
 plain values, not through an `ExpressionValue`; conditions, jumps, plain assignments, calls,
 `return;` and a foreach's next pass run by `Frame::Run` in place, without an
 `ExpressionEvalResult` each (`Frame::ClassifyStatement`). A call leaving out an optional struct
-or array argument does not copy it, where Surreal Engine crashes.
+or array argument does not copy it, where Surreal Engine crashes. The engine's casts
+(`UObject::TryCast`) keep each type's last answers by the object's vtable, so `dynamic_cast`
+walks a class's bases once a class, not at each call.
 
 Script runs under the original's guards ([stops the game](NATIVES.md#stops-the-game),
 [a singular function](NATIVES.md#small)), on from the engine's start (`Frame::Guards`): the
