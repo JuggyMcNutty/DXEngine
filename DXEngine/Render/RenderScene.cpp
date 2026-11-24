@@ -1,5 +1,6 @@
 
 #include "Precomp.h"
+#include "Utils/Prefetch.h"
 #include "RenderSubsystem.h"
 #include "RenderDevice/RenderDevice.h"
 #include "GameWindow.h"
@@ -56,12 +57,12 @@ void RenderSubsystem::DrawScene()
 	for (size_t i = std::min(engine->Level->FirstDynamicActor, actors.size()), count = actors.size(); i < count; i++)
 	{
 		if (i + 8 < count && actors[i + 8])
-			__builtin_prefetch(actors[i + 8]);
+			DXE_PREFETCH(actors[i + 8]);
 		if (i + 4 < count && actors[i + 4] && actors[i + 4]->PropertyData.Data)
 		{
 			const uint8_t* data = static_cast<const uint8_t*>(actors[i + 4]->PropertyData.Data);
-			__builtin_prefetch(data + locationOffset);
-			__builtin_prefetch(data + drawTypeOffset);
+			DXE_PREFETCH(data + locationOffset);
+			DXE_PREFETCH(data + drawTypeOffset);
 		}
 		if (UActor* actor = actors[i])
 		{
