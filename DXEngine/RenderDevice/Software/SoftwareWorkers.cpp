@@ -290,9 +290,13 @@ void SoftwareWorkers::Share(int thread)
 void SoftwareWorkers::Worker(int thread)
 {
 #if defined(__XSDK__)
-	// A hardware thread each, the engine's the first: a thread starts on its
-	// maker's there, where all six shared one (xsdk's GUIDE.md, threads)
-	xsdk_thread_move((uint32_t)thread % XSDK_HARDWARE_THREADS);
+	// A hardware thread each: a thread starts on its maker's there, where
+	// all six shared one (xsdk's GUIDE.md, threads). The first four on the
+	// other two cores, so that the engine's thread has its own core to
+	// itself, a worker on its second hardware thread taking about half of
+	// it; a fifth, of a pool of six, there
+	uint32_t hardwareThread = (uint32_t)thread + 1 < XSDK_HARDWARE_THREADS ? (uint32_t)thread + 1 : 1;
+	xsdk_thread_move(hardwareThread);
 #endif
 	uint64_t seen = 0;
 	for (;;)

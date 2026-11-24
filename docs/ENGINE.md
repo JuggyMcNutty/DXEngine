@@ -394,7 +394,10 @@ By area, as the code stands. Each device's numbers are its port's, such as
   zeros so into the vertex buffer, at the first HUD drawn. The title's stack size is every
   thread's there, each stack committed whole: the title keeps xsdk's 1 MB, and the engine runs
   on a thread of its own with the scripts' 16 MB, the main thread waiting on it. A thread starts
-  on its maker's hardware thread there: the software device's workers move to one each. The
+  on its maker's hardware thread there: the scene's workers and the software device's move to one
+  each, the scene's four on the other two cores, so that the engine's thread has its core to itself:
+  one on its second hardware thread took about half of it, Area 51's bunker 37.3 ms a frame where it
+  takes 35.5. The
   title's 480 MB hold its GPU's memory too: the Vulkan device's vertex, index and staging
   buffers take 30 MiB where the desktop's take 148, and the collector's resident figure is the
   title's pages as the kernel counts them (`MmQueryStatistics`). Its Vulkan is vulkan4xenon's,

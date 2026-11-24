@@ -165,7 +165,13 @@ SoftwareWorkers* RenderSubsystem::SceneWorkers()
 	if (!SceneWorkersMade)
 	{
 		SceneWorkersMade = true;
+#ifdef __XSDK__
+		// The Xbox 360's: four workers on its other two cores, the engine's
+		// own left to it (SoftwareWorkers::Worker)
+		int threads = std::min(SoftwareWorkers::DefaultThreads(), 5);
+#else
 		int threads = std::min(SoftwareWorkers::DefaultThreads(), 6);
+#endif
 		if (threads > 1)
 		{
 			try
