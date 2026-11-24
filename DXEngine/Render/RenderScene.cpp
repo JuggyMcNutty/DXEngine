@@ -48,9 +48,22 @@ void RenderSubsystem::DrawScene()
 	bool hasRenderIterators = PropOffsets_Actor.RenderInterface.Exists() &&
 		PropOffsets_Actor.RenderIteratorClass.Exists();
 	UpdateStaticActors(hasRenderIterators);
-	for (size_t i = std::min(engine->Level->FirstDynamicActor, engine->Level->Actors.size()); i < engine->Level->Actors.size(); i++)
+	// Each actor a miss in the cache or more: the actors ahead fetched while
+	// one is filed, the object eight ahead, its place and draw type four ahead
+	const Array<UActor*>& actors = engine->Level->Actors;
+	size_t locationOffset = PropOffsets_Actor.Location.DataOffset;
+	size_t drawTypeOffset = PropOffsets_Actor.DrawType.DataOffset;
+	for (size_t i = std::min(engine->Level->FirstDynamicActor, actors.size()), count = actors.size(); i < count; i++)
 	{
-		if (UActor* actor = engine->Level->Actors[i])
+		if (i + 8 < count && actors[i + 8])
+			__builtin_prefetch(actors[i + 8]);
+		if (i + 4 < count && actors[i + 4] && actors[i + 4]->PropertyData.Data)
+		{
+			const uint8_t* data = static_cast<const uint8_t*>(actors[i + 4]->PropertyData.Data);
+			__builtin_prefetch(data + locationOffset);
+			__builtin_prefetch(data + drawTypeOffset);
+		}
+		if (UActor* actor = actors[i])
 		{
 			actor->UpdateBspInfo();
 			if (hasRenderIterators)

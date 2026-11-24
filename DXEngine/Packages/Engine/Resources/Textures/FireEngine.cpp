@@ -856,21 +856,20 @@ namespace FireEngine
 		}
 	}
 
-	void WaterPass(Water& water, const uint8_t* renderTable, const uint8_t* waterTable)
+	// One step of the water's cells, wrap(v, n) a place taken round into 0..n-1
+	template<typename Wrap>
+	static void WaterCells(Water& water, const uint8_t* old, const uint8_t* renderTable, const uint8_t* waterTable, bool firstMoves, Wrap wrap)
 	{
 		int usize = water.USize;
 		int vsize = water.VSize;
 		int half = usize / 2;
 		int rows = vsize / 2;
 		uint8_t* fields = water.Fields;
-		water.Parity++;
-		bool firstMoves = (water.Parity & 1) == 0;
 
 		// The field that does not move gives the slopes and the neighbours.
-		std::vector<uint8_t> old(fields, fields + (size_t)usize * rows);
-		auto first = [&](int x, int y) { return (int)old[(size_t)((y % rows + rows) % rows) * usize + ((x % half + half) % half)]; };
-		auto second = [&](int x, int y) { return (int)old[(size_t)((y % rows + rows) % rows) * usize + half + ((x % half + half) % half)]; };
-		auto pixel = [&](int x, int y) -> uint8_t& { return water.Bits[(size_t)((y % vsize + vsize) % vsize) * usize + ((x % usize + usize) % usize)]; };
+		auto first = [&](int x, int y) { return (int)old[(size_t)wrap(y, rows) * usize + wrap(x, half)]; };
+		auto second = [&](int x, int y) { return (int)old[(size_t)wrap(y, rows) * usize + half + wrap(x, half)]; };
+		auto pixel = [&](int x, int y) -> uint8_t& { return water.Bits[(size_t)wrap(y, vsize) * usize + wrap(x, usize)]; };
 		auto halve = [](int v) { return v >> 1; };
 		const uint8_t* rt = renderTable + 512;
 		const uint8_t* wt = waterTable + 512;
@@ -911,6 +910,30 @@ namespace FireEngine
 				}
 			}
 		}
+	}
+
+	void WaterPass(Water& water, const uint8_t* renderTable, const uint8_t* waterTable)
+	{
+		int usize = water.USize;
+		int vsize = water.VSize;
+		int half = usize / 2;
+		int rows = vsize / 2;
+		water.Parity++;
+		bool firstMoves = (water.Parity & 1) == 0;
+
+		// The fields as they were, in a copy kept from step to step
+		static std::vector<uint8_t> old;
+		old.assign(water.Fields, water.Fields + (size_t)usize * rows);
+
+		// A texture's sizes are powers of two, where a place is taken round by
+		// its low bits, as the original's masks take it, the same place as a
+		// remainder made positive: a division each, some hundred a cell, took
+		// the Xbox 360 milliseconds a frame for Liberty Island's water
+		auto pow2 = [](int n) { return n > 0 && (n & (n - 1)) == 0; };
+		if (pow2(usize) && pow2(vsize) && half > 0 && rows > 0)
+			WaterCells(water, old.data(), renderTable, waterTable, firstMoves, [](int v, int n) { return v & (n - 1); });
+		else
+			WaterCells(water, old.data(), renderTable, waterTable, firstMoves, [](int v, int n) { return (v % n + n) % n; });
 	}
 
 	void BuildRefractionTable(uint8_t* table, int waveAmp)
