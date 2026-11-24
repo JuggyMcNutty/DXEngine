@@ -86,8 +86,11 @@ BBox UActor::VisualBoundingBox()
 
 void UActor::UpdateBspInfo()
 {
-	BBox bbox = VisualBoundingBox();
+	UpdateBspInfo(VisualBoundingBox());
+}
 
+void UActor::UpdateBspInfo(const BBox& bbox)
+{
 	// Is actor still in the bsp tree at the correct location?
 	if (!BspInfo.Node || BspInfo.BoundingBox != bbox)
 	{

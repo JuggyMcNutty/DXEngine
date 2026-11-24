@@ -637,7 +637,7 @@ The renderer's CPU work is lighter than Surreal Engine's:
   each frame (`RenderSubsystem::UpdateStaticActors`). The dynamic ones are filed each frame,
   an actor's mesh box kept while its mesh and the bits of its place, pre-pivot, turn and draw
   scale stay the same (`UActor::BspInfo.MeshBox`), the actors ahead fetched into the cache
-  (`DXE_PREFETCH`).
+  (`DXE_PREFETCH`), the boxes made on the scene's workers and filed in the level's order.
 - **The occlusion proxies**: the level's actors that may take one, and a mesh's render box, are
   gone through once a scene, at its first frame, the sky's and the mirrors' frames taking them
   (`RenderSubsystem::ProxyCandidates`), a hidden actor passed over on that flag first and the

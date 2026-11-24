@@ -384,6 +384,8 @@ public:
 	float AIVisibility(std::optional<bool> bIncludeVelocity);
 
 	void UpdateBspInfo();
+	// Filed again where its box, VisualBoundingBox's, now lies
+	void UpdateBspInfo(const BBox& bbox);
 	BBox VisualBoundingBox();
 	void AddToBspNode(BspNode* node);
 	void RemoveFromBspNode();

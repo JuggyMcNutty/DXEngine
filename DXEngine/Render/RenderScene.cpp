@@ -50,23 +50,43 @@ void RenderSubsystem::DrawScene()
 		PropOffsets_Actor.RenderIteratorClass.Exists();
 	UpdateStaticActors(hasRenderIterators);
 	// Each actor a miss in the cache or more: the actors ahead fetched while
-	// one is filed, the object eight ahead, its place and draw type four ahead
+	// one's box is made, the object eight ahead, its place and draw type four
+	// ahead; the boxes made in runs on the scene's workers (each actor's its
+	// own), then each actor filed by its box in the level's order
 	const Array<UActor*>& actors = engine->Level->Actors;
 	size_t locationOffset = PropOffsets_Actor.Location.DataOffset;
 	size_t drawTypeOffset = PropOffsets_Actor.DrawType.DataOffset;
-	for (size_t i = std::min(engine->Level->FirstDynamicActor, actors.size()), count = actors.size(); i < count; i++)
+	size_t firstDynamic = std::min(engine->Level->FirstDynamicActor, actors.size());
+	size_t dynamicCount = actors.size() - firstDynamic;
+	DynamicBoxes.resize(dynamicCount);
+	auto makeBoxes = [&](size_t begin, size_t end)
 	{
-		if (i + 8 < count && actors[i + 8])
-			DXE_PREFETCH(actors[i + 8]);
-		if (i + 4 < count && actors[i + 4] && actors[i + 4]->PropertyData.Data)
+		for (size_t i = begin; i < end; i++)
 		{
-			const uint8_t* data = static_cast<const uint8_t*>(actors[i + 4]->PropertyData.Data);
-			DXE_PREFETCH(data + locationOffset);
-			DXE_PREFETCH(data + drawTypeOffset);
+			size_t at = firstDynamic + i;
+			if (i + 8 < end && actors[at + 8])
+				DXE_PREFETCH(actors[at + 8]);
+			if (i + 4 < end && actors[at + 4] && actors[at + 4]->PropertyData.Data)
+			{
+				const uint8_t* data = static_cast<const uint8_t*>(actors[at + 4]->PropertyData.Data);
+				DXE_PREFETCH(data + locationOffset);
+				DXE_PREFETCH(data + drawTypeOffset);
+			}
+			if (UActor* actor = actors[at])
+				DynamicBoxes[i] = actor->VisualBoundingBox();
 		}
+	};
+	SoftwareWorkers* workers = SceneWorkers();
+	int runs = workers && !workers->Begun() && dynamicCount >= 256 ? workers->Threads() * 4 : 1;
+	if (runs > 1)
+		workers->Run(runs, [&](int run, int) { makeBoxes(dynamicCount * run / runs, dynamicCount * (run + 1) / runs); });
+	else
+		makeBoxes(0, dynamicCount);
+	for (size_t i = firstDynamic, count = actors.size(); i < count; i++)
+	{
 		if (UActor* actor = actors[i])
 		{
-			actor->UpdateBspInfo();
+			actor->UpdateBspInfo(DynamicBoxes[i - firstDynamic]);
 			if (hasRenderIterators)
 			{
 				UpdateRenderInterface(actor);
