@@ -997,6 +997,10 @@ in `Frame::CallScript`.
   by the class (`ULevelBase::ActorsByClass`), made again when the list changes, not a scan of
   the level; the other iterators walk the level's list at each step, as the original's do
   ([the traces](NATIVES.md#implemented-not-as-the-original)).
+- **The ambient sounds** each frame (`UDXEngineAudioDevice::StartAmbience`): the level's actors
+  with one in reach are found in runs of its list on the scene's workers, the actors ahead
+  fetched into the cache, each run's in order, then each sound started in the level's order as
+  when the actors were gone through one by one; starting a sound changes no actor.
 - **Collision**: a ray trace hands each BSP child only its part of the segment and tests a
   polygon's plane before its vertex count and surface; a line tests the actors of only the
   cells it crosses, however long; a box of 100 cells or more on an axis tests every actor in

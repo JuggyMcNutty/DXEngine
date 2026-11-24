@@ -19,6 +19,8 @@
 #include "Collision/BottomLevel/TraceRayModel.h"
 #include "Light/LightmapBuilder.h"
 #include "Audio/GalaxyMixer.h"
+#include "Render/RenderSubsystem.h"
+#include "Utils/Prefetch.h"
 #include "kissfft/kiss_fftr.h"
 
 static float square(float x) { return x * x; }
@@ -331,9 +333,44 @@ void UDXEngineAudioDevice::StartAmbience()
 	if (Realtime)
 	{
 		UActor* ViewActor = m_Viewport->Actor()->ViewTarget() ? m_Viewport->Actor()->ViewTarget() : m_Viewport->Actor();
-		for (UActor* Actor : m_Viewport->Actor()->XLevel()->Actors)
+		// The level's actors with an ambient sound in reach, each actor a
+		// miss in the cache and most with none: found in runs of the level's
+		// list on the scene's workers, the actors ahead fetched, each run's
+		// in order (LightSystem::BeginFrame's pass), then each started in the
+		// level's order as before; starting a sound changes no actor
+		const Array<UActor*>& actors = m_Viewport->Actor()->XLevel()->Actors;
+		vec3 viewLocation = ViewActor->Location();
+		size_t count = actors.size();
+		SoftwareWorkers* workers = engine->render ? engine->render->SceneWorkers() : nullptr;
+		if (workers && workers->Begun())
+			workers = nullptr;
+		int runs = workers && count >= 256 ? workers->Threads() * 4 : 1;
+		if (AmbientFound.size() < (size_t)runs)
+			AmbientFound.resize(runs);
+		size_t soundOffset = PropOffsets_Actor.AmbientSound.DataOffset;
+		auto gather = [&](int run, int)
 		{
-			if (Actor && Actor->AmbientSound() && dist_squared(ViewActor->Location(), Actor->Location()) <= square(Actor->WorldSoundRadius()))
+			Array<UActor*>& kept = AmbientFound[run];
+			kept.clear();
+			for (size_t i = count * run / runs, end = count * (run + 1) / runs; i < end; i++)
+			{
+				if (i + 8 < end && actors[i + 8])
+					DXE_PREFETCH(actors[i + 8]);
+				if (i + 4 < end && actors[i + 4] && actors[i + 4]->PropertyData.Data)
+					DXE_PREFETCH(static_cast<const uint8_t*>(actors[i + 4]->PropertyData.Data) + soundOffset);
+				UActor* Actor = actors[i];
+				if (Actor && Actor->AmbientSound() && dist_squared(viewLocation, Actor->Location()) <= square(Actor->WorldSoundRadius()))
+					kept.push_back(Actor);
+			}
+		};
+		if (runs > 1)
+			workers->Run(runs, gather);
+		else
+			gather(0, 0);
+
+		for (int run = 0; run < runs; run++)
+		{
+			for (UActor* Actor : AmbientFound[run])
 			{
 				int Id = SoundId(Actor, SLOT_Ambient);
 				bool foundSound = false;
