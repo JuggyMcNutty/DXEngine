@@ -150,6 +150,10 @@ private:
 
 	std::unique_ptr<AudioDevice> m_Device;
 	Array<PlayingSound> PlayingSounds;
+	// StartAmbience's runs of the level's actors on the scene's workers:
+	// each run's actors with an ambient sound in reach, in order, kept from
+	// frame to frame
+	Array<Array<UActor*>> AmbientFound;
 	UMusic* CurrentSong = nullptr;
 	int CurrentSection = 255;
 	int FreeSlot = 0x07ffffff;
