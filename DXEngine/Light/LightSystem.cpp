@@ -15,6 +15,7 @@
 #include "Engine.h"
 #include "Packages/Engine/UDXEngineClient.h"
 #include "Render/RenderSubsystem.h"
+#include "Utils/Prefetch.h"
 
 LightSystem::LightSystem()
 {
@@ -140,36 +141,72 @@ void LightSystem::BeginFrame()
 
 	LightTree.Lights.clear();
 	bool actorsShown = engine->render->ActorsShown;
-	for (UActor* actor : engine->Level->Actors)
+	// The level's lights among its actors, each actor a miss in the cache
+	// and most of them with no light: found in runs of the level's list on
+	// the scene's workers, the actors ahead fetched, each run's lights in
+	// order (VisibleFrame::AddActorProxies' gather), then each taken in the
+	// level's order
+	const Array<UActor*>& actors = engine->Level->Actors;
+	size_t count = actors.size();
+	SoftwareWorkers* workers = engine->render->SceneWorkers();
+	if (workers && workers->Begun())
+		workers = nullptr;
+	int runs = workers && count >= 256 ? workers->Threads() * 4 : 1;
+	if (FoundLights.size() < (size_t)runs)
+		FoundLights.resize(runs);
+	size_t lightOffset = PropOffsets_Actor.LightType.DataOffset;
+	auto gather = [&](int run, int)
 	{
-		if (!actor)
-			continue;
-
-		uint8_t lightType = actor->LightType();
-		if (lightType == LT_None || actor->LightBrightness() == 0)
-			continue;
-
-		// While the actors are hidden no moving light is taken, as the
-		// original's SetupDynamics takes none (RenderSubsystem::ActorsShown)
-		if (!actorsShown && (actor->bDynamicLight() || (!actor->bStatic() && !actor->bNoDelete())))
-			continue;
-
-		// A flickering light draws afresh at each of the lights' steps (Tick),
-		// a draw of its own, where the original's takes each frame's, one of
-		// the 256 its PreRender draws (TickRandoms, 0x10b13080) by the low
-		// byte of the light's address: appFrand's, rand() over 32,767
-		if (lightType == LT_Flicker && actor->Light.FlickerStep != Steps)
+		Array<UActor*>& kept = FoundLights[run];
+		kept.clear();
+		for (size_t i = count * run / runs, end = count * (run + 1) / runs; i < end; i++)
 		{
-			actor->Light.FlickerStep = Steps;
-			actor->Light.FlickerValue = RandInt(32767) * (1.0f / 32767.0f);
+			if (i + 8 < end && actors[i + 8])
+				DXE_PREFETCH(actors[i + 8]);
+			if (i + 4 < end && actors[i + 4] && actors[i + 4]->PropertyData.Data)
+				DXE_PREFETCH(static_cast<const uint8_t*>(actors[i + 4]->PropertyData.Data) + lightOffset);
+			UActor* actor = actors[i];
+			if (!actor)
+				continue;
+
+			if (actor->LightType() == LT_None || actor->LightBrightness() == 0)
+				continue;
+
+			// While the actors are hidden no moving light is taken, as the
+			// original's SetupDynamics takes none (RenderSubsystem::ActorsShown)
+			if (!actorsShown && (actor->bDynamicLight() || (!actor->bStatic() && !actor->bNoDelete())))
+				continue;
+
+			kept.push_back(actor);
 		}
+	};
+	if (runs > 1)
+		workers->Run(runs, gather);
+	else
+		gather(0, 0);
 
-		// An animating light invalidates what was built from it -- unless
-		// the client's NoDynamicLights stills it
-		if (LightmapBuilder::LightAnimates(actor) && !engine->client->NoDynamicLights)
-			actor->Light.LastUpdate = FrameCounter;
+	for (int run = 0; run < runs; run++)
+	{
+		for (UActor* actor : FoundLights[run])
+		{
+			// A flickering light draws afresh at each of the lights' steps
+			// (Tick), a draw of its own, where the original's takes each
+			// frame's, one of the 256 its PreRender draws (TickRandoms,
+			// 0x10b13080) by the low byte of the light's address: appFrand's,
+			// rand() over 32,767
+			if (actor->LightType() == LT_Flicker && actor->Light.FlickerStep != Steps)
+			{
+				actor->Light.FlickerStep = Steps;
+				actor->Light.FlickerValue = RandInt(32767) * (1.0f / 32767.0f);
+			}
 
-		LightTree.Lights.push_back(actor);
+			// An animating light invalidates what was built from it -- unless
+			// the client's NoDynamicLights stills it
+			if (LightmapBuilder::LightAnimates(actor) && !engine->client->NoDynamicLights)
+				actor->Light.LastUpdate = FrameCounter;
+
+			LightTree.Lights.push_back(actor);
+		}
 	}
 
 	// The fog lights as they are now, as the original sets each up for the

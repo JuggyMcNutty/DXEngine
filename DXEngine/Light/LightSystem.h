@@ -295,6 +295,10 @@ private:
 	Array<TreeLight> TreeLights;
 	uint64_t LightTreeVersion = 0;
 
+	// BeginFrame's runs of the level's actors on the scene's workers: each
+	// run's lights, in order, kept from frame to frame
+	Array<Array<UActor*>> FoundLights;
+
 	// Each lightmap's lights from the tree that can move, as of the version
 	// they were found in, and its map as last drawn: the cache ID it was
 	// asked for under and its place in lmtextures, which keeps it until the
