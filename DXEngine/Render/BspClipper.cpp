@@ -3,6 +3,7 @@
 #include "BspClipper.h"
 #include "Math/bbox.h"
 #include "Utils/StatClock.h"
+#include <bit>
 
 #ifndef NOSSE
 #include <immintrin.h>
@@ -16,10 +17,11 @@ int16_t BspClipper::PixelFloor(float v, int limit)
 	return (int16_t)PixelClamp(v, (float)limit);
 }
 
+// The rows made by the first Setup or SetViewportSize, at the frame's size:
+// a portal's frame, made anew each time it is drawn, made its 4K grid's
+// 2,160 rows first, then gave the most of them up
 BspClipper::BspClipper()
 {
-	Rows.resize(ViewportHeight);
-	Overflow.resize(ViewportHeight);
 }
 
 BspClipper::~BspClipper()
@@ -108,6 +110,11 @@ void BspClipper::Setup(const mat4& world_to_projection, const Array<PortalSpan>&
 	FrustumClip = FrustumPlanes(world_to_projection);
 	PortalPlane = portalPlane;
 
+	if ((int)Rows.size() != ViewportHeight)
+	{
+		Rows.resize(ViewportHeight);
+		Overflow.resize(ViewportHeight);
+	}
 	ClipSpan left = { (int16_t)0x8000, 0 };
 	ClipSpan right = { (int16_t)ViewportWidth, (int16_t)0x7fff };
 	for (ClipRow& row : Rows)
@@ -119,20 +126,54 @@ void BspClipper::Setup(const mat4& world_to_projection, const Array<PortalSpan>&
 	
 	if (!portalSpans.empty())
 	{
-		// Fill bsp clipper so only portal area is visible
+		// Fill bsp clipper so only portal area is visible: each row's runs of
+		// pixels no span of the portal holds, from left to right, row by row.
+		// The spans, in whatever order they came, are marked on each row's
+		// bits first: the gaps between them, as sorted by row and x0, which a
+		// sky's thousands took a sort each frame for. A row's spans never
+		// overlap, so the runs filled are the gaps the sorted spans leave.
 		int width = ViewportWidth;
 		int height = ViewportHeight;
-		auto it = portalSpans.begin();
+		int words = (width + 63) / 64;
+		PortalBits.assign((size_t)words * height, 0ull);
+		for (const PortalSpan& span : portalSpans)
+		{
+			int x0 = std::max<int>(span.x0, 0);
+			int x1 = std::min<int>(span.x1, width);
+			if (span.y < 0 || span.y >= height || x0 >= x1)
+				continue;
+			uint64_t* row = PortalBits.data() + (size_t)span.y * words;
+			for (int x = x0; x < x1;)
+			{
+				int bit = x & 63;
+				int take = std::min(64 - bit, x1 - x);
+				uint64_t mask = (take == 64 ? ~0ull : ((1ull << take) - 1)) << bit;
+				row[x >> 6] |= mask;
+				x += take;
+			}
+		}
+		// The first pixel from x on whose bit is set (marked), or clear, else width
+		auto nextBit = [&](const uint64_t* row, int x, bool marked)
+		{
+			while (x < width)
+			{
+				uint64_t bits = (marked ? row[x >> 6] : ~row[x >> 6]) >> (x & 63);
+				if (bits)
+					return std::min(x + std::countr_zero(bits), width);
+				x = (x | 63) + 1;
+			}
+			return width;
+		};
 		for (int y = 0; y < height; y++)
 		{
-			int x = 0;
-			while (it != portalSpans.end() && it->y == y)
+			const uint64_t* row = PortalBits.data() + (size_t)y * words;
+			for (int x = 0; x < width;)
 			{
-				DrawSpan(y, x, it->x0, true);
-				x = it->x1;
-				++it;
+				int marked = nextBit(row, x, true);
+				if (marked > x)
+					DrawSpan(y, x, marked, true);
+				x = nextBit(row, marked, false);
 			}
-			DrawSpan(y, x, width, true);
 		}
 	}
 }

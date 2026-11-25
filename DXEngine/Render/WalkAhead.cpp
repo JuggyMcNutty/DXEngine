@@ -44,7 +44,7 @@ bool WalkAhead::Faces(UModel* model, const BspNode& node, const vec4& eye)
 	return dot(eye, plane) >= 0.0f;
 }
 
-void WalkAhead::Begin(VisibleFrame* frame)
+void WalkAhead::Begin(VisibleFrame* frame, bool kept)
 {
 	Active = false;
 	Recording = false;
@@ -52,7 +52,7 @@ void WalkAhead::Begin(VisibleFrame* frame)
 
 	SoftwareWorkers* workers = engine->render->SceneWorkers();
 	UModel* model = engine->Level->Model;
-	if (!workers || workers->Begun() || frame->PortalDepth != 0 || frame->Clipper.Timed || AheadOff())
+	if (!workers || workers->Begun() || !kept || frame->Clipper.Timed || AheadOff())
 	{
 		Last.clear();
 		return;

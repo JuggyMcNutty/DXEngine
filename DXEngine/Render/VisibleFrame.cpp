@@ -104,12 +104,12 @@ void VisibleFrame::Process(const vec3& location, const mat4& worldToView, const 
 	// visited (WalkAhead); the walk takes each one ready and works any other
 	// out itself, every test and fill of the grid its own
 	{
-		Ahead.Begin(this);
+		AheadUsed->Begin(this, PortalDepth == 0 || AheadUsed != &Ahead);
 		struct AheadEnd
 		{
 			WalkAhead& ahead;
 			~AheadEnd() { ahead.End(); }
-		} aheadEnd{ Ahead };
+		} aheadEnd{ *AheadUsed };
 		ProcessNode(0, 0, FragmentStack.size(), engine->Level->Model->RootOutside != 0);
 	}
 
@@ -925,16 +925,16 @@ void VisibleFrame::ProcessNode(int nodeIndex, size_t fragFirst, size_t fragCount
 	bool levelNode = nodeIndex < levelNodes;
 	if (node->RenderBound != -1)
 	{
-		const BspClipper::BoxRect* box = levelNode ? Ahead.Box(nodeIndex) : nullptr;
+		const BspClipper::BoxRect* box = levelNode ? AheadUsed->Box(nodeIndex) : nullptr;
 		bool visible = box ? Clipper.TestBox(*box) : Clipper.IsAABBVisible(model->Bounds[node->RenderBound]);
 		if (levelNode)
-			Ahead.Visited(nodeIndex, visible);
+			AheadUsed->Visited(nodeIndex, visible);
 		if (!visible)
 			return;
 	}
 	else if (levelNode)
 	{
-		Ahead.Visited(nodeIndex, true);
+		AheadUsed->Visited(nodeIndex, true);
 	}
 
 	// Add bsp node actors to the visible set: those filed under a node of the
@@ -1208,7 +1208,7 @@ void VisibleFrame::ProcessNodeSurface(BspNode* node, bool front)
 					SkySpans.clear();
 				Array<PortalSpan>& spans = frame ? frame->Spans : SkySpans;
 				size_t before = spans.size();
-				if (const BspClipper::PolygonRows* rows = Ahead.Polygon((int)(node - model->Nodes.data())))
+				if (const BspClipper::PolygonRows* rows = AheadUsed->Polygon((int)(node - model->Nodes.data())))
 				{
 					Clipper.CheckPortal(*rows, numverts, spans);
 				}
@@ -1326,7 +1326,7 @@ void VisibleFrame::ProcessNodeSurface(BspNode* node, bool front)
 	// Its rows worked out ahead, where they were (WalkAhead), else here from
 	// its points
 	bool solid = (PolyFlags & PF_NoOcclude) == 0;
-	if (const BspClipper::PolygonRows* rows = Ahead.Polygon((int)(node - model->Nodes.data())))
+	if (const BspClipper::PolygonRows* rows = AheadUsed->Polygon((int)(node - model->Nodes.data())))
 	{
 		if (!Clipper.CheckSurface(*rows, numverts, solid))
 			return;
@@ -1603,64 +1603,10 @@ void VisibleFrame::DrawTranslucent()
 	}
 }
 
-// A portal's spans by row, and each row's by x0, as BspClipper::Setup reads
-// them. They come a surface at a time, each surface's row by row: the rows
-// are counted, each span put in its row's place, and each row's few sorted.
-// A row's spans never overlap (each was drawn solid as it was found), so this
-// is the order a sort by row and x0 gives, without its cost: a sky seen
-// through many surfaces brings tens of thousands of spans a frame.
-static void SortPortalSpans(Array<PortalSpan>& spans)
-{
-	if (spans.size() < 2)
-		return;
-	int64_t lastRow = 0;
-	for (const PortalSpan& span : spans)
-	{
-		if (span.y < 0 || span.y >= BspClipper::MaxHeight)
-		{
-			std::sort(spans.begin(), spans.end(), [](const PortalSpan& a, const PortalSpan& b) { return a.y != b.y ? a.y < b.y : a.x0 < b.x0; });
-			return;
-		}
-		lastRow = std::max(lastRow, span.y);
-	}
-
-	Array<uint32_t> rowStart((size_t)lastRow + 2, 0u);
-	for (const PortalSpan& span : spans)
-		rowStart[(size_t)span.y + 1]++;
-	for (size_t row = 1; row < rowStart.size(); row++)
-		rowStart[row] += rowStart[row - 1];
-
-	Array<PortalSpan> sorted(spans.size());
-	Array<uint32_t> next = rowStart;
-	for (const PortalSpan& span : spans)
-		sorted[next[(size_t)span.y]++] = span;
-
-	for (size_t row = 0; row + 1 < rowStart.size(); row++)
-	{
-		PortalSpan* first = sorted.data() + rowStart[row];
-		PortalSpan* last = sorted.data() + rowStart[row + 1];
-		for (PortalSpan* i = first + 1; i < last; i++)
-		{
-			PortalSpan span = *i;
-			PortalSpan* j = i;
-			while (j > first && (j - 1)->x0 > span.x0)
-			{
-				*j = *(j - 1);
-				j--;
-			}
-			*j = span;
-		}
-	}
-	spans.swap(sorted);
-}
-
 void VisibleFrame::DrawPortals()
 {
 	for (VisiblePortal& portal : Portals)
 	{
-		// BspClipper requires the visible spans list to be sorted
-		SortPortalSpans(portal.Spans);
-
 		if (portal.SkyZone)
 		{
 			mat4 skyToView =
@@ -1670,6 +1616,9 @@ void VisibleFrame::DrawPortals()
 				Coords::Location(portal.SkyZone->Location()).ToMatrix();
 
 			VisibleFrame skyframe;
+			// The kept frame's sky's walk ahead, its last walk the sky's last
+			if (PortalDepth == 0)
+				skyframe.AheadUsed = &SkyAhead;
 			skyframe.Process(portal.SkyZone->Location(), skyToView, ViewRotation * Coords::Rotation(portal.SkyZone->Rotation()).Inverse(), MirrorFlag, PortalDepth + 1, portal.Spans);
 			Device->SetSceneNode(&skyframe.Frame);
 			skyframe.Draw();

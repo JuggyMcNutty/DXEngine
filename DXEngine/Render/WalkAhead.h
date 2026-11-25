@@ -20,9 +20,11 @@ class BspNode;
 // works out any other itself, and makes every test and fill of the grid
 // itself, in its own order, so that it decides as it would alone; nothing a
 // worker works out reads the grid. A frame the renderer keeps (the main
-// view's, a ViewportWindow's) has a last walk; a portal's, made anew for
-// each draw, none, and works it all out itself, as does a walk STAT
-// OCCLUSION times, one with no workers, and any with DXE_WALK_AHEAD=0.
+// view's, a ViewportWindow's) has a last walk, and so does the sky's frame
+// of one, its walk ahead the kept frame's (VisibleFrame::SkyAhead); a
+// mirror's or a warp zone's frame, made anew for each draw, none, and works
+// it all out itself, as does a walk STAT OCCLUSION times, one with no
+// workers, and any with DXE_WALK_AHEAD=0.
 class WalkAhead
 {
 public:
@@ -32,8 +34,9 @@ public:
 	WalkAhead& operator=(const WalkAhead&) = delete;
 
 	// Before the walk, its view set up: the workers given the last walk's
-	// nodes. After it: their phase ended, this walk's nodes kept.
-	void Begin(VisibleFrame* frame);
+	// nodes, where this walk ahead outlives the frame (kept). After it:
+	// their phase ended, this walk's nodes kept.
+	void Begin(VisibleFrame* frame, bool kept);
 	void End();
 
 	// The walk's: a node of the level's own visited, in order, and whether
