@@ -99,7 +99,19 @@ void VisibleFrame::Process(const vec3& location, const mat4& worldToView, const 
 	ProcessMoverMirrors();
 	AddActorProxies();
 
-	ProcessNode(0, 0, FragmentStack.size(), engine->Level->Model->RootOutside != 0);
+	// The walk's boxes and polygons worked out ahead on the scene's workers,
+	// what the view alone gives, from the nodes this view's last walk
+	// visited (WalkAhead); the walk takes each one ready and works any other
+	// out itself, every test and fill of the grid its own
+	{
+		Ahead.Begin(this);
+		struct AheadEnd
+		{
+			WalkAhead& ahead;
+			~AheadEnd() { ahead.End(); }
+		} aheadEnd{ Ahead };
+		ProcessNode(0, 0, FragmentStack.size(), engine->Level->Model->RootOutside != 0);
+	}
 
 	// STAT ZONE's: the zones this walk saw, of the level's model's own
 	// count (its NumZones, not the list made up to 64), each walk's added,
@@ -908,10 +920,21 @@ void VisibleFrame::ProcessNode(int nodeIndex, size_t fragFirst, size_t fragCount
 	engine->render->PanelStats.NodesVisited++;
 
 	// Skip node if its AABB is not visible -- and what came down into its
-	// space with it, as the original drops it. A filed node has none.
-	if (node->RenderBound != -1 && !Clipper.IsAABBVisible(model->Bounds[node->RenderBound]))
+	// space with it, as the original drops it. A filed node has none. Its
+	// rectangle worked out ahead, where it was (WalkAhead), its test here.
+	bool levelNode = nodeIndex < levelNodes;
+	if (node->RenderBound != -1)
 	{
-		return;
+		const BspClipper::BoxRect* box = levelNode ? Ahead.Box(nodeIndex) : nullptr;
+		bool visible = box ? Clipper.TestBox(*box) : Clipper.IsAABBVisible(model->Bounds[node->RenderBound]);
+		if (levelNode)
+			Ahead.Visited(nodeIndex, visible);
+		if (!visible)
+			return;
+	}
+	else if (levelNode)
+	{
+		Ahead.Visited(nodeIndex, true);
 	}
 
 	// Add bsp node actors to the visible set: those filed under a node of the
@@ -1276,10 +1299,20 @@ void VisibleFrame::ProcessNodeSurface(BspNode* node, bool front)
 		}
 	}
 
-	gatherPoints();
-
-	if (!Clipper.CheckSurface(points, numverts, (PolyFlags & PF_NoOcclude) == 0))
-		return;
+	// Its rows worked out ahead, where they were (WalkAhead), else here from
+	// its points
+	bool solid = (PolyFlags & PF_NoOcclude) == 0;
+	if (const BspClipper::PolygonRows* rows = Ahead.Polygon((int)(node - model->Nodes.data())))
+	{
+		if (!Clipper.CheckSurface(*rows, numverts, solid))
+			return;
+	}
+	else
+	{
+		gatherPoints();
+		if (!Clipper.CheckSurface(points, numverts, solid))
+			return;
+	}
 
 	if (PolyFlags & PF_Portal)
 		MarkPortalSeen(*node);
@@ -1290,7 +1323,11 @@ void VisibleFrame::ProcessNodeSurface(BspNode* node, bool front)
 	// LastRenderTime, which a decal never gets, so a decal never counts as
 	// drawn.
 	if (!node->Decals.empty())
+	{
+		if (!points)
+			gatherPoints();
 		VisibleDecal::StampDecals(this, node->Decals, model->Points[surface.pBase], model->Vectors[surface.vNormal], nullptr, points, numverts);
+	}
 
 	if (PolyFlags & PF_Invisible)
 		return;

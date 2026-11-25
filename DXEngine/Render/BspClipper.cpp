@@ -178,8 +178,48 @@ bool BspClipper::DrawPolygon(const vec3* vertices, uint32_t count, bool solid)
 	// clip, raster and span stages (0x10b18038-0x10b1808f, 0x10b18110-
 	// 0x10b181a5, 0x10b182c8-0x10b19914)
 	StatClock clock(Stats.ClipTime, Timed);
+	if (LocalEnds.size() < RowEnds())
+		LocalEnds.resize(RowEnds());
+	PolygonRows rows;
+	ProjectPolygon(vertices, count, PixelSample, rows, LocalEnds.data(), &clock, &Stats);
+	return TakeRows(rows, count, solid);
+}
+
+bool BspClipper::CheckSurface(const PolygonRows& rows, uint32_t count, bool solid)
+{
+	numSurfs++;
+	numTris += (int)count - 2;
+	return TakeRows(rows, count, solid);
+}
+
+bool BspClipper::TakeRows(const PolygonRows& rows, uint32_t count, bool solid)
+{
 	Stats.Transforms++;
 	Stats.Points += (int)count;
+	Stats.Clips += rows.Clips ? 1 : 0;
+	Stats.Rasters += rows.Rasters ? 1 : 0;
+	Stats.RasterAccepts += rows.RasterAccepts ? 1 : 0;
+	if (!rows.RasterAccepts)
+		return false;
+
+	// Each row given to the grid from the top, its ends read long after
+	// they were stored: a conversion read back at once waits for its store
+	// on the Xbox 360's in-order core
+	bool result = false;
+	const int32_t* ends = rows.Ends;
+	for (int y = rows.TopY; y < rows.BottomY; y++, ends += 2)
+	{
+		int16_t x0 = (int16_t)ends[0];
+		int16_t x1 = (int16_t)ends[1];
+		if (x1 < x0) std::swap(x0, x1);
+		result |= DrawSpan((int16_t)y, x0, x1, solid);
+	}
+	return result;
+}
+
+void BspClipper::ProjectPolygon(const vec3* vertices, uint32_t count, float pixelSample, PolygonRows& rows, int32_t* ends, StatClock* clock, ClipperStats* stats) const
+{
+	rows = {};
 
 	// Each vertex in clip space with its distances to the six half-spaces
 	// ClipEdge clips by: the view's four sides, the near plane and the
@@ -215,8 +255,7 @@ bool BspClipper::DrawPolygon(const vec3* vertices, uint32_t count, bool solid)
 	}
 	// Not wholly beyond one side, as the original's ClipBspSurf counts a
 	// surface its points' outcodes do not reject together (0x10b14f7e)
-	if (outAll == 0)
-		Stats.Clips++;
+	rows.Clips = outAll == 0;
 
 	if (needsClipping)
 	{
@@ -246,17 +285,18 @@ bool BspClipper::DrawPolygon(const vec3* vertices, uint32_t count, bool solid)
 			in = out;
 			n = m;
 			if (n < 3)
-				return false;
+				return;
 		}
 	}
 
 	if (n < 1)
-		return false;
+		return;
 
 	// Given to the rows, as the original counts each polygon its raster
 	// setup is given (0x10b19e31, 0x10b19e7f)
-	Stats.Rasters++;
-	clock.Next(Stats.RasterTime);
+	rows.Rasters = true;
+	if (clock)
+		clock->Next(stats->RasterTime);
 
 	// To the viewport, as DrawTriangle maps a vertex
 	float halfWidth = (float)ViewportWidth * 0.5f;
@@ -279,15 +319,18 @@ bool BspClipper::DrawPolygon(const vec3* vertices, uint32_t count, bool solid)
 	// A pixel is in when its sample point is (PixelSample): the rows whose
 	// sample lines cross the polygon, each from where its edges cross that
 	// line, the span floored, the right end left out.
-	float bias = 1.0f - PixelSample;
+	float bias = 1.0f - pixelSample;
 	int16_t clipright = ViewportWidth;
 	int16_t topY = PixelFloor(sy[top] + bias, ViewportHeight);
 	int16_t bottomY = PixelFloor(sy[bottom] + bias, ViewportHeight);
 	if (topY >= bottomY)
-		return false;
+		return;
 	// Over a row of the grid: the original's accepted, whose rectangle its
 	// spans show (0x10b19e7f)
-	Stats.RasterAccepts++;
+	rows.RasterAccepts = true;
+	rows.TopY = topY;
+	rows.BottomY = bottomY;
+	rows.Ends = ends;
 
 	// The two chains from the top vertex down, one each way round. An edge
 	// takes the rows whose sample lines it crosses, its x stepped from where
@@ -307,7 +350,7 @@ bool BspClipper::DrawPolygon(const vec3* vertices, uint32_t count, bool solid)
 			{
 				float dy = sy[next] - sy[c.vertex];
 				c.step = dy != 0.0f ? (sx[next] - sx[c.vertex]) / dy : 0.0f;
-				c.pos = sx[c.vertex] + c.step * (row + PixelSample - sy[c.vertex]) + bias;
+				c.pos = sx[c.vertex] + c.step * (row + pixelSample - sy[c.vertex]) + bias;
 				return;
 			}
 			c.vertex = next;
@@ -317,46 +360,29 @@ bool BspClipper::DrawPolygon(const vec3* vertices, uint32_t count, bool solid)
 	Chain right = { top, -1, 0, 0.0f, 0.0f };
 	startEdge(left, topY);
 	startEdge(right, topY);
-	clock.Next(Stats.SpanTime);
+	if (clock)
+		clock->Next(stats->SpanTime);
 
-	// The rows' ends found a run of rows at a time, before any of them is
-	// given to the grid: each end converted to an integer and stored, read
-	// back only when the run's rows are drawn. A conversion read back at
-	// once waits for its store on the Xbox 360's in-order core, twice a row.
-	enum { RowRun = 64 };
-	int32_t lefts[RowRun], rights[RowRun];
+	// The rows' ends, each converted to an integer and stored, read back
+	// only when the rows are given to the grid (TakeRows)
 	float limit = (float)clipright;
-	bool result = false;
-	for (int16_t runStart = topY; runStart < bottomY; runStart += RowRun)
+	for (int16_t y = topY; y < bottomY; y++, ends += 2)
 	{
-		int runRows = std::min((int)RowRun, bottomY - runStart);
-		for (int i = 0; i < runRows; i++)
+		if (y >= left.endRow && left.vertex != bottom)
 		{
-			int16_t y = runStart + i;
-			if (y >= left.endRow && left.vertex != bottom)
-			{
-				left.vertex = (left.vertex + left.dir + n) % n;
-				startEdge(left, y);
-			}
-			if (y >= right.endRow && right.vertex != bottom)
-			{
-				right.vertex = (right.vertex + right.dir + n) % n;
-				startEdge(right, y);
-			}
-			lefts[i] = PixelClamp(left.pos, limit);
-			rights[i] = PixelClamp(right.pos, limit);
-			left.pos += left.step;
-			right.pos += right.step;
+			left.vertex = (left.vertex + left.dir + n) % n;
+			startEdge(left, y);
 		}
-		for (int i = 0; i < runRows; i++)
+		if (y >= right.endRow && right.vertex != bottom)
 		{
-			int16_t x0 = (int16_t)lefts[i];
-			int16_t x1 = (int16_t)rights[i];
-			if (x1 < x0) std::swap(x0, x1);
-			result |= DrawSpan(runStart + i, x0, x1, solid);
+			right.vertex = (right.vertex + right.dir + n) % n;
+			startEdge(right, y);
 		}
+		ends[0] = PixelClamp(left.pos, limit);
+		ends[1] = PixelClamp(right.pos, limit);
+		left.pos += left.step;
+		right.pos += right.step;
 	}
-	return result;
 }
 
 bool BspClipper::DrawFan(const vec3* vertices, uint32_t count, bool solid)
@@ -400,28 +426,62 @@ bool BspClipper::IsAABBVisible(const BBox& bbox)
 	// STAT OCCLUSION's: tested and timed, as the original's BoundVisible
 	// counts and clocks each box (Render.dll 0x10b1631e-0x10b17049)
 	StatClock clock(Stats.BoxTime, Timed);
+	return TestBox(ProjectBox(bbox));
+}
+
+bool BspClipper::TestBox(const BoxRect& rect)
+{
 	Stats.Boxes++;
+	switch (rect.Kind)
+	{
+	case BoxRect::Behind:
+		// Wholly behind the near plane, the original's box behind the eye
+		// (0x10b16652)
+		Stats.BoxBacks++;
+		return false;
+	case BoxRect::Outside:
+		// Beyond a side, its box out of the view's pyramid (0x10b16e4f)
+		Stats.BoxOuts++;
+		return false;
+	case BoxRect::EyeIn:
+		// The eye in it or at it, the original's box the eye is in
+		// (0x10b16542)
+		Stats.BoxIns++;
+		return true;
+	default:
+		break;
+	}
+
+	// A rectangle of no pixel, or whose every row the spans fill, is
+	// hidden, as the original's spans hide a box (0x10b1701c).
+	if (rect.TopY < rect.BottomY && rect.X0 < rect.X1)
+	{
+		for (int y = rect.TopY; y < rect.BottomY; y++)
+		{
+			if (IsVisible(y, rect.X0, rect.X1))
+				return true;
+		}
+	}
+	Stats.BoxHidden++;
+	return false;
+}
+
+BspClipper::BoxRect BspClipper::ProjectBox(const BBox& bbox) const
+{
+	BoxRect rect;
 
 	// First quickly check if we can rule it out using the frustum planes
 	int bits = FrustumClip.testIntersecting(bbox);
 	if (bits == -1) // outside
 	{
-		// Wholly behind the near plane, the original's box behind the eye
-		// (0x10b16652), else beyond a side, its box out of the view's
-		// pyramid (0x10b16e4f)
-		if (FrustumClip.outside(0, bbox))
-			Stats.BoxBacks++;
-		else
-			Stats.BoxOuts++;
-		return false;
+		rect.Kind = FrustumClip.outside(0, bbox) ? BoxRect::Behind : BoxRect::Outside;
+		return rect;
 	}
 
 	if (bits & (1 << 0)) // Near plane intersecting with bbox
 	{
-		// The eye in it or at it, the original's box the eye is in
-		// (0x10b16542)
-		Stats.BoxIns++;
-		return true;
+		rect.Kind = BoxRect::EyeIn;
+		return rect;
 	}
 
 	// Perform visibility check of the bounding box itself using the spans:
@@ -483,22 +543,12 @@ bool BspClipper::IsAABBVisible(const BBox& bbox)
 	// box's rectangle (dx-reverse-info render-dll.md, which actors are
 	// drawn), whatever a polygon's sample point.
 
-	// A rectangle of no pixel, or whose every row the spans fill, is
-	// hidden, as the original's spans hide a box (0x10b1701c).
-	int topY = PixelFloor(min2d.y, ViewportHeight);
-	int bottomY = PixelFloor(max2d.y, ViewportHeight);
-	int x0 = PixelFloor(min2d.x, ViewportWidth);
-	int x1 = PixelFloor(max2d.x, ViewportWidth);
-	if (topY < bottomY && x0 < x1)
-	{
-		for (int y = topY; y < bottomY; y++)
-		{
-			if (IsVisible(y, x0, x1))
-				return true;
-		}
-	}
-	Stats.BoxHidden++;
-	return false;
+	rect.Kind = BoxRect::Rect;
+	rect.TopY = PixelFloor(min2d.y, ViewportHeight);
+	rect.BottomY = PixelFloor(max2d.y, ViewportHeight);
+	rect.X0 = PixelFloor(min2d.x, ViewportWidth);
+	rect.X1 = PixelFloor(max2d.x, ViewportWidth);
+	return rect;
 }
 
 bool BspClipper::IsVisible(int16_t y, int16_t x0, int16_t x1)

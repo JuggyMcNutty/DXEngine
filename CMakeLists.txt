@@ -168,6 +168,8 @@ set(DXCOMMON_SOURCES
 	DXEngine/Render/VisibleSprite.cpp
 	DXEngine/Render/VisibleSprite.h
 	DXEngine/Render/VisibleTranslucent.h
+	DXEngine/Render/WalkAhead.cpp
+	DXEngine/Render/WalkAhead.h
 	DXEngine/Render/RenderSubsystem.cpp
 	DXEngine/Render/RenderSubsystem.h
 	DXEngine/Render/RenderCanvas.cpp

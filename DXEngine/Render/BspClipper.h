@@ -4,6 +4,7 @@
 #include "Math/FrustumPlanes.h"
 
 class BBox;
+class StatClock;
 
 class ClipSpan
 {
@@ -50,9 +51,52 @@ public:
 
 	bool CheckSurface(const vec3* vertices, uint32_t count, bool solid);
 
+	// A polygon of MaxPolygonVertices points or fewer as the grid takes it,
+	// worked out from the view alone -- clipped by the view's sides, its near
+	// plane and its portal's plane, projected, and each row's ends found
+	// (ProjectPolygon), which reads only what the view's set-up wrote, so
+	// that a worker can work it out ahead of the walk (WalkAhead) -- then its
+	// rows filled in the walk's order (CheckSurface). What the projection
+	// counts for STAT OCCLUSION comes with it.
+	enum { MaxPolygonVertices = 64 };
+	struct PolygonRows
+	{
+		bool Clips = false;         // its points' outcodes not rejecting it together
+		bool Rasters = false;       // given to the rows
+		bool RasterAccepts = false; // over a row of the grid
+		int16_t TopY = 0;           // its rows, TopY up to BottomY
+		int16_t BottomY = 0;
+		const int32_t* Ends = nullptr; // each row's two ends in turn
+	};
+	// ends: room for two a row of the frame (RowEnds); pixelSample the
+	// grid's (SetPixelSample); clock and stats the walk's own, timing its
+	// stages, else none
+	struct ClipperStats;
+	void ProjectPolygon(const vec3* vertices, uint32_t count, float pixelSample, PolygonRows& rows, int32_t* ends, StatClock* clock = nullptr, ClipperStats* stats = nullptr) const;
+	size_t RowEnds() const { return (size_t)ViewportHeight * 2; }
+	float PixelSampleNow() const { return PixelSample; }
+	// The surface of count points as CheckSurface takes it, its rows worked
+	// out ahead: counted and filled the same
+	bool CheckSurface(const PolygonRows& rows, uint32_t count, bool solid);
+
 	// A box's rectangle, each side the pixel it falls in, the right and the
 	// bottom left out, as the original's BoundVisible makes it.
 	bool IsAABBVisible(const BBox& bbox);
+
+	// The rectangle worked out from the view alone (ProjectBox), as the
+	// polygons' rows are, then tested against the grid (TestBox), counted
+	// for STAT OCCLUSION as IsAABBVisible counts it
+	struct BoxRect
+	{
+		enum Kinds : uint8_t { Behind, Outside, EyeIn, Rect };
+		uint8_t Kind = Rect;
+		int16_t TopY = 0;
+		int16_t BottomY = 0;
+		int16_t X0 = 0;
+		int16_t X1 = 0;
+	};
+	BoxRect ProjectBox(const BBox& bbox) const;
+	bool TestBox(const BoxRect& rect);
 
 	// Whether any of the polygon shows through the spans, with nothing
 	// filled or counted: the occlusion proxies' test.
@@ -95,7 +139,6 @@ private:
 	// row, each edge stepped as DrawClippedTriangle steps it: a fan of
 	// triangles drew as many spans to a row as it had triangles there, and
 	// clipped each triangle on its own. One of more vertices goes by the fan.
-	enum { MaxPolygonVertices = 64 };
 	bool DrawPolygon(const vec3* vertices, uint32_t count, bool solid);
 	bool DrawFan(const vec3* vertices, uint32_t count, bool solid);
 
@@ -118,6 +161,10 @@ private:
 		return (int32_t)v;
 	}
 	bool DrawSpan(int16_t y, int16_t x0, int16_t x1, bool solid);
+	// A projected polygon's rows filled and counted, as DrawPolygon's
+	bool TakeRows(const PolygonRows& rows, uint32_t count, bool solid);
+	// DrawPolygon's rows' ends, two a row of the frame
+	Array<int32_t> LocalEnds;
 
 	static bool IsDegenerate(const vec4* const* vert);
 	static bool IsFrontfacing(const vec4* const* vert);

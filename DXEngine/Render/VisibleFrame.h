@@ -6,6 +6,7 @@
 #include "VisibleActor.h"
 #include "VisiblePortal.h"
 #include "BspClipper.h"
+#include "WalkAhead.h"
 #include "VisibleMesh.h"
 #include "RenderDevice/RenderDevice.h"
 #include <unordered_map>
@@ -132,6 +133,9 @@ private:
 	};
 
 	void SetupSceneFrame(const mat4& worldToView);
+	// The walk's geometry worked out ahead on the scene's workers, where the
+	// last walk of this frame's view gives its nodes
+	WalkAhead Ahead;
 	void StartMeshes();
 	void FinishMeshes();
 	SoftwareWorkers* MeshWorkers = nullptr; // its phase begun, till FinishMeshes
