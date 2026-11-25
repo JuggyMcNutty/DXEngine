@@ -13,10 +13,13 @@ public:
 	int16_t x1;
 };
 
+// A row's run of a portal's frame, the row under MaxHeight: eight bytes, where
+// a 64-bit row made a sky's tens of thousands of them twice the memory to sort
+// and copy
 class PortalSpan
 {
 public:
-	int64_t y;
+	int32_t y;
 	int16_t x0;
 	int16_t x1;
 };
@@ -195,6 +198,8 @@ private:
 	Array<PortalSpan> VisibleSpans;
 	// Where the spans collected go, VisibleSpans if none
 	Array<PortalSpan>* Collected = nullptr;
+	// A portal's spans marked a bit a pixel, a row a run of words (Setup)
+	Array<uint64_t> PortalBits;
 	bool CollectSpans = false;
 	bool CollectOnly = false;
 

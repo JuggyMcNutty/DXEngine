@@ -647,13 +647,18 @@ The renderer's CPU work is lighter than Surreal Engine's:
   every test and fill of the grid itself (`BspClipper::TestBox`, `CheckSurface`), in its own
   order, so that it decides as it would alone: checked beside the walk working all out itself,
   every box and polygon taken the same, on the desktop and the Xbox 360. The main view's frame
-  and a ViewportWindow's, which the renderer keeps, have a last walk; a portal's or a mirror's
-  frame, made anew, works all out itself, as does a walk STAT OCCLUSION times, or with
-  `DXE_WALK_AHEAD=0`. As the walk goes, the nodes the last walk visited next are fetched into
+  and a ViewportWindow's, which the renderer keeps, have a last walk, and so does the sky's
+  frame of one, made anew each time it is drawn, its walk ahead the kept frame's
+  (`VisibleFrame::SkyAhead`); a mirror's or a warp zone's frame works all out itself, as does a
+  walk STAT OCCLUSION times, or with `DXE_WALK_AHEAD=0`. As the walk goes, the nodes the last walk visited next are fetched into
   the cache, four visits ahead a node's lines and its entry, two ahead its surface
   (`WalkAhead::Fetch`). A sky surface takes its rows from the workers as well, its spans appended
   to its sky zone's frame's (`BspClipper::CheckPortal` into an array), where each made an array
-  of its own, copied into the frame's: 1.8 ms of Liberty Island's frame on the Xbox 360.
+  of its own, copied into the frame's: 1.8 ms of Liberty Island's frame on the Xbox 360. A
+  portal's frame fills its grid but where the portal's spans show from bits each span marks,
+  in whatever order they came (`BspClipper::Setup`), where they were sorted by row and x0 each
+  frame; its grid's rows made at its first set-up, at the frame's size, where a portal's frame
+  made a 4K grid's 2,160 first; a span 8 bytes, its row 32 bits.
 - **The actors' places in the BSP**: a static actor, which does not move, is filed when the
   level sorts its actors (static first, as the original's), then a sixteenth of them a frame,
   in turn, should a script change one's look; only those with a render iterator are visited

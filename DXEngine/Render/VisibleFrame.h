@@ -134,8 +134,12 @@ private:
 
 	void SetupSceneFrame(const mat4& worldToView);
 	// The walk's geometry worked out ahead on the scene's workers, where the
-	// last walk of this frame's view gives its nodes
+	// last walk of this frame's view gives its nodes: the frame's own, or the
+	// one a kept frame lends its sky's frame (SkyAhead), which is made anew
+	// each time it is drawn
 	WalkAhead Ahead;
+	WalkAhead SkyAhead;
+	WalkAhead* AheadUsed = &Ahead;
 	// A sky surface's spans before its sky zone has a frame (ProcessNodeSurface)
 	Array<PortalSpan> SkySpans;
 	void StartMeshes();
