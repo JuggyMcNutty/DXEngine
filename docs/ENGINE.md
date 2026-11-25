@@ -756,6 +756,18 @@ The renderer's CPU work is lighter than Surreal Engine's:
   drawn).
 - **One-sided surfaces** seen from behind are skipped before the visibility test, and a
   surface's points are gathered only when a test needs them.
+- **The walk's geometry ahead** (`WalkAhead`): what of the visibility walk reads the view
+  alone, worked out on the scene's workers as the walk goes -- a node's box projected to its
+  rectangle (`BspClipper::ProjectBox`), a level polygon clipped, projected and each row's ends
+  found (`BspClipper::ProjectPolygon`) -- for the nodes the last walk of the view visited, in
+  its order, a polygon only where its node's box passed then and it faces the eye. The walk
+  takes each one that is ready, works any other out itself by the same functions, and makes
+  every test and fill of the grid itself (`BspClipper::TestBox`, `CheckSurface`), in its own
+  order, so that it decides as it would alone: checked beside the walk working all out itself,
+  every box and polygon taken the same, on the desktop and the Xbox 360. The main view's frame
+  and a ViewportWindow's, which the renderer keeps, have a last walk; a portal's or a mirror's
+  frame, made anew, works all out itself, as does a walk STAT OCCLUSION times, or with
+  `DXE_WALK_AHEAD=0`.
 - **The actors' places in the BSP**: a static actor, which does not move, is filed when the
   level sorts its actors (static first, as the original's), then a sixteenth of them a frame,
   in turn, should a script change one's look; only those with a render iterator are visited
