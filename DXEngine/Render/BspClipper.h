@@ -103,6 +103,10 @@ public:
 	bool IsPolygonVisible(const vec3* vertices, uint32_t count);
 
 	Array<PortalSpan> CheckPortal(const vec3* vertices, uint32_t count);
+	// The same spans appended to spans, the polygon's from its points or its
+	// rows worked out ahead: no array of them made and copied for each
+	void CheckPortal(const vec3* vertices, uint32_t count, Array<PortalSpan>& spans);
+	void CheckPortal(const PolygonRows& rows, uint32_t count, Array<PortalSpan>& spans);
 
 	// What of a polygon shows through the spans left, with nothing filled: a
 	// mover's mirror, which is no part of the BSP walk (VisibleFrame::
@@ -189,6 +193,8 @@ private:
 	vec4 PortalPlane = vec4(0.0f);
 
 	Array<PortalSpan> VisibleSpans;
+	// Where the spans collected go, VisibleSpans if none
+	Array<PortalSpan>* Collected = nullptr;
 	bool CollectSpans = false;
 	bool CollectOnly = false;
 
