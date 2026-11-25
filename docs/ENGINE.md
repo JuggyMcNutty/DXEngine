@@ -651,7 +651,9 @@ The renderer's CPU work is lighter than Surreal Engine's:
   frame, made anew, works all out itself, as does a walk STAT OCCLUSION times, or with
   `DXE_WALK_AHEAD=0`. As the walk goes, the nodes the last walk visited next are fetched into
   the cache, four visits ahead a node's lines and its entry, two ahead its surface
-  (`WalkAhead::Fetch`).
+  (`WalkAhead::Fetch`). A sky surface takes its rows from the workers as well, its spans appended
+  to its sky zone's frame's (`BspClipper::CheckPortal` into an array), where each made an array
+  of its own, copied into the frame's: 1.8 ms of Liberty Island's frame on the Xbox 360.
 - **The actors' places in the BSP**: a static actor, which does not move, is filed when the
   level sorts its actors (static first, as the original's), then a sixteenth of them a frame,
   in turn, should a script change one's look; only those with a render iterator are visited

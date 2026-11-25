@@ -136,6 +136,8 @@ private:
 	// The walk's geometry worked out ahead on the scene's workers, where the
 	// last walk of this frame's view gives its nodes
 	WalkAhead Ahead;
+	// A sky surface's spans before its sky zone has a frame (ProcessNodeSurface)
+	Array<PortalSpan> SkySpans;
 	void StartMeshes();
 	void FinishMeshes();
 	SoftwareWorkers* MeshWorkers = nullptr; // its phase begun, till FinishMeshes
