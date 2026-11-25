@@ -3,16 +3,20 @@
 #include "LightmapAtlas.h"
 #include "LightEffect.h"
 #include "Math/vec.h"
+#include "WholeFloats.h"
 #include <cstring>
 
 #ifdef __XSDK__
 // The RGBA32_F decoder's clamp, scale and rounding (the Vulkan device's
 // TextureUploader_RGBA32F_Decode), into the bytes B, G, R, A
 typedef uint32_t PageTexel;
+static inline float PageClamp(float v)
+{
+	return v < 0.0f ? 0.0f : (v > 1.0f ? 1.0f : v);
+}
 static inline uint8_t PageByte(float v)
 {
-	v = v < 0.0f ? 0.0f : (v > 1.0f ? 1.0f : v);
-	return (uint8_t)(v * 255.0f + 0.5f);
+	return (uint8_t)(PageClamp(v) * 255.0f + 0.5f);
 }
 static inline PageTexel ToPage(const vec4& c)
 {
@@ -21,9 +25,42 @@ static inline PageTexel ToPage(const vec4& c)
 	std::memcpy(&texel, bytes, sizeof(texel));
 	return texel;
 }
+
+// A run of a row's texels into the page: their channels' casts, four a
+// texel, stored eight texels at a time before any is read back
+// (CastsStored), the same bytes as ToPage's; read back each at once, they
+// made the core wait on memory at every channel, the page writes 0.8 ms of
+// Area 51's bunker's frame and 1.3 of Hong Kong's market's
+static void ToPageRow(PageTexel* line, const vec4* src, int count)
+{
+	for (int x = 0; x < count; x += 8)
+	{
+		int run = std::min(8, count - x);
+		int32_t whole[32];
+		for (int k = 0; k < run; k++)
+		{
+			const vec4& c = src[x + k];
+			whole[4 * k + 0] = (int32_t)(PageClamp(c.z) * 255.0f + 0.5f);
+			whole[4 * k + 1] = (int32_t)(PageClamp(c.y) * 255.0f + 0.5f);
+			whole[4 * k + 2] = (int32_t)(PageClamp(c.x) * 255.0f + 0.5f);
+			whole[4 * k + 3] = (int32_t)(PageClamp(c.w) * 255.0f + 0.5f);
+		}
+		CastsStored();
+		for (int k = 0; k < run; k++)
+		{
+			const uint8_t bytes[4] = { (uint8_t)whole[4 * k], (uint8_t)whole[4 * k + 1], (uint8_t)whole[4 * k + 2], (uint8_t)whole[4 * k + 3] };
+			std::memcpy(&line[x + k], bytes, sizeof(PageTexel));
+		}
+	}
+}
 #else
 typedef vec4 PageTexel;
 static inline const vec4& ToPage(const vec4& c) { return c; }
+static void ToPageRow(PageTexel* line, const vec4* src, int count)
+{
+	for (int x = 0; x < count; x++)
+		line[x] = src[x];
+}
 #endif
 
 LightmapAtlas::Place LightmapAtlas::Allocate(int width, int height)
@@ -95,8 +132,7 @@ void LightmapAtlas::Write(const Place& place, const UnrealMipmap& map, const Lig
 	{
 		PageTexel* line = dest + (size_t)(place.Y + y) * PageSize + place.X;
 		const vec4* srcline = src + (size_t)y * width;
-		for (int x = changed.x0; x < changed.x1; x++)
-			line[x] = ToPage(srcline[x]);
+		ToPageRow(line + changed.x0, srcline + changed.x0, changed.x1 - changed.x0);
 	}
 	written = { place.X + changed.x0, place.Y + changed.y0, place.X + changed.x1, place.Y + changed.y1 };
 

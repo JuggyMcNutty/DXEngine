@@ -465,7 +465,9 @@ By area, as the code stands. Each device's numbers are its port's, such as
   the blocks of 256 KB and more, mapped apart from it and given back as they are freed. Its
   light-map pages are 8-bit, B, G, R and A (`LightmapAtlas::PageFormat`), as its device
   uploads them, vulkan4xenon sampling no four floats: each texel clamped, scaled and rounded as
-  the device's decoder made it at each upload, a page 4 MiB where four floats take 16. A title
+  the device's decoder made it at each upload, a page 4 MiB where four floats take 16; a row's
+  casts to the bytes stored eight texels at a time before any is read back (`ToPageRow`,
+  `CastsStored`), where each read at once waited on its store. A title
   starts with no command line: the engine's words are the
   launch data the title that started it gave (DXLauncher's, its own RELAUNCH), else
   `DXEngine.args` beside it, one a line, a path's backslashes made slashes, which xsdk takes as
