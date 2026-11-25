@@ -87,18 +87,47 @@ namespace
 	};
 }
 
-ExpressionValue CallEvent(UObject* Context, EventName eventname, Array<ExpressionValue> args)
+// The event's function, where the object takes the event now: enabled,
+// an actor's level begun and the actor not being destroyed
+template<typename Name>
+static UFunction* TakenEvent(UObject* Context, const Name& name, const NameString& functionName)
 {
-	if (!Context->IsEventEnabled(eventname))
-		return ExpressionValue::NothingValue();
+	if (!Context->IsEventEnabled(name))
+		return nullptr;
 
 	if (auto actor = UObject::TryCast<UActor>(Context))
 	{
 		if (!actor->Level()->bBegunPlay() || actor->bDeleteMe())
-			return ExpressionValue::NothingValue();
+			return nullptr;
 	}
 
-	UFunction* func = FindEventFunction(Context, ToNameString(eventname));
+	return FindEventFunction(Context, functionName);
+}
+
+static ExpressionValue CallTaken(UFunction* func, UObject* Context, std::initializer_list<ExpressionValue> args)
+{
+	ScriptStatScope scope;
+	CallArguments callArgs(CallArguments::Room(func, args.size()));
+	for (const ExpressionValue& arg : args)
+		callArgs.push_back(ExpressionValue(arg));
+	return Frame::Call(func, Context, callArgs);
+}
+
+ExpressionValue CallEvent(UObject* Context, EventName eventname, std::initializer_list<ExpressionValue> args)
+{
+	UFunction* func = TakenEvent(Context, eventname, ToNameString(eventname));
+	return func ? CallTaken(func, Context, args) : ExpressionValue::NothingValue();
+}
+
+ExpressionValue CallEvent(UObject* Context, const NameString& name, std::initializer_list<ExpressionValue> args)
+{
+	UFunction* func = TakenEvent(Context, name, name);
+	return func ? CallTaken(func, Context, args) : ExpressionValue::NothingValue();
+}
+
+ExpressionValue CallEvent(UObject* Context, EventName eventname, Array<ExpressionValue> args)
+{
+	UFunction* func = TakenEvent(Context, eventname, ToNameString(eventname));
 	if (!func)
 		return ExpressionValue::NothingValue();
 	ScriptStatScope scope;
@@ -107,16 +136,7 @@ ExpressionValue CallEvent(UObject* Context, EventName eventname, Array<Expressio
 
 ExpressionValue CallEvent(UObject* Context, const NameString& name, Array<ExpressionValue> args)
 {
-	if (!Context->IsEventEnabled(name))
-		return ExpressionValue::NothingValue();
-
-	if (auto actor = UObject::TryCast<UActor>(Context))
-	{
-		if (!actor->Level()->bBegunPlay() || actor->bDeleteMe())
-			return ExpressionValue::NothingValue();
-	}
-
-	UFunction* func = FindEventFunction(Context, name);
+	UFunction* func = TakenEvent(Context, name, name);
 	if (!func)
 		return ExpressionValue::NothingValue();
 	ScriptStatScope scope;

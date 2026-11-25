@@ -1087,7 +1087,10 @@ where one inside does, so a draw reads no texel but its pixels'.
 
 DXEngine reworks Surreal Engine's `ExpressionEvaluator` and `Frame::Run` for speed: no
 `dynamic_cast` or heap allocation on the call path (parameters from `Properties`, functions and
-events found through `UClass::VirtualFunctionCache`); each expression node classified once
+events found through `UClass::VirtualFunctionCache`, an event's arguments a braced list on its
+caller's stack, copied into the call only when the object takes the event (`CallEvent`), where
+an `Array` of them was made on the heap at every call, each actor's `Tick` a frame among them:
+0.25 ms of the Xbox 360's frame); each expression node classified once
 (`ExpressionEvaluator::Classify`, `Expression::TypedKind`), so conditions, `&&` and `||`, the
 commonest operators (`UFunction::FastOperator`) and assignments to plain variables evaluate as
 plain values, not through an `ExpressionValue`; conditions, jumps, plain assignments, calls,
