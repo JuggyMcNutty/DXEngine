@@ -55,22 +55,17 @@ private:
 		int Node;
 		bool Passed;
 	};
-	// A node's slots in this walk: its box's, its polygon's, by this walk's id
-	struct NodeSlots
+	// A node of the level's: its box and its polygon as a worker made them,
+	// each ready for the walk whose id it holds. A worker writes them where
+	// the walk reads them, one line of the cache: a table of the visits'
+	// slots, made on the walk's thread before the workers began, took that
+	// thread 4 ms a frame on Liberty Island, its every entry a load the
+	// Xbox 360's core waited on memory for.
+	struct alignas(32) NodeEntry
 	{
-		uint32_t Walk = 0;
-		int32_t Box = -1;
-		int32_t Poly = -1;
-	};
-	struct BoxSlot
-	{
-		std::atomic<uint32_t> Ready{ 0 };
-		BspClipper::BoxRect Rect;
-	};
-	struct PolySlot
-	{
-		std::atomic<uint32_t> Ready{ 0 };
-		int32_t Node = -1;
+		std::atomic<uint32_t> BoxReady{ 0 };
+		std::atomic<uint32_t> PolyReady{ 0 };
+		BspClipper::BoxRect Box;
 		BspClipper::PolygonRows Rows;
 	};
 
@@ -97,13 +92,9 @@ private:
 	bool Mirror = false;
 	float Sample = 0.5f;
 
-	std::unique_ptr<NodeSlots[]> Map;
-	size_t MapSize = 0;
-	std::unique_ptr<BoxSlot[]> Boxes;
-	size_t BoxCapacity = 0;
-	std::unique_ptr<PolySlot[]> Polys;
-	size_t PolyCapacity = 0;
-	std::vector<int32_t> PolyFirst, PolyCount;
+	std::unique_ptr<NodeEntry[]> Entries;
+	size_t EntryCount = 0;
+	size_t LevelNodes = 0;
 
 	// The polygons' rows' ends, made by the workers in turn, each first into
 	// its thread's own scratch
