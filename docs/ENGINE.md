@@ -767,7 +767,9 @@ The renderer's CPU work is lighter than Surreal Engine's:
   every box and polygon taken the same, on the desktop and the Xbox 360. The main view's frame
   and a ViewportWindow's, which the renderer keeps, have a last walk; a portal's or a mirror's
   frame, made anew, works all out itself, as does a walk STAT OCCLUSION times, or with
-  `DXE_WALK_AHEAD=0`.
+  `DXE_WALK_AHEAD=0`. As the walk goes, the nodes the last walk visited next are fetched into
+  the cache, four visits ahead a node's lines and its entry, two ahead its surface
+  (`WalkAhead::Fetch`).
 - **The actors' places in the BSP**: a static actor, which does not move, is filed when the
   level sorts its actors (static first, as the original's), then a sixteenth of them a frame,
   in turn, should a script change one's look; only those with a render iterator are visited

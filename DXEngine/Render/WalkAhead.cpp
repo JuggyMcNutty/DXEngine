@@ -7,6 +7,7 @@
 #include "Packages/Engine/Resources/Level/UModel.h"
 #include "Engine.h"
 #include "Utils/Logger.h"
+#include "Utils/Prefetch.h"
 #include <algorithm>
 #include <cstdlib>
 #include <cstring>
@@ -195,6 +196,26 @@ void WalkAhead::Work(int chunk, int thread)
 				break;
 			poly = next;
 		}
+	}
+}
+
+void WalkAhead::Fetch(int node, int nearer) const
+{
+	if ((size_t)node < EntryCount)
+	{
+		const char* walked = (const char*)&Nodes[node];
+		const char* level = (const char*)&Model->Nodes[node];
+		DXE_PREFETCH(walked);
+		DXE_PREFETCH(walked + sizeof(BspNode) - 1);
+		DXE_PREFETCH(level);
+		DXE_PREFETCH(level + sizeof(BspNode) - 1);
+		DXE_PREFETCH(&Entries[node]);
+	}
+	if ((size_t)nearer < EntryCount)
+	{
+		int surf = Model->Nodes[nearer].Surf;
+		if (surf >= 0 && (size_t)surf < Model->Surfaces.size())
+			DXE_PREFETCH(&Model->Surfaces[surf]);
 	}
 }
 
