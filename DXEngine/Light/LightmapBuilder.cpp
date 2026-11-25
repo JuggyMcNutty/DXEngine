@@ -1,6 +1,7 @@
 
 #include "Precomp.h"
 #include "LightmapBuilder.h"
+#include "WholeFloats.h"
 #include "Engine.h"
 #include "Packages/Engine/UDXEngineClient.h"
 #include "Packages/Engine/Resources/UPalette.h"
@@ -360,20 +361,90 @@ void LightmapBuilder::AddLightContributionDX(UActor* light, const LightmapSpan* 
 	const LightmapRect& rect = lightRect;
 	int rectWidth = rect.x1 - rect.x0;
 
+	// A light over few texels, each worked out from its illumination as it
+	// comes: the table below would cost it more than it saves
+	size_t lightTexels = 0;
+	for (size_t s = 0; s < count; s++)
+		lightTexels += spans[s].x1 - spans[s].x0;
+	if (lightTexels < 256)
+	{
+		for (size_t s = 0; s < count; s++)
+		{
+			const LightmapSpan& span = spans[s];
+			const float* src = illuminationmap.data() + span.y * width + span.x0;
+			vec3* dest = lightcolors.data() + span.y * width + span.x0;
+			int index = (span.y - rect.y0) * rectWidth + (span.x0 - rect.x0);
+			for (int x = span.x0; x < span.x1; x++, src++, dest++, index++)
+			{
+				int i = std::clamp((int)(*src + 0.5f), 0, 255);
+				if (waver != 0.0f)
+					i = std::max((int)(i * (1.0f - waver + waver * randoms[index & 255]) - 0.5f), 0);
+				dest->r = std::min(dest->r + (float)std::min<int64_t>((i * scaleR) >> 16, 127), 127.0f);
+				dest->g = std::min(dest->g + (float)std::min<int64_t>((i * scaleG) >> 16, 127), 127.0f);
+				dest->b = std::min(dest->b + (float)std::min<int64_t>((i * scaleB) >> 16, 127), 127.0f);
+			}
+		}
+		return;
+	}
+
+	// Over more, the light's table: what a texel of each illumination it can
+	// take adds to each channel, made once and read from then on. Each of a
+	// texel's casts between the integer and floating-point registers made the
+	// Xbox 360's core wait on memory, four a texel, where a light took 1.6%
+	// of Area 51's bunker's frame: now the casts to whole numbers are stored
+	// a run of eight at a time before any is read back (CastsStored), and the
+	// casts back are the table's (WholeFloat), the same values. A dimmed
+	// texel's illumination stays under 256, its draw at most 1.
+	float addR[256], addG[256], addB[256];
+	for (int i = 0; i < 256; i++)
+	{
+		addR[i] = WholeFloat[(int)std::min<int64_t>((i * scaleR) >> 16, 127)];
+		addG[i] = WholeFloat[(int)std::min<int64_t>((i * scaleG) >> 16, 127)];
+		addB[i] = WholeFloat[(int)std::min<int64_t>((i * scaleB) >> 16, 127)];
+	}
+
 	for (size_t s = 0; s < count; s++)
 	{
 		const LightmapSpan& span = spans[s];
 		const float* src = illuminationmap.data() + span.y * width + span.x0;
 		vec3* dest = lightcolors.data() + span.y * width + span.x0;
 		int index = (span.y - rect.y0) * rectWidth + (span.x0 - rect.x0);
-		for (int x = span.x0; x < span.x1; x++, src++, dest++, index++)
+		int texels = span.x1 - span.x0;
+		for (int x = 0; x < texels; x += 8)
 		{
-			int i = std::clamp((int)(*src + 0.5f), 0, 255);
+			int run = std::min(8, texels - x);
+			int32_t whole[8];
+			int lit[8];
+			for (int k = 0; k < run; k++)
+				whole[k] = (int32_t)(src[x + k] + 0.5f);
+			CastsStored();
+			for (int k = 0; k < run; k++)
+				lit[k] = std::clamp((int)whole[k], 0, 255);
 			if (waver != 0.0f)
-				i = std::max((int)(i * (1.0f - waver + waver * randoms[index & 255]) - 0.5f), 0);
-			dest->r = std::min(dest->r + (float)std::min<int64_t>((i * scaleR) >> 16, 127), 127.0f);
-			dest->g = std::min(dest->g + (float)std::min<int64_t>((i * scaleG) >> 16, 127), 127.0f);
-			dest->b = std::min(dest->b + (float)std::min<int64_t>((i * scaleB) >> 16, 127), 127.0f);
+			{
+				for (int k = 0; k < run; k++)
+					whole[k] = (int32_t)(WholeFloat[lit[k]] * (1.0f - waver + waver * randoms[(index + x + k) & 255]) - 0.5f);
+				CastsStored();
+				for (int k = 0; k < run; k++)
+					lit[k] = std::max((int)whole[k], 0);
+			}
+			for (int k = 0; k < run; k++)
+			{
+				vec3& texel = dest[x + k];
+				int i = lit[k];
+				if (i < 256)
+				{
+					texel.r = std::min(texel.r + addR[i], 127.0f);
+					texel.g = std::min(texel.g + addG[i], 127.0f);
+					texel.b = std::min(texel.b + addB[i], 127.0f);
+				}
+				else
+				{
+					texel.r = std::min(texel.r + (float)std::min<int64_t>((i * scaleR) >> 16, 127), 127.0f);
+					texel.g = std::min(texel.g + (float)std::min<int64_t>((i * scaleG) >> 16, 127), 127.0f);
+					texel.b = std::min(texel.b + (float)std::min<int64_t>((i * scaleB) >> 16, 127), 127.0f);
+				}
+			}
 		}
 	}
 }

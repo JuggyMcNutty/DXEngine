@@ -728,7 +728,14 @@ The renderer's CPU work is lighter than Surreal Engine's:
 - **Light maps** are lit only where a light reaches; a map whose animating or moving lights
   changed is built, converted and uploaded again only where they reach, now or at its last
   build, each light's shadows unpacked only there (`LightmapBuilder::FindAddedLights`,
-  `TextureInfo::UpdateWidth`).
+  `TextureInfo::UpdateWidth`). A light over 256 texels or more adds to the map through a table
+  of its own, what each illumination from 0 to 255 adds to each channel, made once a light, its
+  texels' casts to whole numbers stored eight at a time before any is read back
+  (`CastsStored`), the table's values and a shadow's texels a table's floats of the whole
+  numbers (`WholeFloat`): the Xbox 360's core moves a value between its integer and
+  floating-point registers through memory, each read waiting on its store, four times a texel
+  where the cast was each texel's. The same values; a large light's texels a quarter faster on
+  the desktop, and Area 51's bunker's frame some 0.5 ms shorter on the Xbox 360.
 - **The light tree** and each surface's lights that can move are kept while no light changes,
   the level's surfaces' apart from each mover's, with the map it last drew.
 - **Fog maps** take only the fog lights a line of sight from the eye to them can cross (their

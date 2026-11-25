@@ -820,6 +820,7 @@ set(DXCOMMON_SOURCES
 	DXEngine/Light/Shadowmap.h
 	DXEngine/Light/FogmapBuilder.cpp
 	DXEngine/Light/FogmapBuilder.h
+	DXEngine/Light/WholeFloats.h
 	DXEngine/UI/WidgetResourceData.cpp
 	DXEngine/UI/WidgetResourceData.h
 	DXEngine/UI/ErrorWindow/ErrorWindow.cpp
