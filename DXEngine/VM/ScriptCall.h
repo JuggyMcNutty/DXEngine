@@ -1,5 +1,7 @@
 #pragma once
 
+#include <initializer_list>
+
 #include "ExpressionValue.h"
 
 class UObject;
@@ -38,8 +40,14 @@ enum class EventName
 	MaxEventNameValue // Why isn't this part of C++ after 40+ years of people doing this in both C and C++?
 };
 
-ExpressionValue CallEvent(UObject* Context, EventName name, Array<ExpressionValue> args = {});
-ExpressionValue CallEvent(UObject* Context, const NameString& name, Array<ExpressionValue> args = {});
+// The event's arguments a braced list, kept on the caller's stack and made
+// the call's only when the object takes the event: as an Array they were
+// made on the heap for every call, the actors' Tick each frame among them,
+// an event the object has no function for too
+ExpressionValue CallEvent(UObject* Context, EventName name, std::initializer_list<ExpressionValue> args = {});
+ExpressionValue CallEvent(UObject* Context, const NameString& name, std::initializer_list<ExpressionValue> args = {});
+ExpressionValue CallEvent(UObject* Context, EventName name, Array<ExpressionValue> args);
+ExpressionValue CallEvent(UObject* Context, const NameString& name, Array<ExpressionValue> args);
 
 UFunction* FindEventFunction(UObject* Context, const NameString& name);
 
