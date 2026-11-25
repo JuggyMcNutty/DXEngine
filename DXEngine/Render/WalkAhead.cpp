@@ -71,74 +71,15 @@ void WalkAhead::Begin(VisibleFrame* frame)
 	Frame = frame;
 	Model = model;
 	Nodes = engine->Level->Collision.LineNodes().data();
+	LevelNodes = levelNodes;
 	Mirror = frame->MirrorFlag;
 	Sample = frame->Clipper.PixelSampleNow();
 	if (++WalkID == 0)
 		WalkID = 1;
-
-	if (MapSize != levelNodes)
+	if (EntryCount != levelNodes)
 	{
-		Map.reset(new NodeSlots[levelNodes]);
-		MapSize = levelNodes;
-	}
-	size_t visits = Last.size();
-	if (BoxCapacity < visits)
-	{
-		BoxCapacity = visits + visits / 2;
-		Boxes.reset(new BoxSlot[BoxCapacity]);
-	}
-	PolyFirst.resize(visits);
-	PolyCount.resize(visits);
-
-	// Each visit a box slot, if its node has a box, and a slot for each
-	// polygon its plane holds that the walk will give the clipper, where its
-	// box passed: the level's own, the movers' filed ones left to the walk
-	auto eachPolygon = [&](int node, auto&& take)
-	{
-		for (int poly = node;;)
-		{
-			if ((size_t)poly < levelNodes && Faces(model, model->Nodes[poly], frame->ViewLocation))
-				take(poly);
-			int next = Nodes[poly].Plane;
-			if (next < 0)
-				break;
-			poly = next;
-		}
-	};
-	size_t polys = 0;
-	for (const Visit& visit : Last)
-	{
-		if (visit.Passed)
-			eachPolygon(visit.Node, [&](int) { polys++; });
-	}
-	if (PolyCapacity < polys)
-	{
-		PolyCapacity = polys + polys / 2 + 64;
-		Polys.reset(new PolySlot[PolyCapacity]);
-	}
-	int32_t slot = 0;
-	for (size_t i = 0; i < visits; i++)
-	{
-		const Visit& visit = Last[i];
-		NodeSlots& slots = Map[visit.Node];
-		if (slots.Walk != WalkID)
-			slots = { WalkID, -1, -1 };
-		if (Nodes[visit.Node].RenderBound != -1)
-			slots.Box = (int32_t)i;
-		PolyFirst[i] = slot;
-		if (visit.Passed)
-		{
-			eachPolygon(visit.Node, [&](int poly)
-			{
-				NodeSlots& polySlots = Map[poly];
-				if (polySlots.Walk != WalkID)
-					polySlots = { WalkID, -1, -1 };
-				polySlots.Poly = slot;
-				Polys[slot].Node = poly;
-				slot++;
-			});
-		}
-		PolyCount[i] = slot - PolyFirst[i];
+		Entries.reset(new NodeEntry[levelNodes]);
+		EntryCount = levelNodes;
 	}
 
 	// Room for the rows' ends the last walk's polygons took, and more
@@ -159,7 +100,7 @@ void WalkAhead::Begin(VisibleFrame* frame)
 	}
 
 	Stop.store(false, std::memory_order_relaxed);
-	int chunks = (int)((visits + ChunkNodes - 1) / ChunkNodes);
+	int chunks = (int)((Last.size() + ChunkNodes - 1) / ChunkNodes);
 	workers->Begin(chunks, [this](int chunk, int thread) { Work(chunk, thread); });
 	Active = true;
 }
@@ -204,57 +145,71 @@ void WalkAhead::Work(int chunk, int thread)
 	{
 		if (Stop.load(std::memory_order_relaxed))
 			return;
-		const BspNode& node = Nodes[Last[i].Node];
+		int visited = Last[i].Node;
+		const BspNode& node = Nodes[visited];
 		if (node.RenderBound != -1)
 		{
-			BoxSlot& box = Boxes[i];
-			box.Rect = clipper.ProjectBox(Model->Bounds[node.RenderBound]);
-			box.Ready.store(WalkID, std::memory_order_release);
+			NodeEntry& entry = Entries[visited];
+			entry.Box = clipper.ProjectBox(Model->Bounds[node.RenderBound]);
+			entry.BoxReady.store(WalkID, std::memory_order_release);
 		}
-		for (int32_t s = PolyFirst[i], end = s + PolyCount[i]; s < end; s++)
+		if (!Last[i].Passed)
+			continue;
+
+		// The level's polygons on its plane the walk will give the clipper,
+		// where its box passed then; the movers' filed ones left to the walk
+		for (int poly = visited;;)
 		{
-			PolySlot& poly = Polys[s];
-			const BspNode& polyNode = Model->Nodes[poly.Node];
-			int count = polyNode.NumVertices;
-			const BspVert* v = &Model->Vertices[polyNode.VertPool];
-			for (int j = 0; j < count; j++)
-				points[Mirror ? count - 1 - j : j] = Model->Points[v[j].Vertex];
-			clipper.ProjectPolygon(points, (uint32_t)count, Sample, poly.Rows, scratch);
-			if (poly.Rows.RasterAccepts)
+			if ((size_t)poly < LevelNodes && Faces(Model, Model->Nodes[poly], Frame->ViewLocation))
 			{
-				// Its ends where the walk reads them; none left, the walk
-				// works the polygon out itself
-				size_t need = 2 * (size_t)(poly.Rows.BottomY - poly.Rows.TopY);
-				size_t at = EndsUsed.fetch_add(need, std::memory_order_relaxed);
-				if (at + need > EndsCapacity)
-					continue;
-				int32_t* ends = Ends.get() + at;
-				std::memcpy(ends, scratch, need * sizeof(int32_t));
-				poly.Rows.Ends = ends;
+				const BspNode& polyNode = Model->Nodes[poly];
+				NodeEntry& entry = Entries[poly];
+				int count = polyNode.NumVertices;
+				const BspVert* v = &Model->Vertices[polyNode.VertPool];
+				for (int j = 0; j < count; j++)
+					points[Mirror ? count - 1 - j : j] = Model->Points[v[j].Vertex];
+				clipper.ProjectPolygon(points, (uint32_t)count, Sample, entry.Rows, scratch);
+				bool ready = true;
+				if (entry.Rows.RasterAccepts)
+				{
+					// Its ends where the walk reads them; none left, the walk
+					// works the polygon out itself
+					size_t need = 2 * (size_t)(entry.Rows.BottomY - entry.Rows.TopY);
+					size_t at = EndsUsed.fetch_add(need, std::memory_order_relaxed);
+					if (at + need <= EndsCapacity)
+					{
+						int32_t* ends = Ends.get() + at;
+						std::memcpy(ends, scratch, need * sizeof(int32_t));
+						entry.Rows.Ends = ends;
+					}
+					else
+					{
+						ready = false;
+					}
+				}
+				if (ready)
+					entry.PolyReady.store(WalkID, std::memory_order_release);
 			}
-			poly.Ready.store(WalkID, std::memory_order_release);
+			int next = Nodes[poly].Plane;
+			if (next < 0)
+				break;
+			poly = next;
 		}
 	}
 }
 
 const BspClipper::BoxRect* WalkAhead::Box(int node) const
 {
-	if (!Active || (size_t)node >= MapSize)
+	if (!Active || (size_t)node >= EntryCount)
 		return nullptr;
-	const NodeSlots& slots = Map[node];
-	if (slots.Walk != WalkID || slots.Box < 0)
-		return nullptr;
-	const BoxSlot& box = Boxes[slots.Box];
-	return box.Ready.load(std::memory_order_acquire) == WalkID ? &box.Rect : nullptr;
+	const NodeEntry& entry = Entries[node];
+	return entry.BoxReady.load(std::memory_order_acquire) == WalkID ? &entry.Box : nullptr;
 }
 
 const BspClipper::PolygonRows* WalkAhead::Polygon(int node) const
 {
-	if (!Active || (size_t)node >= MapSize)
+	if (!Active || (size_t)node >= EntryCount)
 		return nullptr;
-	const NodeSlots& slots = Map[node];
-	if (slots.Walk != WalkID || slots.Poly < 0)
-		return nullptr;
-	const PolySlot& poly = Polys[slots.Poly];
-	return poly.Ready.load(std::memory_order_acquire) == WalkID ? &poly.Rows : nullptr;
+	const NodeEntry& entry = Entries[node];
+	return entry.PolyReady.load(std::memory_order_acquire) == WalkID ? &entry.Rows : nullptr;
 }
