@@ -41,7 +41,11 @@ public:
 	void Visited(int node, bool passed)
 	{
 		if (Recording)
+		{
 			This.push_back({ node, passed });
+			if (Active && This.size() + FetchVisits < Last.size())
+				Fetch(Last[This.size() + FetchVisits].Node, Last[This.size() + FetchVisits / 2].Node);
+		}
 	}
 
 	// A node's box, a level polygon's rows, ready; else none, for the walk
@@ -71,8 +75,13 @@ private:
 
 	void Work(int chunk, int thread);
 	static bool Faces(UModel* model, const BspNode& node, const vec4& eye);
+	// The nodes the walk is likely to visit soon, as the last walk went on:
+	// the farther one's lines fetched into the cache while the walk works on
+	// the ones before, and the nearer one's surface, its node fetched by now,
+	// each a load the Xbox 360's core would wait on memory for
+	void Fetch(int node, int nearer) const;
 
-	enum { ChunkNodes = 8 };
+	enum { ChunkNodes = 8, FetchVisits = 4 };
 
 	std::vector<Visit> Last, This;
 	bool Recording = false;
