@@ -2,6 +2,7 @@
 #include "Precomp.h"
 #include "Shadowmap.h"
 #include "LightEffect.h"
+#include "WholeFloats.h"
 #include "Math/vec.h"
 #include "Packages/Engine/Resources/Level/UModel.h"
 #include "Engine.h"
@@ -41,7 +42,9 @@ void Shadowmap::LoadDX(const uint8_t* bits, int pitch, const LightmapRect& rect)
 	// takes its first bit again to the left of the map and its last byte's
 	// last bit to the right (the bits past the width are the stored
 	// padding); the first and last rows stand for the rows beyond them,
-	// but a map of one row gets nothing from below.
+	// but a map of one row gets nothing from below. A texel's value, under
+	// 255, is the float table's (WholeFloat), where its cast made the Xbox
+	// 360's core wait on memory at each texel.
 	auto bit = [&](int x, int y) -> int
 	{
 		x = clamp(x, 0, pitch * 8 - 1);
@@ -59,7 +62,7 @@ void Shadowmap::LoadDX(const uint8_t* bits, int pitch, const LightmapRect& rect)
 			int value = row(x, y, 40, 64) + row(x, std::max(y - 1, 0), 24, 40);
 			if (height > 1)
 				value += row(x, std::min(y + 1, height - 1), 24, 40);
-			dest[x] = (float)value;
+			dest[x] = WholeFloat[value];
 		}
 	}
 }
