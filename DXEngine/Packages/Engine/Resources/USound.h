@@ -1,5 +1,7 @@
 #pragma once
 
+#include "Audio/AudioSource.h"
+
 #include "Packages/Core/UObject.h"
 
 class AudioLoopInfo
@@ -46,8 +48,11 @@ public:
 	NameString Format;
 	Array<uint8_t> Data;
 
-	// The decoded samples, only while GetSound hands them to the device.
+	// The decoded samples, only while GetSound hands them to the device; an
+	// MP3's decoder in their place, which the device's mixer decodes from
+	// as the sound plays (GalaxySample::decoder)
 	Array<float> samples;
+	std::unique_ptr<AudioSource> stream;
 	bool decoded = false;
 	bool held = false;          // handed to the audio device, which may let go of it
 	float duration = 0.0f;

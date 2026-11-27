@@ -221,10 +221,27 @@ Array<float> USound::Decode()
 	// A count past 256 M floats (a gigabyte) is no sound of the game's
 	if ((size_t)source->GetSamples() * channels > ((size_t)1 << 28))
 		Exception::Throw("Sound too large");
+	frequency = source->GetFrequency();
+
+	// An MP3 is not decoded here: the mixer decodes it as it plays, as
+	// Galaxy decodes one into its ring (galaxy-dll.md, Playing a sound),
+	// its length its decoder's count of frames, which a whole decode of
+	// each of the stock game's 10,080 MP3s reaches exactly. Decoded whole
+	// at a line's start, its speech took the Xbox 360's engine thread some
+	// 13 ms a second of it, 227 ms for an 18-second line, the game halted
+	// meanwhile.
+	if (Format == "mp3" || Format == "mp2")
+	{
+		duration = (float)source->GetSamples() / (float)frequency;
+		loopInfo = AudioLoopInfo();
+		eightBit = false;
+		frames = (uint64_t)std::max(source->GetSamples(), 0);
+		stream = std::move(source);
+		return decoded;
+	}
+
 	decoded.resize((size_t)source->GetSamples() * channels);
 	decoded.resize(source->ReadSamples(decoded.data(), decoded.size()));
-
-	frequency = source->GetFrequency();
 	duration = decoded.size() / (float)channels / (float)frequency;
 
 	loopInfo.Looped = source->bIsLooped;
@@ -256,6 +273,7 @@ void USound::GetSound()
 		held = true;
 	}
 	samples = Array<float>();
+	stream.reset();
 }
 
 float USound::GetDuration()

@@ -67,6 +67,7 @@ bool GalaxyMixer::Read(int channel, uint64_t frame, int16_t* frames, int count)
 	if (!voice.playing)
 		return false;
 	const GalaxySample& sample = *voice.sample;
+	DecodeTo(sample, frame + (uint64_t)std::max(count, 0));
 	for (int i = 0; i < count; i++)
 		frames[i] = frame + i < sample.frames ? sample.data[(frame + i) * sample.channels] : 0;
 	return true;
@@ -258,9 +259,42 @@ static bool Past(uint64_t position, uint64_t frame)
 	return (position >> 16) > frame || ((position >> 16) == frame && (position & 0xffff) != 0);
 }
 
+// An MP3's frames decoded to that one at least, and 2,048 past it, where its
+// data has them: its 16-bit frames as a whole decode's were, each float's
+// sample times 32,768, rounded and held to 16 bits. Data the decoder ends
+// before its count stays zeros.
+void GalaxyMixer::DecodeTo(const GalaxySample& sample, uint64_t frame)
+{
+	if (!sample.decoder || frame <= sample.decoded)
+		return;
+	uint64_t want = std::min(sample.frames, std::max(frame, sample.decoded) + 2048);
+	int channels = sample.channels;
+	while (sample.decoder && sample.decoded < want)
+	{
+		size_t count = (size_t)std::min<uint64_t>(want - sample.decoded, 2048) * channels;
+		decodeBuffer.resize(count);
+		size_t got = sample.decoder->ReadSamples(decodeBuffer.data(), count) / channels * channels;
+		int16_t* out = sample.data.data() + sample.decoded * channels;
+		for (size_t i = 0; i < got; i++)
+			out[i] = (int16_t)std::clamp((int)std::lround(decodeBuffer[i] * 32768.0f), -32768, 32767);
+		sample.decoded += got / channels;
+		if (got < count)
+		{
+			sample.decoder.reset();
+			sample.decoded = sample.frames;
+		}
+	}
+	if (sample.decoded >= sample.frames)
+		sample.decoder.reset();
+}
+
 void GalaxyMixer::MixVoice(Voice& voice, float* dry, float* send, int frames)
 {
 	const GalaxySample& sample = *voice.sample;
+	// What the block reaches decoded first: its frames at the voice's step,
+	// the next frame for the last one's interpolation, and a ring's turns
+	if (sample.decoder)
+		DecodeTo(sample, (voice.position >> 16) + (((uint64_t)voice.step * (uint64_t)frames) >> 16) + 64);
 
 	// Each side's gain, and the reverb's at the voice's reverb level of 127
 	// in 128; a sound behind with UseSurround plays centred, its right side

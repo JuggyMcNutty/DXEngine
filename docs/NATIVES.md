@@ -2958,8 +2958,9 @@ output chosen during play is followed on windows-x86_64, the output opened
 again on it, as the original's follows it there; elsewhere the desktop's
 sound server moves the stream itself.
 
-An MP3 sound, the game's speech among them, is held decoded whole for the
-mixer, where Galaxy decodes one into a ring as it plays: past 32 MB of them,
+An MP3 sound, the game's speech among them, is decoded as it plays, a little
+ahead of its voice, as Galaxy decodes one into a ring, but kept decoded for
+the mixer where Galaxy's ring turns over: past 32 MB of them,
 some six minutes of distinct speech, those played longest ago are let go of
 and decoded again at their next play, as at their first, an internal method
 with the same sound ([objects and memory](ENGINE.md#objects-and-memory)).
