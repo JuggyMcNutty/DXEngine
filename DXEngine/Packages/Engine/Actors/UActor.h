@@ -420,6 +420,14 @@ public:
 		uint8_t Phase = 0;
 		int LastUpdate = -1;
 		int LastCheck = -1;
+		// What a light map's lookup asks of the light, taken at its check,
+		// once a frame (LightSystem::CheckLight): its properties do not
+		// change while the frame draws, as the check's own stamp has it
+		bool Animates = false;      // LightmapBuilder::LightAnimates
+		bool OmniBump = false;      // LE_OmniBumpMap
+		bool Dynamic = false;       // bDynamicLight
+		bool SpecialLit = false;    // bSpecialLit
+		bool IsStatic = false;      // bStatic
 		int LightmapCheckCounter = -1;
 		// A flickering light's draw, 0 to 1, and the lights' step it was
 		// drawn at (LightSystem::BeginFrame)
