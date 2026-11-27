@@ -67,6 +67,11 @@ void VulkanDevice::CreateAllocator()
 	allocinfo.device = device;
 	allocinfo.instance = Instance->Instance;
 	allocinfo.preferredLargeHeapBlockSize = 64 * 1024 * 1024;
+#ifdef __XSDK__
+	// The Xbox 360's blocks 8 MB, VMA's small heap's taken as a large one's
+	// (vk_mem_alloc.cpp's VMA_SMALL_HEAP_MAX_SIZE)
+	allocinfo.preferredLargeHeapBlockSize = 8 * 1024 * 1024;
+#endif
 	if (vmaCreateAllocator(&allocinfo, &allocator) != VK_SUCCESS)
 		VulkanError("Unable to create allocator");
 }
