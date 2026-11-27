@@ -329,7 +329,24 @@ TextureInfo LightSystem::GetLightmap(UModel* model, int lightmapIndex, const Coo
 			lmtexture->Format = TextureFormat::RGBA32_F;
 			lmtexture->Mip.Width = Builder.Width();
 			lmtexture->Mip.Height = Builder.Height();
-			lmtexture->Mip.Data.resize((size_t)lmtexture->Mip.Width * lmtexture->Mip.Height * sizeof(vec4));
+			// Its place in a shared page found now, at its first build: a map
+			// with a page is built into the scratch map and written there,
+			// its own texels not kept, the page holding them (four floats a
+			// texel, some 16 MB of a level's maps; on the Xbox 360 the title's
+			// memory ran out as Liberty Island was explored, bugs.md ENG.62).
+			// One too large for a page keeps its own, which are drawn.
+			lmtexture->AtlasPlace = Atlas.Allocate(lmtexture->Mip.Width, lmtexture->Mip.Height);
+			if (lmtexture->AtlasPlace.Page < 0)
+				lmtexture->Mip.Data.resize((size_t)lmtexture->Mip.Width * lmtexture->Mip.Height * sizeof(vec4));
+		}
+		UnrealMipmap& lmmip = lmtexture->AtlasPlace.Page >= 0 ? BuildScratch : lmtexture->Mip;
+		if (&lmmip == &BuildScratch)
+		{
+			BuildScratch.Width = lmtexture->Mip.Width;
+			BuildScratch.Height = lmtexture->Mip.Height;
+			size_t bytes = (size_t)BuildScratch.Width * BuildScratch.Height * sizeof(vec4);
+			if (BuildScratch.Data.size() < bytes)
+				BuildScratch.Data.resize(bytes);
 		}
 
 		if (keptMover)
@@ -344,7 +361,7 @@ TextureInfo LightSystem::GetLightmap(UModel* model, int lightmapIndex, const Coo
 			// last built -- the kept static map, the lights over it -- and only
 			// that part is converted and uploaded. A mover's map is built
 			// whole.
-			bool partial = !mover && lmtexture->LastStaticUpdate == lastStaticUpdate && lmtexture->StaticLightColors.size() == (size_t)Builder.Width() * Builder.Height();
+			bool partial = !mover && lmtexture->LastStaticUpdate == lastStaticUpdate && lmtexture->StaticLightColors.size() == (size_t)Builder.Width() * Builder.Height() * 3;
 			if (partial)
 			{
 				updated = Builder.AddedLightsRect();
@@ -367,7 +384,6 @@ TextureInfo LightSystem::GetLightmap(UModel* model, int lightmapIndex, const Coo
 			Builder.AddLights(model, lightmapIndex);
 		}
 
-		UnrealMipmap& lmmip = lmtexture->Mip;
 		const vec3* pixels = Builder.Pixels();
 		// Deus Ex's maps are the original's bytes, up to 127: a 255th each,
 		// which the light map's doubling on the screen makes D3DDrv's 2/255
@@ -394,22 +410,16 @@ TextureInfo LightSystem::GetLightmap(UModel* model, int lightmapIndex, const Coo
 	}
 	lmtexture->AskedFrame = FrameCounter;
 
-	// The map's place in a shared page, found when it is first built at its
-	// size: what changed written there, and the page drawn in its stead, at
-	// the map's place (LightmapAtlas). A map too large for a page is drawn
-	// as it is.
-	if (bRealtimeChanged && lmtexture->AtlasPlace.Page < 0)
-	{
-		lmtexture->AtlasPlace = Atlas.Allocate(lmtexture->Mip.Width, lmtexture->Mip.Height);
-		if (lmtexture->AtlasPlace.Page >= 0)
-			updated = { 0, 0, lmtexture->Mip.Width, lmtexture->Mip.Height };
-	}
+	// The map's place in a shared page, found when it was first built at
+	// its size: what changed written there from the scratch map it was just
+	// built into, and the page drawn in its stead, at the map's place
+	// (LightmapAtlas). A map too large for a page is drawn as it is.
 	const LightmapAtlas::Place& place = lmtexture->AtlasPlace;
 	if (place.Page >= 0)
 	{
 		LightmapRect written;
 		if (bRealtimeChanged)
-			Atlas.Write(place, lmtexture->Mip, updated, written);
+			Atlas.Write(place, BuildScratch, updated, written);
 
 		TextureInfo texinfo;
 		texinfo.bRealtimeChanged = !written.Empty();
@@ -465,7 +475,7 @@ void LightSystem::BuildKeptMoverMap(UModel* model, int lightmapIndex, const Coor
 	if (map.StaticFlush != FlushCount)
 		map.ShapePlaces.clear();
 	bool keptStatic = map.StaticFlush == FlushCount && map.LastStaticUpdate == lastStaticUpdate &&
-		map.StaticLightColors.size() == (size_t)Builder.Width() * Builder.Height();
+		map.StaticLightColors.size() == (size_t)Builder.Width() * Builder.Height() * 3;
 
 	Builder.CalcWorldLocations(whole);
 	if (keptStatic)
@@ -533,7 +543,7 @@ void LightSystem::CountMaps(int& items, size_t& fresh, size_t& stale) const
 		if (!texture)
 			return;
 		items++;
-		size_t bytes = texture->Mip.Data.size() + texture->StaticLightColors.size() * sizeof(vec3);
+		size_t bytes = texture->Mip.Data.size() + texture->StaticLightColors.size();
 		if (texture->AskedFrame == FrameCounter)
 			fresh += bytes;
 		else

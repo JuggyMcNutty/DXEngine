@@ -65,19 +65,50 @@ void LightmapBuilder::SetAmbientLight(UZoneInfo* zoneActor)
 	std::fill(lightcolors.begin(), lightcolors.begin() + (size_t)width * height, bytes);
 }
 
-void LightmapBuilder::LoadStaticLight(const Array<vec3>& staticLightColors, const LightmapRect& rect)
+void LightmapBuilder::LoadStaticLight(const Array<uint8_t>& staticLightColors, const LightmapRect& rect)
 {
 	for (int y = rect.y0; y < rect.y1; y++)
 	{
 		size_t offset = (size_t)y * width + rect.x0;
-		std::memcpy(lightcolors.data() + offset, staticLightColors.data() + offset, (rect.x1 - rect.x0) * sizeof(vec3));
+		const uint8_t* src = staticLightColors.data() + offset * 3;
+		vec3* dest = lightcolors.data() + offset;
+		for (int x = 0, count = rect.x1 - rect.x0; x < count; x++)
+			dest[x] = vec3(WholeFloat[src[3 * x]], WholeFloat[src[3 * x + 1]], WholeFloat[src[3 * x + 2]]);
 	}
 }
 
-void LightmapBuilder::SaveStaticLight(Array<vec3>& staticLightColors)
+void LightmapBuilder::SaveStaticLight(Array<uint8_t>& staticLightColors)
 {
-	staticLightColors.resize(width * height);
-	std::memcpy(staticLightColors.data(), lightcolors.data(), width * height * sizeof(vec3));
+	size_t count = (size_t)width * height;
+	staticLightColors.resize(count * 3);
+	uint8_t* dest = staticLightColors.data();
+	const vec3* src = lightcolors.data();
+	// Eight texels' casts stored before any is read back (CastsStored), as
+	// the Xbox 360's core moves each through memory
+	for (size_t i = 0; i < count; i += 8)
+	{
+		size_t run = std::min<size_t>(8, count - i);
+		int32_t whole[24];
+		for (size_t k = 0; k < run; k++)
+		{
+			whole[3 * k] = (int32_t)src[i + k].r;
+			whole[3 * k + 1] = (int32_t)src[i + k].g;
+			whole[3 * k + 2] = (int32_t)src[i + k].b;
+		}
+		CastsStored();
+		for (size_t k = 0; k < run * 3; k++)
+			dest[i * 3 + k] = (uint8_t)whole[k];
+	}
+#ifdef DXE_CHECK_STATIC_LIGHT
+	for (size_t i = 0; i < count; i++)
+	{
+		for (float v : { src[i].r, src[i].g, src[i].b })
+		{
+			if (!(v >= 0.0f && v <= 127.0f && v == (float)(int)v))
+				Exception::Throw("A static light map's texel is no whole number of 0 to 127: " + std::to_string(v));
+		}
+	}
+#endif
 }
 
 void LightmapBuilder::AddStaticLights(UModel* model, int lightMap, bool staticOnly)

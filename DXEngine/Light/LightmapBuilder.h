@@ -49,8 +49,12 @@ public:
 	// brightness (render-dll.md, light maps).
 	static bool ShapeChanges(UActor* light);
 
-	void LoadStaticLight(const Array<vec3>& staticLightColors, const LightmapRect& rect);
-	void SaveStaticLight(Array<vec3>& staticLightColors);
+	// The static map kept as bytes, three a texel: each texel's channels
+	// are whole numbers of 0 to 127 (SetAmbientLight's floor of the zone's
+	// light, AddLightContributionDX's whole additions held to 127), which a
+	// byte holds exactly
+	void LoadStaticLight(const Array<uint8_t>& staticLightColors, const LightmapRect& rect);
+	void SaveStaticLight(Array<uint8_t>& staticLightColors);
 
 	int Width() const { return width; }
 	int Height() const { return height; }

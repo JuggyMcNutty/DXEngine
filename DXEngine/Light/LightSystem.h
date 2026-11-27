@@ -29,7 +29,10 @@ struct LightmapTexture
 	int LastDynamicUpdate = -1;
 	// The moving lights it was built with, as a set (LightSystem::GetLightmap)
 	uint64_t MovingLightSet = 0;
-	Array<vec3> StaticLightColors;
+	// The static map's texels, red, green and blue, each a whole number of
+	// 0 to 127 as the builder makes it (LightmapBuilder::SaveStaticLight):
+	// held as bytes, the same numbers, a quarter of the floats' memory
+	Array<uint8_t> StaticLightColors;
 
 	// Where the lights added over the static map reached when it was last
 	// built: outside it, the map is the static map
@@ -176,6 +179,10 @@ public:
 	void SetLevel(ULevel* level);
 
 	TextureInfo GetMoverLightmap(UMover* mover, const Poly& poly, UZoneInfo* zoneActor, UModel* model);
+	// A map built is written into this, then into its page, and not kept:
+	// the page holds it (LightmapAtlas). Only a map too large for a page
+	// keeps its own texels, which are drawn.
+	UnrealMipmap BuildScratch;
 	TextureInfo GetLevelLightmap(BspSurface& surface, UZoneInfo* zoneActor, UModel* model);
 
 	TextureInfo GetMoverFogmap(UMover* mover, const Poly& poly, UZoneInfo* zoneActor, UModel* model);
