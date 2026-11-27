@@ -475,6 +475,21 @@ public:
 			float DrawScale = 0.0f;
 			BBox Box;
 		} MeshBox;
+		// The occlusion proxy's render box (VisibleFrame's MeshRenderBox) and
+		// what it was made from, as MeshBox's: the same mesh, place,
+		// pre-pivot, turn, draw scale, particles flag, animation and frame of
+		// it giving the same box; none while Mesh is null
+		struct
+		{
+			UMesh* Mesh = nullptr;
+			vec3 Location, PrePivot;
+			int Pitch = 0, Yaw = 0, Roll = 0;
+			float DrawScale = 0.0f;
+			float AnimFrame = 0.0f;
+			NameString AnimSequence;
+			bool Particles = false;
+			BBox Box;
+		} ProxyBox;
 	} BspInfo;
 
 	// Tweening animation state: where the tween began, as offsets into the

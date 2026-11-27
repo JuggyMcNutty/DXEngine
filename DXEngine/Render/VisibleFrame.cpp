@@ -3,6 +3,7 @@
 #include "Utils/Prefetch.h"
 #include "RenderDevice/Software/SoftwareWorkers.h"
 #include "VisibleFrame.h"
+#include <cstring>
 #include <tuple>
 #include "RenderSubsystem.h"
 #include "RenderDevice/RenderDevice.h"
@@ -215,7 +216,48 @@ bool VisibleFrame::HasMoverMirror(const UMover* mover, const Poly* poly) const
 // animation's frame and the next, or the whole mesh's while it is not
 // animating, scaled -- by 1.5 for particles --, grown by a unit and turned
 // and placed as the actor.
+static BBox MakeMeshRenderBox(UActor* actor, UMesh* mesh);
+
+// The box again while what it is made from is the same, bit for bit, as most
+// actors stand still from frame to frame and from one frame of a scene to the
+// next: each of a scene's frames made every mesh's box, 295 a frame on
+// Liberty Island, from its animation's frames and its turn's sines and
+// cosines. An actor's candidate is made on one thread alone, so its kept box
+// is
 static BBox MeshRenderBox(UActor* actor, UMesh* mesh)
+{
+	auto& kept = actor->BspInfo.ProxyBox;
+	const vec3& location = actor->Location();
+	const vec3& prePivot = actor->PrePivot();
+	const Rotator& rotation = actor->Rotation();
+	float drawScale = actor->DrawScale();
+	float animFrame = actor->AnimFrame();
+	const NameString& animSequence = actor->AnimSequence();
+	bool particles = actor->bParticles();
+	if (kept.Mesh == mesh && std::memcmp(&kept.Location, &location, sizeof(vec3)) == 0 &&
+		std::memcmp(&kept.PrePivot, &prePivot, sizeof(vec3)) == 0 && kept.Pitch == rotation.Pitch &&
+		kept.Yaw == rotation.Yaw && kept.Roll == rotation.Roll &&
+		std::memcmp(&kept.DrawScale, &drawScale, sizeof(float)) == 0 &&
+		std::memcmp(&kept.AnimFrame, &animFrame, sizeof(float)) == 0 &&
+		kept.AnimSequence == animSequence && kept.Particles == particles)
+	{
+		return kept.Box;
+	}
+	kept.Box = MakeMeshRenderBox(actor, mesh);
+	kept.Mesh = mesh;
+	kept.Location = location;
+	kept.PrePivot = prePivot;
+	kept.Pitch = rotation.Pitch;
+	kept.Yaw = rotation.Yaw;
+	kept.Roll = rotation.Roll;
+	kept.DrawScale = drawScale;
+	kept.AnimFrame = animFrame;
+	kept.AnimSequence = animSequence;
+	kept.Particles = particles;
+	return kept.Box;
+}
+
+static BBox MakeMeshRenderBox(UActor* actor, UMesh* mesh)
 {
 	BBox local = mesh->BoundingBox;
 	const MeshAnimSeq* seq = nullptr;

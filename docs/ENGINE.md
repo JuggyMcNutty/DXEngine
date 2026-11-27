@@ -793,7 +793,11 @@ The renderer's CPU work is lighter than Surreal Engine's:
   gone through once a scene, at its first frame, the sky's and the mirrors' frames taking them
   (`RenderSubsystem::ProxyCandidates`), a hidden actor passed over on that flag first and the
   actors ahead fetched into the cache; the level's actors in runs and each frame's rectangles
-  on the scene's workers, what they find taken up in the level's order.
+  on the scene's workers, what they find taken up in the level's order. A mesh's render box is
+  kept with the actor while what it is made from is the same bit for bit -- its mesh, place,
+  pre-pivot, turn, draw scale, particles flag, animation and frame of it
+  (`BspInfo.ProxyBox`) --, where each of a scene's frames made every one again: Liberty
+  Island's 295 a frame, its rectangles 0.50 ms on the Xbox 360 where 0.78.
 - **Movers' mirrors**: each frame looks only at the movers with a mirrored face, found with the
   static actors (`RenderSubsystem::MirrorMovers`).
 - **The level's lights** each frame (`LightSystem::BeginFrame`): found among its actors in runs
