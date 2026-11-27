@@ -738,6 +738,11 @@ The renderer's CPU work is lighter than Surreal Engine's:
   floating-point registers through memory, each read waiting on its store, four times a texel
   where the cast was each texel's. The same values; a large light's texels a quarter faster on
   the desktop, and Area 51's bunker's frame some 0.5 ms shorter on the Xbox 360.
+  A map's lookup, each frame for each surface drawn, reads what it asks of each light -- whether
+  it animates, is LE_OmniBumpMap, bDynamicLight, bSpecialLit or bStatic -- from what the light's
+  check takes once a frame (`LightSystem::CheckLight`), where each surface read the actor's
+  properties again, each a miss in the cache: none changes while the frame draws. Liberty
+  Island's lookups 1.67 ms a frame on the Xbox 360 where 2.05.
 - **The light tree** and each surface's lights that can move are kept while no light changes,
   the level's surfaces' apart from each mover's, with the map it last drew.
 - **Fog maps** take only the fog lights a line of sight from the eye to them can cross (their

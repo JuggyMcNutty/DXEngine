@@ -216,16 +216,18 @@ TextureInfo LightSystem::GetLightmap(UModel* model, int lightmapIndex, const Coo
 			for (int lightindex = 0; lightlist[lightindex] != nullptr; lightindex++)
 			{
 				UActor* light = lightlist[lightindex];
+				// Its flags taken once a frame, at its check
 				CheckLight(light);
-				bool animates = LightmapBuilder::LightAnimates(light) || (keptMover && !light->bStatic());
-				if (light->LightEffect() == LE_OmniBumpMap)
+				const auto& info = light->Light;
+				bool animates = info.Animates || (keptMover && !info.IsStatic);
+				if (info.OmniBump)
 				{
-					if (!light->bDynamicLight() && (noDynamicLights || !animates))
+					if (!info.Dynamic && (noDynamicLights || !animates))
 						lastStaticUpdate = std::max(lastStaticUpdate, light->Light.LastUpdate);
 				}
-				else if (light->bDynamicLight())
+				else if (info.Dynamic)
 				{
-					if (!noDynamicLights && light->bSpecialLit() == specialLit)
+					if (!noDynamicLights && info.SpecialLit == specialLit)
 					{
 						lastDynamicUpdate = std::max(lastDynamicUpdate, light->Light.LastUpdate);
 						TempDynLightList.push_back(light);
@@ -256,9 +258,9 @@ TextureInfo LightSystem::GetLightmap(UModel* model, int lightmapIndex, const Coo
 				if (light->Light.LightmapCheckCounter != checkCounter)
 				{
 					light->Light.LightmapCheckCounter = checkCounter;
-					if (light->bSpecialLit() == specialLit && light->LightEffect() != LE_OmniBumpMap)
+					CheckLight(light);
+					if (light->Light.SpecialLit == specialLit && !light->Light.OmniBump)
 					{
-						CheckLight(light);
 						lastDynamicUpdate = std::max(lastDynamicUpdate, light->Light.LastUpdate);
 						TempDynLightList.push_back(light);
 					}
@@ -561,6 +563,11 @@ void LightSystem::CheckLight(UActor* light)
 		return;
 
 	light->Light.LastCheck = FrameCounter;
+	light->Light.Animates = LightmapBuilder::LightAnimates(light);
+	light->Light.OmniBump = light->LightEffect() == LE_OmniBumpMap;
+	light->Light.Dynamic = light->bDynamicLight();
+	light->Light.SpecialLit = light->bSpecialLit();
+	light->Light.IsStatic = light->bStatic();
 
 	vec3 location = light->Location();
 	float radius = light->WorldLightRadius();
