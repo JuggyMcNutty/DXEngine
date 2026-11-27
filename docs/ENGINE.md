@@ -801,7 +801,12 @@ The renderer's CPU work is lighter than Surreal Engine's:
   the edge texel, as `D3DDrv`'s does though it wraps, and the border gives the anisotropic
   filter the same past them; a map too large for a page is drawn on its own. The surface is
   given the page at the map's place (its pan moved by it), which the devices draw as any
-  texture, and a map's change is sent as a part of its page. The opaque surfaces are drawn by
+  texture, and a map's change is sent as a part of its page. A map with a page keeps no texels
+  of its own: each build is written into one scratch map, then into its page, and its static
+  part is kept as bytes, three a texel, the builder's whole numbers of 0 to 127 exactly. Kept as
+  floats, a map's own copy and its static part held some 48 MB of Liberty Island's maps when the
+  whole island had been seen, and the Xbox 360's title ran out of memory as it was explored. The
+  opaque surfaces are drawn by
   zone, texture and light map ([draw order](NATIVES.md#draw-order-and-movers)), so a run of one
   texture and one page is one batch where descriptor indexing is missing (the Smart Pro's).
 - **Meshes**: a LOD mesh's each vertex animated, lit and fogged once a draw, a plain mesh's
