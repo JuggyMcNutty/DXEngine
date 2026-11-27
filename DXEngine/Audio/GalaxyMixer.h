@@ -5,13 +5,14 @@
 #include <memory>
 #include <mutex>
 #include <vector>
+#include "AudioSource.h"
 
 struct ReverbSettings;
 
 // A sound as Galaxy's mixer holds it: 16-bit frames, zeros past the end.
 struct GalaxySample
 {
-	std::vector<int16_t> data;      // interleaved when stereo
+	mutable std::vector<int16_t> data;  // interleaved when stereo
 	int channels = 1;
 	uint64_t frames = 0;
 	int rate = 0;
@@ -19,6 +20,16 @@ struct GalaxySample
 	uint64_t loopStart = 0;
 	uint64_t loopEnd = 0;           // the first frame not in the loop
 	bool ringed = false;            // played from a ring its decoder fills: an MP3, a 16-bit stereo sound
+
+	// An MP3 is decoded as it plays, a few thousand frames ahead of its
+	// voices, on the mixer's thread under its lock (GalaxyMixer::DecodeTo):
+	// data has room for every frame from the start, zeros past what is
+	// decoded, and decoded counts the frames written, the lead's among them.
+	// The decoder goes once it has run out; with none, data is whole. So a
+	// line's start costs the engine's thread no decode of the whole line,
+	// some 13 ms a second of speech on the Xbox 360.
+	mutable std::unique_ptr<AudioSource> decoder;
+	mutable uint64_t decoded = 0;
 };
 
 // Galaxy.dll's sample mixer and zone reverb, as Deus Ex's sounds play
@@ -108,6 +119,7 @@ private:
 	void SetPitch(Voice& voice, float pitch);
 	void FillRing(Voice& voice);
 	void MixVoice(Voice& voice, float* dry, float* send, int frames);
+	void DecodeTo(const GalaxySample& sample, uint64_t frame);
 	void RunReverb(float* dry, const float* send, int frames);
 
 	std::mutex mutex;
@@ -120,4 +132,5 @@ private:
 	float reverbKey[15] = {};
 	Reverb reverb;
 	std::vector<float> sendBuffer;
+	std::vector<float> decodeBuffer;
 };

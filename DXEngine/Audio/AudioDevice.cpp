@@ -143,12 +143,23 @@ public:
 		sample->channels = std::max(sound->channels, 1);
 		sample->ringed = sound->Format == "mp3" || sound->Format == "mp2" || (sample->channels == 2 && !sound->eightBit);
 		size_t lead = sample->ringed ? 4096 : 0;
-		sample->frames = lead + sound->samples.size() / sample->channels;
+		// An MP3 comes as its decoder, which the mixer decodes from as it
+		// plays (GalaxySample::decoder): room for its frames, the lead's
+		// zeros decoded already
+		sample->frames = lead + (sound->stream ? (size_t)sound->frames : sound->samples.size() / sample->channels);
 		sample->rate = sound->frequency;
 		sample->data.resize((sample->frames + 2) * sample->channels);
-		int16_t* frames = sample->data.data() + lead * sample->channels;
-		for (size_t i = 0, count = (sample->frames - lead) * sample->channels; i < count; i++)
-			frames[i] = (int16_t)std::clamp((int)std::lround(sound->samples[i] * 32768.0f), -32768, 32767);
+		if (sound->stream)
+		{
+			sample->decoder = std::move(sound->stream);
+			sample->decoded = lead;
+		}
+		else
+		{
+			int16_t* frames = sample->data.data() + lead * sample->channels;
+			for (size_t i = 0, count = (sample->frames - lead) * sample->channels; i < count; i++)
+				frames[i] = (int16_t)std::clamp((int)std::lround(sound->samples[i] * 32768.0f), -32768, 32767);
+		}
 		sample->looped = sound->loopInfo.Looped;
 		sample->loopStart = lead + sound->loopInfo.LoopStart;
 		sample->loopEnd = lead + sound->loopInfo.LoopEnd;
