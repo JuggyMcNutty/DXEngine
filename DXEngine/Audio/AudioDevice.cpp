@@ -776,8 +776,16 @@ public:
 	};
 	std::unordered_map<USound*, HeldSound> mixedSounds;
 	// 32 MB, some six minutes of the game's speech, each line some 94 KB a
-	// second decoded against its MP3's 6 KB
+	// second decoded against its MP3's 6 KB. On the Xbox 360 8 MB, some
+	// ninety seconds: its title's 480 MB ran out at a speech's decoding in
+	// UNATCO HQ after a long session (bugs.md ENG.69), and a line let go of
+	// is decoded again as it plays, no more than its first play cost
+	// (GalaxyMixer::DecodeTo)
+#ifdef __XSDK__
+	static constexpr size_t MaxMp3Bytes = (size_t)8 << 20;
+#else
 	static constexpr size_t MaxMp3Bytes = (size_t)32 << 20;
+#endif
 	size_t heldMp3Bytes = 0;
 	uint64_t useClock = 0;
 	uint64_t lastUpdateUse = 0;
