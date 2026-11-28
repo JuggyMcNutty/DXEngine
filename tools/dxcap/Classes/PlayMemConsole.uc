@@ -24,6 +24,14 @@ var config float TourStep;
 // Each Shots-th node shot, the HUD hidden: two builds' tours compared
 var config int Shots;
 
+// A session as the owner played it (bugs.md ENG.69): the island toured
+// for Stay seconds, a quick save, the quick load, toured again, then
+// UNATCO HQ opened and held for HQStay seconds, the memory over it all
+var config bool Session;
+var config float HQStay;
+var int SessionStep;
+var float SessionTime;
+
 var NavigationPoint Next;
 var int Visited;
 var bool bShotDue;
@@ -55,6 +63,29 @@ function string MapOf(PlayerPawn P)
 	return U;
 }
 
+function SessionTick(PlayerPawn P, float Delta)
+{
+	local SaveHelper S;
+
+	SessionTime += Delta;
+	if (SessionStep == 0 && StepTime > 1.0)
+	{
+		Log("DXPLAYMEM: session: the quick save");
+		S = P.Spawn(class'SaveHelper', P);
+		S.Slot = -1;
+		S.Description = DeusExPlayer(P).QuickSaveGameTitle;
+		SessionStep = 1;
+		StepTime = 0;
+	}
+	else if (SessionStep == 1 && StepTime > 6.0)
+	{
+		Log("DXPLAYMEM: session: LoadGame -1");
+		SessionStep = 2;
+		StepTime = 0;
+		P.ConsoleCommand("LoadGame -1");
+	}
+}
+
 event Tick(float Delta)
 {
 	local PlayerPawn P;
@@ -78,6 +109,31 @@ event Tick(float Delta)
 	if (DXP == None)
 		return;
 
+	if (Phase == 3)
+	{
+		SessionTick(P, Delta);
+		// The load gives the island again from its start
+		if (SessionStep == 2 && CurrentMap ~= "01_NYC_UNATCOIsland" && MapTime > 3.0 && MapTime < 6.0)
+		{
+			Log("DXPLAYMEM: session: loaded, touring again");
+			SessionStep = 3;
+			Next = None;
+			Visited = 0;
+			Steps = 0;
+			Phase = 2;
+		}
+		return;
+	}
+	if (Phase == 4)
+	{
+		if (CurrentMap ~= "01_NYC_UNATCOHQ" && MapTime > HQStay)
+		{
+			Log("DXPLAYMEM: session: HQ held " $ MapTime $ " s, exiting");
+			P.ConsoleCommand("exit");
+			Phase = 9;
+		}
+		return;
+	}
 	if (Phase == 0 && MapTime > 3.0)
 	{
 		Log("DXPLAYMEM: ShowIntro(True)");
@@ -111,7 +167,21 @@ event Tick(float Delta)
 				Next = Next.nextNavigationPoint;
 			if (Next == None || MapTime > Stay)
 			{
-				Log("DXPLAYMEM: toured " $ Visited $ " nodes, done at " $ MapTime $ ", exiting");
+				Log("DXPLAYMEM: toured " $ Visited $ " nodes, done at " $ MapTime);
+				if (Session && SessionStep >= 3)
+				{
+					Log("DXPLAYMEM: session: opening 01_NYC_UNATCOHQ");
+					P.ConsoleCommand("open 01_NYC_UNATCOHQ");
+					Phase = 4;
+					return;
+				}
+				if (Session)
+				{
+					Phase = 3;
+					StepTime = 0;
+					return;
+				}
+				Log("DXPLAYMEM: exiting");
 				P.ConsoleCommand("exit");
 				Phase = 9;
 				return;
@@ -153,4 +223,5 @@ defaultproperties
 	Stay=90.0
 	Every=4
 	TourStep=1.5
+	HQStay=240.0
 }
