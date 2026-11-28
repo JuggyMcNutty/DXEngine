@@ -336,6 +336,177 @@ void VisibleMesh::SetupMeshTextures(UActor* actor, UMesh* mesh)
 	engine->render->Mesh.envmap = envmap;
 }
 
+// Which of the mesh's slots SetupMeshTextures fills, and whether it finds an
+// environment map, as it finds them, from the same properties: nothing
+// brought up to date, a worker's (MeshPrep)
+uint32_t VisibleMesh::MeshTextureMask(UActor* actor, UMesh* mesh, bool& envmap)
+{
+	UTexture* sprite = nullptr;
+	if (UPlayerPawn* viewer = UObject::TryCast<UPlayerPawn>(engine->viewport->Actor()))
+		sprite = viewer->Sprite();
+
+	uint32_t mask = 0;
+	for (int i = 0; i < (int)mesh->Textures.size() && i < 32; i++)
+	{
+		UTexture* tex = actor->GetMultiskin(i);
+		if (!tex)
+		{
+			tex = (i != 0) ? mesh->Textures[i] : nullptr;
+			if (!tex)
+				tex = actor->Skin();
+			if (!tex)
+				tex = mesh->Textures[i];
+		}
+		if (sprite)
+			tex = sprite;
+		if (tex)
+			mask |= 1u << i;
+	}
+	envmap = sprite || actor->Texture() || (actor->Region().Zone && actor->Region().Zone->EnvironmentMap()) ||
+		actor->Level()->EnvironmentMap() || mask != 0;
+	return mask;
+}
+
+// DXE_MESH_FACES: 0, every draw goes through its faces itself; check, each
+// draw that could take the faces worked out ahead goes through them both
+// ways, the batches compared, bit for bit, and each that differs logged
+// (MeshFacesCheck), the draw's own drawn
+int VisibleMesh::FacesMode()
+{
+	static const int mode = []
+	{
+		const char* value = std::getenv("DXE_MESH_FACES");
+		if (value && std::strcmp(value, "0") == 0)
+			return 0;
+		if (value && std::strcmp(value, "check") == 0)
+			return 2;
+		return 1;
+	}();
+	return mode;
+}
+
+namespace
+{
+	struct CapturedBatch
+	{
+		UTexture* Texture;
+		uint32_t Flags;
+		Array<GouraudVertex> Vertices;
+	};
+	Array<CapturedBatch>* FacesCapture = nullptr;
+	Array<CapturedBatch> CheckAhead, CheckOwn;
+	bool CheckAheadTranslucent = false;
+	bool Checking = false;
+	struct FacesCheckStats { long Draws = 0, Same = 0, Differ = 0; } FacesCheck;
+
+	bool SameBatches(const Array<CapturedBatch>& a, const Array<CapturedBatch>& b)
+	{
+		if (a.size() != b.size())
+			return false;
+		for (size_t i = 0; i < a.size(); i++)
+		{
+			if (a[i].Texture != b[i].Texture || a[i].Flags != b[i].Flags || a[i].Vertices.size() != b[i].Vertices.size())
+				return false;
+			if (!a[i].Vertices.empty() && std::memcmp(a[i].Vertices.data(), b[i].Vertices.data(), a[i].Vertices.size() * sizeof(GouraudVertex)) != 0)
+				return false;
+		}
+		return true;
+	}
+}
+
+// A draw's faces as DrawLodMeshFaceDX goes through them, from those worked
+// out ahead: each face's texture taken and its batch begun as there, a face
+// that faces away taking its texture before it is passed over, each corner
+// placed, moved out by the fatness and lit as there
+bool VisibleMesh::DrawPreparedFaces(VisibleFrame* frame, ULodMesh* mesh, const MeshPrep& prepared, const VertexLight& vertexLight, float fatness, uint32_t polyFlags, MeshPass pass)
+{
+	auto& panel = engine->render->PanelStats;
+	const auto& textures = engine->render->Mesh.textures;
+	UTexture* envmap = engine->render->Mesh.envmap;
+	const Array<CachedMeshVertex>& vertices = prepared.Vertices;
+	const vec3 unlitLight(vertexLight.UnlitLevel);
+	const vec3 viewer = frame->ViewLocation.xyz();
+
+	TextureInfo texinfo;
+	UTexture* texinfoTexture = nullptr;
+	float uscale = 1.0f, vscale = 1.0f;
+	faceBatch.clear();
+	uint32_t batchFlags = 0;
+	auto drawBatch = [&]()
+	{
+		if (!faceBatch.empty())
+		{
+			if (FacesCapture)
+				FacesCapture->push_back({ texinfoTexture, batchFlags, faceBatch });
+			else
+			{
+				frame->Device->DrawGouraudTriangles(&frame->Frame, texinfo, faceBatch.data(), (int)(faceBatch.size() / 3), batchFlags);
+				panel.MeshPolys += (int)(faceBatch.size() / 3);
+			}
+			faceBatch.clear();
+		}
+	};
+
+	for (const PreparedFace& pf : prepared.Faces)
+	{
+		bool translucent = (pf.Flags & PreparedFace::Translucent) != 0;
+		if ((pass == MeshPass::Opaque && translucent) || (pass == MeshPass::Translucent && !translucent))
+			continue;
+
+		const MeshMaterial& material = mesh->Materials[pf.Material];
+		uint32_t renderflags = material.PolyFlags | polyFlags;
+		UTexture* tex = material.TextureIndex >= 0 && (size_t)material.TextureIndex < mesh->Textures.size() ? textures[material.TextureIndex] : nullptr;
+		if (!tex || (renderflags & PF_Environment))
+			tex = envmap;
+		renderflags |= tex->PolyFlags() & PF_Masked;
+
+		uint32_t drawFlags = renderflags;
+		if (tex != texinfoTexture || drawFlags != batchFlags)
+			drawBatch();
+		if (tex != texinfoTexture)
+		{
+			texinfo = {};
+			// Captured, the texture's change left for the draw's own
+			bool modified = tex->TextureModified;
+			engine->render->UpdateTextureInfo(texinfo, tex);
+			if (FacesCapture)
+				tex->TextureModified = modified;
+			texinfoTexture = tex;
+			uscale = (texinfo.Texture ? texinfo.USize * texinfo.UScale : 256) * (1.0f / 256.0f);
+			vscale = (texinfo.Texture ? texinfo.VSize * texinfo.VScale : 256) * (1.0f / 256.0f);
+		}
+		if (pf.Flags & PreparedFace::Culled)
+			continue;
+
+		GouraudVertex corners[3];
+		for (int i = 0; i < 3; i++)
+		{
+			const CachedMeshVertex& c = vertices[pf.Vertex[i]];
+			corners[i].Point = c.Point;
+			if (fatness != 0.0f)
+				corners[i].Point += c.Normal * fatness;
+			corners[i].UV = { pf.U[i] * uscale, pf.V[i] * vscale };
+			corners[i].Fog = vec4(0.0f);
+			corners[i].Light = (pf.Flags & (PreparedFace::Unlit << i)) ? unlitLight : c.PrepLight;
+		}
+		if (renderflags & PF_Environment)
+		{
+			for (int i = 0; i < 3; i++)
+			{
+				vec3 p = reflect(normalize(corners[i].Point - viewer), vertices[pf.Vertex[i]].Normal);
+				corners[i].UV = { (p.x + 1.0f) * 128.0f * uscale, (p.y + 1.0f) * 128.0f * vscale };
+			}
+		}
+
+		faceBatch.push_back(corners[0]);
+		faceBatch.push_back(corners[1]);
+		faceBatch.push_back(corners[2]);
+		batchFlags = drawFlags;
+	}
+	drawBatch();
+	return pass == MeshPass::Opaque && prepared.NeedTranslucent;
+}
+
 void VisibleMesh::FindAttachmentPoints(ULodMesh* mesh, const mat4& ObjectToWorld, const int* vertexOffsets, float t0, float t1)
 {
 	for (const MeshFace& face : mesh->SpecialFaces)
@@ -971,6 +1142,40 @@ bool VisibleMesh::DrawLodMeshFaceDX(VisibleFrame* frame, UActor* actor, UActor* 
 
 	bool needTranslucentPass = false;
 
+	// A check's draw that ended early compares nothing
+	Checking = false;
+	// The faces worked out ahead (MeshPrep::Faces), while the flags and the
+	// texture slots the draw finds are those the prep found them with: the
+	// textures, the batches and the device's calls alone, in the faces'
+	// order, as the draw below makes them
+	if (prepared && prepared->FacesReady && !timed && !Wire && prepared->PolyFlags == polyFlags && mesh->Textures.size() <= 32)
+	{
+		const auto& textures = engine->render->Mesh.textures;
+		UTexture* envmap = engine->render->Mesh.envmap;
+		uint32_t mask = 0;
+		for (size_t i = 0; i < mesh->Textures.size(); i++)
+		{
+			if (textures[i])
+				mask |= 1u << i;
+		}
+		if (mask == prepared->TextureMask && (envmap != nullptr) == prepared->HasEnvMap)
+		{
+			if (FacesMode() == 1)
+				return DrawPreparedFaces(frame, mesh, *prepared, vertexLight, fatness, polyFlags, pass);
+			if (FacesMode() == 2)
+			{
+				// Gone through ahead's way into CheckAhead, then this draw's own
+				// way, drawn, into CheckOwn, compared at its end
+				CheckAhead.clear();
+				CheckOwn.clear();
+				FacesCapture = &CheckAhead;
+				CheckAheadTranslucent = DrawPreparedFaces(frame, mesh, *prepared, vertexLight, fatness, polyFlags, pass);
+				FacesCapture = nullptr;
+				Checking = true;
+			}
+		}
+	}
+
 	// Faces share their vertices, and a vertex's place, normal and light
 	// depend only on the vertex this draw (the light also on whether it is
 	// unlit, below): each is worked out once a draw, in the cache.
@@ -1328,6 +1533,102 @@ bool VisibleMesh::DrawLodMeshFaceDX(VisibleFrame* frame, UActor* actor, UActor* 
 			c.PrepLight = vertexLight.GetVertexLight(point, c.Normal, false);
 			c.Prepared = true;
 		}
+
+		// The faces a draw goes through, as the draw below goes through
+		// them: those it passes over left out, each kept one's corners, its
+		// pass, whether it faces away, and which corners an unlit face in
+		// view before it has made unlit (TakenUnlit, cleared after), the same
+		// in every pass, an unlit face marking its corners in whichever pass
+		MeshPrep& prep = *PrepareInto;
+		prep.Faces.clear();
+		prep.NeedTranslucent = false;
+		prep.PolyFlags = polyFlags;
+		bool facesOk = mesh->Textures.size() <= 32;
+		if (facesOk)
+			prep.TextureMask = MeshTextureMask(actor, mesh, prep.HasEnvMap);
+		size_t prepFace = (size_t)-1;
+		for (const MeshFace& face : faces)
+		{
+			prepFace++;
+			if (!facesOk)
+				break;
+			if (lodActive && mesh->FaceLevel[prepFace] > lodBudget)
+				continue;
+			if (face.MaterialIndex >= mesh->Materials.size())
+				continue;
+			if (face.Indices[0] >= mesh->Wedges.size() || face.Indices[1] >= mesh->Wedges.size() || face.Indices[2] >= mesh->Wedges.size())
+				continue;
+			const MeshMaterial& material = mesh->Materials[face.MaterialIndex];
+			if (material.PolyFlags & PF_Invisible)
+				continue;
+			uint32_t renderflags = material.PolyFlags | polyFlags;
+			bool hasTexture = material.TextureIndex >= 0 && (size_t)material.TextureIndex < mesh->Textures.size() && ((prep.TextureMask >> material.TextureIndex) & 1);
+			if (!hasTexture || (renderflags & PF_Environment))
+				hasTexture = prep.HasEnvMap;
+			if (!hasTexture)
+				continue;
+			bool unlit = !!(renderflags & PF_Unlit);
+			bool twosided = !!(renderflags & PF_TwoSided);
+			bool isTranslucent = (renderflags & (PF_Translucent | PF_Modulated | PF_Highlighted)) != 0;
+			if (isTranslucent)
+				prep.NeedTranslucent = true;
+
+			PreparedFace pf;
+			pf.Material = face.MaterialIndex;
+			pf.Flags = isTranslucent ? PreparedFace::Translucent : 0;
+			GouraudVertex corners[3];
+			for (int i = 0; i < 3 && facesOk; i++)
+			{
+				uint16_t wedgeIndex = cornerWedge(face.Indices[i]);
+				const MeshWedge& wedge = mesh->Wedges[wedgeIndex];
+				size_t vindex = cornerIndex(wedge.Vertex);
+				// A corner past the cache (a hand-made mesh's): the draw
+				// works its faces out itself
+				if (vindex >= vertexCache.size() || vertexCache[vindex].Generation != generation)
+				{
+					facesOk = false;
+					break;
+				}
+				pf.Vertex[i] = (uint32_t)vindex;
+				corners[i].Point = vertexCache[vindex].Point;
+				pf.U[i] = wedge.U;
+				pf.V[i] = wedge.V;
+				uint16_t morphTarget = lodMorph && (int)wedge.Vertex > lodMorphStart && wedge.Vertex < mesh->CollapsePointThus.size() ? mesh->CollapsePointThus[wedge.Vertex] : 0;
+				if (morphTarget != 0)
+				{
+					float morphT = std::min((float)((int)wedge.Vertex - lodMorphStart) * lodMorphScale, 1.0f);
+					uint16_t targetWedgeIndex = mesh->CollapseWedgeThus[wedgeIndex];
+					if (targetWedgeIndex != wedgeIndex && targetWedgeIndex < mesh->Wedges.size())
+					{
+						const MeshWedge& targetWedge = mesh->Wedges[targetWedgeIndex];
+						if (targetWedge.U != wedge.U || targetWedge.V != wedge.V)
+						{
+							pf.U[i] = (uint8_t)(int)(((double)targetWedge.U - (double)wedge.U) * morphT + (double)wedge.U);
+							pf.V[i] = (uint8_t)(int)(((double)targetWedge.V - (double)wedge.V) * morphT + (double)wedge.V);
+						}
+					}
+				}
+			}
+			if (!facesOk)
+				break;
+			if (!twosided && !FacesEye(corners, eye))
+				pf.Flags |= PreparedFace::Culled;
+			else if (unlit && FaceInView(frame->Frame, corners))
+			{
+				for (int i = 0; i < 3; i++)
+					vertexCache[pf.Vertex[i]].TakenUnlit = true;
+			}
+			for (int i = 0; i < 3; i++)
+			{
+				if (unlit || vertexCache[pf.Vertex[i]].TakenUnlit)
+					pf.Flags |= PreparedFace::Unlit << i;
+			}
+			prep.Faces.push_back(pf);
+		}
+		for (CachedMeshVertex& c : vertexCache)
+			c.TakenUnlit = false;
+		prep.FacesReady = facesOk;
+
 		PrepareInto->Vertices = std::move(vertexCache);
 		PrepareInto->Generation = generation;
 		PrepareInto->Ready = true;
@@ -1349,6 +1650,8 @@ bool VisibleMesh::DrawLodMeshFaceDX(VisibleFrame* frame, UActor* actor, UActor* 
 			// Timed for STAT MESH's Tmap, as the original's face draw clocks
 			// the device's (0x10b0cc02-0x10b0cc57)
 			StatClock tmapClock(panel.MeshTmap, timed);
+			if (Checking)
+				CheckOwn.push_back({ texinfoTexture, batchFlags, faceBatch });
 			frame->Device->DrawGouraudTriangles(&frame->Frame, texinfo, faceBatch.data(), (int)(faceBatch.size() / 3), batchFlags);
 			panel.MeshPolys += (int)(faceBatch.size() / 3);
 			faceBatch.clear();
@@ -1565,6 +1868,21 @@ bool VisibleMesh::DrawLodMeshFaceDX(VisibleFrame* frame, UActor* actor, UActor* 
 	}
 	drawBatch();
 
+	if (Checking)
+	{
+		Checking = false;
+		FacesCheck.Draws++;
+		if (CheckAheadTranslucent == needTranslucentPass && SameBatches(CheckAhead, CheckOwn))
+			FacesCheck.Same++;
+		else
+		{
+			FacesCheck.Differ++;
+			LogMessage("MESHFACES: differ, " + actor->Class->Name.ToString() + " " + actor->Name.ToString() + " pass " + std::to_string((int)pass) +
+				" batches " + std::to_string(CheckAhead.size()) + "/" + std::to_string(CheckOwn.size()) + " translucent " + std::to_string(CheckAheadTranslucent) + "/" + std::to_string(needTranslucentPass));
+		}
+		if (FacesCheck.Draws % 2000 == 0)
+			LogMessage("MESHFACES: " + std::to_string(FacesCheck.Draws) + " draws checked, " + std::to_string(FacesCheck.Same) + " the same, " + std::to_string(FacesCheck.Differ) + " differ");
+	}
 	return needTranslucentPass;
 }
 
