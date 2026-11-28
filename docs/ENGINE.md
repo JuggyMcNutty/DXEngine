@@ -339,6 +339,7 @@ The environment:
 | `DXL_LAUNCHER_FD` | The launcher's line ([running it](#running-it)). |
 | `DXE_SW_REFERENCE=1`, `check` | The software device shades with its float reference in its pipelines' place; with `check`, with both, each from the same frame, and logs every 60 frames how far apart they came out ([rendering](#rendering)). |
 | `DXE_SW_GENERAL=1` | The software device draws with its general pipeline alone, which its specialized ones match to the bit. |
+| `DXE_MESH_FACES=0`, `check` | A mesh's draws go through its faces themselves, none taking those worked out ahead on the scene's workers ([rendering](#rendering)); with `check`, each that could take them goes through both, the batches compared byte for byte, each draw that differs logged with a `MESHFACES:` line, and a count every 2,000 draws. |
 | `DXE_SW_THREADS=<n>` | The software device's threads, the game's among them: n in place of one for every CPU the process may run on (1, the game's alone). |
 | `DXE_GC_DRYRUN=1` | Each collection marks and frees nothing: the log has what would go, by where it lives and by class, and the first holder outside them of each object of a level left behind ([objects and memory](#objects-and-memory)). |
 | `DXE_GC_STRESS=<frames>` | A collection every that many frames, besides the map loads'. |
@@ -827,13 +828,20 @@ The renderer's CPU work is lighter than Surreal Engine's:
   `DXE_SW_THREADS` as the software device's), its vertices placed at the frame's pose, their
   normals made and each lit, as its draw would, the actor's lights set up before on the frame's
   thread in the actors' order as its first draw sets them up (`VisibleFrame::StartMeshes`,
-  `MeshPrep`). Its draws, the opaque pass's and the translucent's, take them, the frame's thread
-  left the faces, the textures and the device in their order; what it holds is worked out as it
-  is drawn. A script about to run while they are live (`Frame::ScriptRunHook`) waits for the
+  `MeshPrep`), and its faces gone through as its draws go through them: those within the budget
+  with a texture, each one's corners, texture coordinates and pass, whether it faces away, and
+  which corners an unlit face before it has made unlit (`PreparedFace`). Its draws, the opaque
+  pass's and the translucent's, take them, the frame's thread left the textures, the batches and
+  the device in the faces' order, while the draw's flags and the texture slots it fills are those
+  the worker found and STAT MESH is not shown, whose figures the faces count; else, and for what
+  the actor holds, the draw works its own out. A script about to run while they are live (`Frame::ScriptRunHook`) waits for the
   workers and drops their work, the lights set up for an actor not yet drawn undone, so each
   draw from there works its own out: a script can move an actor before its draw. The picture is
   the same: 1.4 million draws of five consoles' runs checked against the work done as it was,
-  each vertex's place, normal and light the same bits.
+  each vertex's place, normal and light the same bits; and every draw that took the faces
+  worked out ahead checked against its own way (`DXE_MESH_FACES=check`), its batches the same
+  bytes, over a tour of Liberty Island and four maps' AI runs on linux-x86_64 and three maps on
+  the Xbox 360.
 - **A portal's spans** are put in order by row in linear time, not sorted (`SortPortalSpans`).
 - **The water's step** takes a place round a texture's power-of-two sides by its low bits, as
   the original's masks take it, not by remainders, and keeps its copy of the fields from step
