@@ -10,7 +10,8 @@ class UEditWindow;
 // that takes the UI's focus (a save's name, a computer's login), with its
 // text; the text typed replaces it and Enter is pressed, as a keyboard's
 // player ends the field, a cancel pressing Escape. A field that keeps the
-// focus after is not asked again until the focus has moved.
+// focus after is not asked again until the focus has moved. A field
+// DXController's own keyboard types into is left to it.
 class ScreenKeyboard
 {
 public:

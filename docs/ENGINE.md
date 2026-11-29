@@ -494,7 +494,10 @@ By area, as the code stands. Each device's numbers are its port's, such as
   Its keyboard is XAM's (`DXEngine/Xbox360/ScreenKeyboard.cpp`): an editable edit window that
   takes the UI's focus, a save's name or a computer's login, opens it with its text, and the text
   typed replaces the field's and presses Enter, a cancel Escape; a field that keeps the focus
-  after is not asked again until the focus has moved. A dedicated server has a screen on the TV
+  after is not asked again until the focus has moved. Under DXController's root window
+  (`ControllerRootWindow`) the fields its own keyboard types into, opened by the pad's A, are
+  left to it: the new game's name, a computer's login, an ATM's account, PIN and withdrawal. A
+  dedicated server has a screen on the TV
   (`DXEngine/Xbox360/ServerScreen.cpp`): the map, the console's address and port, the players,
   the uptime and ticks, the title's memory and the log's last lines, a pad's Back stopping it as
   a typed `exit` does. The title asks XAM for 64 datagram sockets, the game's server pings

@@ -7,6 +7,25 @@
 #include <xsdk/xam.h>
 #include <algorithm>
 
+// The fields DXController's own on-screen keyboard types into, opened by
+// the pad's A on them (its NewGameNavController, ComputerScreenLoginNav,
+// ComputerScreenATMLoginNav, ComputerScreenATMWithdrawNav): every edit
+// window of these screens, with its root window ControllerRootWindow. Its
+// other fields -- a save's name, a theme's, a note -- it leaves to a
+// keyboard, XAM's here (bugs.md ENG.71).
+static bool ControllerTypes(URootWindow* root, UEditWindow* field)
+{
+	if (!root->IsA("ControllerRootWindow"))
+		return false;
+	for (UWindow* w = field->parentOwner(); w; w = w->parentOwner())
+	{
+		if (w->IsA("MenuScreenNewGame") || w->IsA("ComputerScreenLogin") || w->IsA("ComputerScreenATM") ||
+			w->IsA("ComputerScreenATMWithdraw"))
+			return true;
+	}
+	return false;
+}
+
 ScreenKeyboard& ScreenKeyboard::Get()
 {
 	static ScreenKeyboard keyboard;
@@ -49,6 +68,12 @@ void ScreenKeyboard::Tick(URootWindow* root)
 		Asked = nullptr;
 	if (!focus || !focus->bEditable() || focus == Asked)
 		return;
+	if (ControllerTypes(root, focus))
+	{
+		Asked = focus;
+		LogMessage("ScreenKeyboard: the field is DXController's keyboard's");
+		return;
+	}
 
 	uint32_t user = XSDK_XAM_USER_NONE;
 	char gamertag[XSDK_XAM_GAMERTAG_BYTES];
