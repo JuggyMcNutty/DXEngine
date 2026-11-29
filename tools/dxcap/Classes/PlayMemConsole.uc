@@ -32,6 +32,8 @@ var config float HQStay;
 var int SessionStep;
 var float SessionTime;
 
+var LevelInfo LastLevel;
+
 var NavigationPoint Next;
 var int Visited;
 var bool bShotDue;
@@ -96,8 +98,10 @@ event Tick(float Delta)
 		return;
 	P = Viewport.Actor;
 	DXP = DeusExPlayer(P);
-	if (MapOf(P) != CurrentMap)
+	// A load of the same map is a new level: its clock started again
+	if (MapOf(P) != CurrentMap || P.Level != LastLevel)
 	{
+		LastLevel = P.Level;
 		CurrentMap = MapOf(P);
 		MapTime = 0;
 		StepTime = 0;
