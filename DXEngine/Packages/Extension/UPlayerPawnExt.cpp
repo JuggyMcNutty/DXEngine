@@ -75,6 +75,11 @@ void UPlayerPawnExt::InitRootWindow()
 		// And with positional sound on, as the original's init sets it: a
 		// window's sound turned by its place across the screen (PlaySound).
 		root->bPositionalSound() = true;
+		// And with its script's Tick on (XRootWindow::Init sets bTickEnabled,
+		// 0x10039050): a root class's Tick runs each frame -- DXController's
+		// finds the screen on top and gives it its pad navigation there
+		// (bugs.md ENG.72).
+		root->bTickEnabled() = true;
 		root->InitWindow();
 	}
 }

@@ -2401,7 +2401,11 @@ Differs:
   onto the screen -- is the original's, and the pointer moves across the
   whole screen (`NavRectConsole` with DXController against the original: the
   New Game screen's corner on the root 343,143 and its name field's 375,263
-  in both, the mod's focus frame around the field; bugs.md ENG.72). The
+  in both, the mod's focus frame around the field; bugs.md ENG.72). Its
+  script's `Tick` runs each frame, as the original's root init turns
+  `bTickEnabled` on (`RootTickConsole`): DXController's root finds the screen
+  on top there and gives it the pad's navigation (`MedBotConsole`'s `Pad`,
+  the pad's A on the MedBot's screen healing in both). The
   root's children lie across the whole screen, as the original's, their `x`
   the screen's: the screen in units is the original's, the viewport over the
   scale with its fractions (853.33 by 533.33 at 2560x1600), so that a child
