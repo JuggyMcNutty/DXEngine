@@ -231,7 +231,7 @@ void URootWindow::StretchRawBackground(std::optional<bool> bStretch)
 
 void URootWindow::WindowReady()
 {
-	SetRootCursorPos(GetVirtualWidth() * 0.5f, GetVirtualHeight() * 0.5f);
+	SetRootCursorPos(GetExtendedVirtualWidth() * 0.5f, GetVirtualHeight() * 0.5f);
 	// Multiple clicks: within half a second and 10 units (XRootWindow::Init)
 	multiClickTimeout() = 0.5f;
 	maxMouseDist() = 10.0f;
@@ -263,8 +263,12 @@ bool URootWindow::ChildRequestedReconfiguration(UWindow* childWin)
 // units, laid out again only when that changes -- every child but a left-
 // and top-aligned one placed again by its alignment (ChangeConfiguration).
 // Every other window is laid out as it asks (AskParentForReconfigure).
-// DXEngine's root is 4:3, centred on a wider screen, and its children lie
-// across the whole screen (RootOffsetX): a change of the screen or of the
+// DXEngine's root is 4:3 wide where the screen is wider, by choice, its
+// coordinates still the screen's -- a point on it, and a child's x, are the
+// screen's in its units, as the original's root is the viewport, so a
+// window's corner on the root (ConvertCoordinates) is where it shows, and
+// the pointer, from the screen's left edge -- and its children lie across
+// the whole screen: a change of the screen or of the
 // multiplier -- HX's player's WindowScale changed in play (HX.dll's
 // ResizeWindows 0x10020ae0, bugs.md HX.11) -- lays them out again whether
 // the root's size changes or not, and moves the left- and top-aligned ones
@@ -285,19 +289,15 @@ void URootWindow::ResizeRoot()
 	hMultiplier() = (int)virtualScale;
 	vMultiplier() = (int)virtualScale;
 
-	// The 4:3 root centred to a whole unit, as RootOffsetX takes its
-	// children back by whole units: a root child at 0 then lies on a whole
-	// unit at the screen's edge, as on the original's root, the
-	// viewport, at 0, and each tile the GC puts on whole units (XGC::DrawTile,
-	// Extension.dll 0x1002a820) on the original's pixels: at 2560x1440 the
-	// root 107 units in, not 106.67.
-	UsedX = std::round((viewportWidth - virtualWidth * virtualScale) * 0.5f / virtualScale);
+	// The root at the screen's corner: a root child at 0 lies at the
+	// screen's edge, as on the original's root, the viewport, and each
+	// tile the GC puts on whole units (XGC::DrawTile, Extension.dll
+	// 0x1002a820) on the original's pixels.
+	UsedX = 0.0f;
 	UsedY = 0.0f;
 
 	bNeedsReconfigure() = true;
 	ConfigureChild(0.0f, 0.0f, virtualWidth, virtualHeight);
-	for (UWindow* child = firstChild(); child; child = child->nextSibling())
-		child->UsedX = child->X() + child->RootOffsetX();
 	ClipTree();
 }
 
@@ -470,12 +470,8 @@ void URootWindow::SetRootCursorPos(float newMouseX, float newMouseY)
 	// and height less 1, as the original's HandleMouse (Extension.dll
 	// 0x1003b670) holds it within its root, the viewport over the
 	// multiplier: the last unit is under a window, as FindWindowByPoint
-	// takes a point short of a side. DXEngine's root is 4:3 and its
-	// children lie across the whole screen (RootOffsetX), so the screen.
-
-	newMouseX += UsedX;
-	newMouseY += UsedY;
-
+	// takes a point short of a side. DXEngine's root is 4:3, its
+	// coordinates the screen's, so the screen.
 	float realWidth = GetExtendedVirtualWidth() - 1.0f;
 	float realHeight = GetVirtualHeight() - 1.0f;
 
@@ -483,9 +479,6 @@ void URootWindow::SetRootCursorPos(float newMouseX, float newMouseY)
 	newMouseY = std::max(newMouseY, 0.0f);
 	newMouseX = std::min(newMouseX, realWidth);
 	newMouseY = std::min(newMouseY, realHeight);
-
-	newMouseX -= UsedX;
-	newMouseY -= UsedY;
 
 	// Apply the new cursor pos:
 
