@@ -460,6 +460,13 @@ make_ini() {
         path="$CAP/System/*.u"
     fi
     [ "$console" != LocalizeConsole ] || mods="$(localize_folders "$engine")"
+    # DXCAP_PATHS: folders first in the paths, as DXLauncher puts DXController's
+    local p paths
+    read -ra paths <<< "${DXCAP_PATHS:-}"
+    for p in "${paths[@]}"; do
+        if [ "$winpaths" = 1 ]; then p="$(winpath "$p")"; fi
+        mods="$mods"$'\n'"$p"
+    done
     DXCAP_LOCALIZE_PATHS="$mods" DXCAP_WINPATHS="$winpaths" python3 - "$GAME/System/DeusEx.ini" "$out" "$engine" "$console" "$path" "$WINDOW_X" "$WINDOW_Y" <<'EOF'
 import os, re, sys
 src, out, engine, console, path, window_x, window_y = sys.argv[1:]

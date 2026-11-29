@@ -53,20 +53,10 @@ void UWindow::InvokeWindowReady()
 	}
 }
 
-// The root's children lie across the whole screen, as the original's root is
-// the viewport, the 4:3 root centred in it: their x is the screen's, drawn
-// less this.
-float UWindow::RootOffsetX()
-{
-	UWindow* parent = parentOwner();
-	if (!parent || parent != engine->dxRootWindow)
-		return 0.0f;
-	return -std::round(std::max(GetExtendedVirtualWidth() - parent->Width(), 0.0f) * 0.5f);
-}
-
 // The root is 4:3 (ConWindowActive.CalculateWindowSizes lays the
-// conversation window out for it, and a wider screen extends the children
-// across it, RootOffsetX), or the screen where that is narrower, as the
+// conversation window out for it), or the screen where that is narrower,
+// its coordinates the screen's and its children across the whole screen
+// (URootWindow::ResizeRoot), as the
 // original's root is the viewport: at 1280x1024 a 640-unit root, not 683
 // centred 21 units off the screen's left edge.
 float UWindow::GetVirtualWidth()
@@ -1366,7 +1356,7 @@ void UWindow::PlaySound(UObject* newsound, std::optional<float> Volume, std::opt
 		{
 			float rootX = 0.0f, rootY = 0.0f;
 			ConvertCoordinates(this, posX ? *posX : Width() * 0.5f, posY ? *posY : Height() * 0.5f, root, rootX, rootY);
-			across = std::clamp(rootX * 2.0f / std::max(root->Width(), 1.0f) - 1.0f, -1.0f, 1.0f);
+			across = std::clamp(rootX * 2.0f / std::max(GetExtendedVirtualWidth(), 1.0f) - 1.0f, -1.0f, 1.0f);
 		}
 
 		Rotator rotation = player->ViewRotation();
@@ -1901,7 +1891,7 @@ void UWindow::AskParentForReconfigure()
 // its preferred size -- a full side the parent's less both margins, asked for
 // as given -- centred (the half truncated) plus its first margin, right or
 // bottom less it, else at it. Its x and y are that place. The root's children
-// are placed across the whole screen (RootOffsetX), a full one that wide.
+// are placed across the whole screen, a full one that wide.
 void UWindow::ResizeChild()
 {
 	//LogMessage(GetUClassFullName(this).ToString() + ": ResizeChild");
@@ -1964,7 +1954,7 @@ void UWindow::ConfigureChild(float newX, float newY, float newWidth, float newHe
 	// The root's own place is the screen's middle (URootWindow::ResizeRoot)
 	if (parentOwner())
 	{
-		UsedX = X() + RootOffsetX();
+		UsedX = X();
 		UsedY = Y();
 	}
 
@@ -2374,7 +2364,7 @@ bool UWindow::EditActivated(UWindow* edit, bool bModified)
 // bStretchBackground, and put on whole units as every tile is (ClipTile
 // 0x1002a4f0, DrawTile 0x1002a820). The root's covers the whole screen, as
 // the original's root is the viewport (XRootWindow::ResizeRoot 0x1003adf0):
-// DXEngine's 4:3 root lies centred in it, the screen's left edge at -UsedX.
+// DXEngine's root is 4:3 wide, its coordinates the screen's.
 void UWindow::DrawBackground(UGC* gc)
 {
 	UTexture* tex = Background();
@@ -2382,11 +2372,7 @@ void UWindow::DrawBackground(UGC* gc)
 		return;
 	float x = 0.0f, y = 0.0f, width = Width(), height = Height();
 	if (this == engine->dxRootWindow)
-	{
-		x = -UsedX;
-		y = -UsedY;
 		width = GetExtendedVirtualWidth();
-	}
 	float srcWidth = bStretchBackground() ? (float)tex->USize() : 0.0f;
 	float srcHeight = bStretchBackground() ? (float)tex->VSize() : 0.0f;
 	gc->DrawIconPattern(x, y, width, height, 0.0f, 0.0f, srcWidth, srcHeight, tex);
@@ -2429,7 +2415,7 @@ void UWindow::DescendantRemoved(UWindow* descendant)
 // from that origin -- its width or height 0 or less where none shows, as
 // the original keeps them, uncut at 0 -- for the window and every window in
 // it, shown or not. The root's is all of it; DXEngine's 4:3 root is drawn
-// over the whole screen, its children across it (RootOffsetX), so the
+// over the whole screen, its children across it, so the
 // root's is the screen in its units, clipped again as the screen changes
 // (URootWindow::ResizeRoot). The tab groups' places read them
 // (MoveTabGroup), as the root's tick seeds the focus.
@@ -2458,8 +2444,6 @@ void UWindow::ClipTree()
 		if (engine->viewport)
 		{
 			float scale = GetVirtualScale();
-			clip.clipX = -UsedX;
-			clip.clipY = -UsedY;
 			clip.clipWidth = engine->viewport->ViewportWidth() / scale;
 			clip.clipHeight = engine->viewport->ViewportHeight() / scale;
 		}

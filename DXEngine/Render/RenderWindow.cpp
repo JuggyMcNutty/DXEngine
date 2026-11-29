@@ -57,8 +57,8 @@ void RenderSubsystem::PostRenderWindows(UCanvas* canvas)
 // ShowSnapshot's SetBackgroundSmoothing turns it on for the snapshot
 // (dx-reverse-info/extension-dll.md, the raw background). The original's
 // root is the whole viewport (XRootWindow::ResizeRoot 0x1003adf0), so the
-// raw background covers the screen; DXEngine's 4:3 root lies centred in it,
-// the screen's left edge at -UsedX in its units. No window takes its place
+// raw background covers the screen; DXEngine's 4:3 root has the screen's
+// coordinates, its right edge short of the screen's. No window takes its place
 // out of it: the original's viewport windows do (their bDrawRawBackground
 // off), and none is up in the game while it shows.
 void RenderSubsystem::DrawRawBackground(URootWindow* root)
@@ -67,7 +67,7 @@ void RenderSubsystem::DrawRawBackground(URootWindow* root)
 	if (!tex)
 		return;
 
-	Rectf full = Rectf::xywh(-root->UsedX, -root->UsedY, UWindow::GetExtendedVirtualWidth(), root->Height());
+	Rectf full = Rectf::xywh(0.0f, 0.0f, UWindow::GetExtendedVirtualWidth(), root->Height());
 	Array<Rectf> pieces;
 	if (!root->bRender())
 	{
