@@ -5,6 +5,7 @@
 #include <xsdk/thread.h>
 #include <arpa/inet.h>
 #include <sys/socket.h>
+#include <algorithm>
 #include <atomic>
 #include <chrono>
 #include <cstdarg>
@@ -56,6 +57,11 @@ static unsigned SectionMegabytes(const MM_QUERY_STATISTICS_SECTION& section)
 // free pages
 static void StartHeartbeat()
 {
+	// One, however many devices are made (a device that fails is made again)
+	static bool started = false;
+	if (started)
+		return;
+	started = true;
 	FILE* file = fopen("net_log.txt", "r");
 	if (!file)
 		return;
@@ -85,6 +91,7 @@ static void StartHeartbeat()
 			memcpy(datagram, &sequence, 4);
 			int length = snprintf(datagram + 4, sizeof(datagram) - 4, "beat %u: engine lines %u, title %u pages free, system %u, title %u MB\n",
 				(unsigned)beat, TraceLines.load(), (unsigned)memory.title.available_pages, (unsigned)memory.system.available_pages, SectionMegabytes(memory.title));
+			length = std::clamp(length, 0, (int)sizeof(datagram) - 5);
 			sendto(fd, datagram, 4 + length, 0, (const sockaddr*)&to, sizeof(to));
 		}
 	}).detach();

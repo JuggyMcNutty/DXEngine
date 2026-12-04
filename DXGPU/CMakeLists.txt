@@ -193,7 +193,10 @@ elseif(XSDK)
 	# The Xbox 360: no dynamic loader; its Vulkan is vulkan4xenon, a static
 	# library the port builds (its entry points renamed v4x_vk*, which volk
 	# starts from, src/volk/volk.c).
-	find_library(VULKAN4XENON_LIBRARY vulkan4xenon REQUIRED)
+	find_library(VULKAN4XENON_LIBRARY vulkan4xenon)
+	if(NOT VULKAN4XENON_LIBRARY)
+		message(FATAL_ERROR "no vulkan4xenon library: Port Ex Machina's scripts/dx.sh deps xbox360 builds it")
+	endif()
 	set(DXGPU_LIBS ${VULKAN4XENON_LIBRARY})
 	add_definitions(-DUNIX -D_UNIX)
 else()

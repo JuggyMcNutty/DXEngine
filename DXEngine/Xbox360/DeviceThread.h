@@ -17,8 +17,9 @@
 // copies of what it was given, and made on the device's thread in the same
 // order, so that the device's own work -- its vertices, batches and
 // uploads, and the frame's submission to the GPU -- runs beside the
-// engine's. Once made, the device is called from that thread alone, as
-// xsdk's GPU layer is to be called from one thread at a time.
+// engine's. The device is made and destroyed on the engine's thread, before
+// that thread starts and after it has ended, and called from it alone
+// between, as xsdk's GPU layer is to be called from one thread at a time.
 //
 // The device is given what the engine gave it. The copies are its
 // arguments, and what it reads through them -- a texture's texels and
@@ -43,7 +44,8 @@
 // effect the engine sees at once (UpdateTextureRect, Flush, a Lock that
 // makes the scene's images again), waits for the device's thread to make
 // it and every call before it. A call that throws there is thrown at the
-// engine's next call, the calls recorded after it dropped.
+// engine's next call, the calls recorded after it dropped and every call
+// from then on, and each Lock after throws: the device draws nothing again.
 class DeviceThread : public RenderDevice
 {
 public:
@@ -136,6 +138,7 @@ private:
 	bool Exiting = false;
 	mutable std::exception_ptr Error;
 	mutable std::atomic<bool> Failed{ false };
+	mutable bool Broken = false; // the engine's thread's: the error thrown, each Lock throwing from then on
 	std::thread Thread;
 
 	// The device's cache as the textures it was given: their IDs, and the

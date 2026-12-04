@@ -531,8 +531,9 @@ static std::string ProcessNumber()
 
 // A file's temporary beside it, .<name>.dxe-<process number>, but for its
 // number. On the Xbox 360, whose FATX takes names of 42 characters at most,
-// a name too long for that is cut and its hash put after the cut, so that a
-// file named past 35 characters is written at all (bugs.md ENG.63)
+// a name too long for that -- past 26 characters, the temporary's own and a
+// process number's ten digits beside it -- is cut and its hash put after the
+// cut, so that such a file is written at all (bugs.md ENG.63)
 static std::string TemporaryPrefix(const std::string& name)
 {
 	std::string prefix = "." + name + ".dxe-";

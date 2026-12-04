@@ -3,6 +3,7 @@
 #include <cstdint>
 #include <functional>
 #include <string>
+#include <vector>
 
 // The line to the launcher that started the engine, when one did: the
 // recreated DeusEx, which stays for the game's whole run as the original's
@@ -41,6 +42,11 @@ public:
 	void SetReturnTo(const std::string& title) { returnTo = title; }
 	const std::string& ReturnTo() const { return returnTo; }
 	const std::string& Kept() const { return kept; }
+	// The --env= words the title was started with (MainGame.cpp), which a
+	// RELAUNCH of the engine's own gives its next start: the environment
+	// they set ends with the title
+	void KeepEnvWord(const std::string& word) { envWords.push_back(word); }
+	const std::vector<std::string>& EnvWords() const { return envWords; }
 #endif
 
 private:
@@ -54,5 +60,6 @@ private:
 #ifdef __XSDK__
 	std::string returnTo;
 	std::string kept;
+	std::vector<std::string> envWords;
 #endif
 };

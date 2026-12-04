@@ -42,7 +42,8 @@ public:
 	// as the engine starts, with the lines so far, each line after is added
 	// to it and handed to the system at once, as the original writes its log
 	// from its first line: a crash leaves the run's log up to it, not the run
-	// before's. A flood's lines past StreamLines are left out until
+	// before's (on the Xbox 360 up to what its writer still holds, below). A
+	// flood's lines past StreamLines are left out until
 	// SaveLastRun, which writes the file whole, its head and its tail, as the
 	// run ends; false when the folder will not take it (a full disk, an I/O
 	// error, no folder known), which loses the log and nothing else.
@@ -55,6 +56,10 @@ public:
 	// here written by the thread that logs them: by SaveLastRun, before the
 	// title ends (MainGame.cpp) and at the process's end
 	void StopWriter();
+	// What the writer holds written by the thread that calls, where the
+	// log's lock is free: the engine ending by no return (MainGame.cpp's
+	// terminate), the writer not to be waited for
+	void WriteQueuedNow();
 #endif
 
 private:
@@ -83,7 +88,11 @@ private:
 	// handed to a thread of its own, which writes them as they come: the
 	// console's disk takes up to 0.4 s over a write now and then, which held
 	// the thread that logged, the game's among them (bugs.md ENG.66). A line
-	// before or after is written by the thread that logs it.
+	// before or after is written by the thread that logs it. What waits for
+	// the title's log is held to QueuedStderrMost bytes, a flood's lines
+	// past them left out and counted, the title's memory its game's.
+	static constexpr size_t QueuedStderrMost = 1024 * 1024;
+	size_t QueuedStderrDropped = 0;
 	std::string QueuedStderr;
 	std::string QueuedLastRun;
 	std::condition_variable WriterWake;

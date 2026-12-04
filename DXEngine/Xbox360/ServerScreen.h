@@ -14,7 +14,8 @@ class Engine;
 // the map, the console's address, the players, the ticks, the memory -- the
 // log's last lines as they come, and a pad's Back to stop it, as a typed
 // exit does. Drawn on the TV through xsdk's GPU layer and its text, at most
-// 15 times a second, so that the server's ticks never wait on it.
+// 15 times a second, a draw waiting up to 100 ms for a front buffer to come
+// off the screen.
 class ServerScreen
 {
 public:

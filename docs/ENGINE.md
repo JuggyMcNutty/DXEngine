@@ -445,6 +445,10 @@ By area, as the code stands. Each device's numbers are its port's, such as
   its page its own until the map's level goes (`LightmapAtlas`); the frame's draws are all made
   before `Unlock` returns, its submission running beside the next tick, and the engine collects
   garbage and loads maps outside a frame alone; a call that answers waits for every call before it.
+  A call that throws on the device's thread is thrown at the engine's next call, the calls
+  recorded after it dropped and every call from then on, and each `Lock` after throws, as a
+  device lost does: the device draws nothing again. A chunk of calls made larger for one call
+  goes back to a chunk's 32 KB once made.
   Each draw's textures, hashed as recorded and again as made, came out the same in 70.7 million
   draws of twelve DXCapture consoles on a desktop build of this branch with the thread switched on
   and in 4 million of Liberty Island's and Hong Kong's on the console. `DXE_DEVICE_THREAD=0` keeps
@@ -459,7 +463,9 @@ By area, as the code stands. Each device's numbers are its port's, such as
   title's log (stderr, beside the `.xex`) and the last run's from a thread of their own, on the
   last hardware thread, handed to it as they are logged (`Logger::WriteBehind`), from the last
   run's start to its save: the console's disk takes up to 0.4 s over a write now and then, which
-  held the thread that logged, the game's frame among them (bugs.md ENG.66). The title's log
+  held the thread that logged, the game's frame among them (bugs.md ENG.66). What waits for the
+  title's log is held to 1 MB, a flood's lines past it left out and counted in a line of their
+  own. The title's log
   takes a line in one write, so one datagram on the network log. A collection's
   `Garbage:` line has newlib's heap beside it: its size, the part of it free, the free top a
   trim would give back (the heap gives back its top alone, keeping its high-water mark), and
@@ -472,8 +478,9 @@ By area, as the code stands. Each device's numbers are its port's, such as
   starts with no command line: the engine's words are the
   launch data the title that started it gave (DXLauncher's, its own RELAUNCH), else
   `DXEngine.args` beside it, one a line, a path's backslashes made slashes, which xsdk takes as
-  its own and the C++ library alone splits a path at; RELAUNCH starts its title again, the new
-  words its launch data. A word `--env=NAME=VALUE`, the console's alone, sets that variable of
+  its own and the C++ library alone splits a path at, but in `--cmdline=`, `--url=` and `-u=`,
+  which are no paths; RELAUNCH starts its title again, the new
+  words its launch data, the `--env=` words this start took with them. A word `--env=NAME=VALUE`, the console's alone, sets that variable of
   the environment the console has none of, for the development switches: `DXE_DEBUG_PRIORITY`,
   the engine's thread under the debug monitor's priority, so that an engine spinning leaves
   xbdm answering; `DXE_VK_TRACE`, the Vulkan device's trace
@@ -504,7 +511,12 @@ By area, as the code stands. Each device's numbers are its port's, such as
   among them, keeping its 32 stream sockets and 16 KB buffers (`MainGame.cpp`,
   `xsdk_network_limits`); `GetLocalIP` answers the console's address, the Save Game screen's
   free space is the drive's by xsdk's `statvfs`, and `MEMSTAT` the title's memory as the kernel
-  counts it. The hand-back comes however the engine ended, an exception's end too, and a file
+  counts it. The hand-back comes however the engine ended, an exception's end too, made in a
+  buffer of the title's own, no memory asked for: where its lines pass the launch data's 1,020
+  bytes, or XAM refuses the launch, the status goes alone. An exception no thread caught (the
+  C++ library's `terminate`) writes what the log's writer holds, where the log's lock is free,
+  and hands back a failing status too (`MainGame.cpp`, `OnTerminate`). A dedicated server alone
+  feeds the server's screen its log's lines. A file
   written whole goes first to a temporary whose name, cut with its hash after the cut, stays
   within FATX's 42 characters.
 - **A folder removed whole** -- a save's slot by `DELETEGAME`, a save's new and old folders --

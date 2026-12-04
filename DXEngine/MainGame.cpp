@@ -137,8 +137,11 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int)
 #include <cerrno>
 #include <pthread.h>
 #include <algorithm>
+#include <atomic>
+#include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <exception>
 #include <fstream>
 #include <iterator>
 
@@ -154,7 +157,9 @@ extern "C" const XsdkNetworkLimits xsdk_network_limits = { 32, 64, 0, 0 };
 // or the engine's own RELAUNCH), else DXEngine.args beside it, one word a
 // line; none where neither is. A path's backslashes become slashes, which
 // xsdk takes as its own and the C++ library alone splits a path at
-// (game:\Game, game:/Game). A word --env=NAME=VALUE, the console's alone,
+// (game:\Game, game:/Game), but in the original's command line and a start
+// URL (--cmdline=, --url=, -u=), which are no paths: a player's name or a
+// server's password keeps its own. A word --env=NAME=VALUE, the console's alone,
 // sets that variable of the environment the console has none of, for the
 // engine's development switches (DXE_VK_TRACE, DXE_VK_NO_BINDLESS, ...);
 // --return-to=<title>, DXLauncher's, names the title the engine starts again
@@ -182,10 +187,14 @@ static Array<std::string> ConsoleArgs()
 		std::string word = text.substr(at, end - at);
 		if (!word.empty() && word.back() == '\r')
 			word.pop_back();
-		std::replace(word.begin(), word.end(), '\\', '/');
+		if (word.compare(0, 10, "--cmdline=") != 0 && word.compare(0, 6, "--url=") != 0 && word.compare(0, 3, "-u=") != 0)
+			std::replace(word.begin(), word.end(), '\\', '/');
 		size_t equals = word.find('=', 6);
 		if (word.compare(0, 6, "--env=") == 0 && equals != std::string::npos)
+		{
 			setenv(word.substr(6, equals - 6).c_str(), word.substr(equals + 1).c_str(), 1);
+			LauncherLine::Get().KeepEnvWord(word);
+		}
 		else if (word.compare(0, 12, "--return-to=") == 0)
 			LauncherLine::Get().SetReturnTo(word.substr(12));
 		else if (!word.empty())
@@ -195,6 +204,46 @@ static Array<std::string> ConsoleArgs()
 	return args;
 }
 
+// The hand-back: DXLauncher's title started again, its launch data the lines
+// the launcher's line kept (hello, ready, a relaunch) and how the engine
+// ended, as DXLauncher's wait on the game takes them on a desktop (its
+// platform/xbox360/process.c). Made in a buffer of the title's own, no memory
+// asked for: the engine may be ending for want of it (bugs.md ENG.63). Lines
+// past the launch data's room, or a launch XAM refuses, leave the status
+// alone, which DXLauncher takes as a hand-back too. Returns only where the
+// launcher's title cannot start.
+static void HandBack(int status)
+{
+	const std::string& returnTo = LauncherLine::Get().ReturnTo();
+	if (returnTo.empty())
+		return;
+	static char data[XSDK_LAUNCH_DATA_MAX_BYTES];
+	const std::string& kept = LauncherLine::Get().Kept();
+	int size = snprintf(data, sizeof(data), "%sstatus %d\n", kept.c_str(), status);
+	if (size > 0 && (size_t)size < sizeof(data))
+		xsdk_launch(returnTo.c_str(), data, (size_t)size);
+	size = snprintf(data, sizeof(data), "status %d\n", status);
+	xsdk_launch(returnTo.c_str(), data, (size_t)size);
+	fprintf(stderr, "The launcher's title did not start: %s: %s\n", returnTo.c_str(), strerror(errno));
+}
+
+// An exception no thread caught -- the sound's, the log's writer's, a scene
+// worker's, the device's --, or a noexcept broken: the C++ library's
+// terminate, whose abort would end the title for the dashboard, DXLauncher
+// never started again. The log's lines not yet written, where its lock is
+// free, then the hand-back, a failing status; once.
+static void OnTerminate()
+{
+	static std::atomic<bool> entered{ false };
+	if (!entered.exchange(true))
+	{
+		fprintf(stderr, "DXEngine error: an exception no thread caught ended the engine\n");
+		Logger::Get()->WriteQueuedNow();
+		HandBack(1);
+	}
+	abort();
+}
+
 // The engine on a thread of its own, with the 16 MB of stack the scripts'
 // recursion takes (bugs.md VM.36), a stack overflow hanging the console. The
 // title's own stack size is every thread's there, each stack committed whole,
@@ -202,6 +251,7 @@ static Array<std::string> ConsoleArgs()
 // on this one. The whole engine runs here, the log's main thread among it.
 static void* EngineThread(void* result)
 {
+	std::set_terminate(OnTerminate);
 	try
 	{
 		Array<std::string> args = ConsoleArgs();
@@ -235,23 +285,8 @@ static void* EngineThread(void* result)
 	}
 	// The hand-back, however the engine ended -- an exception thrown as it
 	// reported one, out of memory in the report itself, among them (bugs.md
-	// ENG.63): DXLauncher's title started again, its launch data the lines
-	// the launcher's line kept (hello, ready, a relaunch) and how the engine
-	// ended, as DXLauncher's wait on the game takes them on a desktop (its
-	// platform/xbox360/process.c); returns only where the title cannot start
-	try
-	{
-		const std::string& returnTo = LauncherLine::Get().ReturnTo();
-		if (!returnTo.empty())
-		{
-			std::string data = LauncherLine::Get().Kept() + "status " + std::to_string(*(int*)result) + "\n";
-			xsdk_launch(returnTo.c_str(), data.data(), data.size());
-			std::cout << "The launcher's title did not start: " << returnTo << ": " << strerror(errno) << std::endl;
-		}
-	}
-	catch (...)
-	{
-	}
+	// ENG.63)
+	HandBack(*(int*)result);
 	return nullptr;
 }
 

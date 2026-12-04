@@ -226,6 +226,16 @@ void Logger::WriteStderr(const LogMessageLine& line)
 		std::string text = "[" + line.Source + "] " + line.Text + "\n";
 		if (WritingBehind)
 		{
+			if (QueuedStderr.size() + text.size() > QueuedStderrMost)
+			{
+				QueuedStderrDropped++;
+				return;
+			}
+			if (QueuedStderrDropped != 0)
+			{
+				QueuedStderr += "(" + std::to_string(QueuedStderrDropped) + " lines not written: the log's writer behind)\n";
+				QueuedStderrDropped = 0;
+			}
 			QueuedStderr += text;
 			WriterWake.notify_one();
 		}
@@ -288,6 +298,27 @@ void Logger::WriteBehind()
 		if (!written)
 			LastRun.reset();
 	}
+}
+
+void Logger::WriteQueuedNow()
+{
+	std::unique_lock<std::mutex> lock(mutex, std::try_to_lock);
+	if (!lock.owns_lock())
+		return;
+	fwrite(QueuedStderr.data(), 1, QueuedStderr.size(), stderr);
+	QueuedStderr.clear();
+	if (LastRun && !QueuedLastRun.empty())
+	{
+		try
+		{
+			LastRun->write(QueuedLastRun.data(), QueuedLastRun.size());
+			LastRun->flush();
+		}
+		catch (...)
+		{
+		}
+	}
+	QueuedLastRun.clear();
 }
 
 void Logger::StopWriter()

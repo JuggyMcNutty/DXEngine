@@ -123,12 +123,16 @@ int GameApp::main(Array<std::string> args)
 		// how we find out which natives a game still needs.
 #ifdef __XSDK__
 		// The Xbox 360: each line to a dedicated server's screen
-		// (Xbox360/ServerScreen.cpp), the log writing each onto stderr
-		// itself, the title's log beside the .xex (Utils/Logger.cpp)
-		Logger::Get()->SetCallback([](const LogMessageLine& line)
+		// (Xbox360/ServerScreen.cpp), a game having none, the log writing
+		// each onto stderr itself, the title's log beside the .xex
+		// (Utils/Logger.cpp)
+		if (commandline->HasArg("", "--server") || OriginalCommandLine::Get().Param("server"))
 		{
-			ServerScreen::Get().AddLogLine(line);
-		});
+			Logger::Get()->SetCallback([](const LogMessageLine& line)
+			{
+				ServerScreen::Get().AddLogLine(line);
+			});
+		}
 #else
 		if (commandline->HasArg("-n", "--no-launcher") || commandline->HasArg("-v", "--verbose"))
 		{
@@ -224,6 +228,10 @@ int GameApp::main(Array<std::string> args)
 		exitcode = 1;
 		const std::string errorLine = std::string("DXEngine error: ") + e.what();
 		std::cerr << errorLine << std::endl;
+#ifndef __XSDK__
+		// Not the Xbox 360, whose log is on stderr line by line already
+		// (Utils/Logger.cpp): a second copy, a write a line on the engine's
+		// thread, before the hand-back
 		size_t index = 0;
 		for (const LogMessageLine& line : Logger::Get()->GetLog())
 		{
@@ -232,6 +240,7 @@ int GameApp::main(Array<std::string> args)
 				std::cerr << "  log: " << line.Text << std::endl;
 			index++;
 		}
+#endif
 		// An error from before the engine ran saved no log, or one without
 		// it: the last run's log with the error, where its folder is known
 		if (errorLogBegin == errorLogEnd)
@@ -295,8 +304,12 @@ void GameApp::Relaunch(const Array<std::string>& args, const std::string& line)
 #if defined(__XSDK__)
 	// The Xbox 360: the engine's title again, the words its launch data, one
 	// a line, as main reads them (MainGame.cpp); xsdk_launch returns only
-	// where it cannot start it, the data too long among the reasons.
+	// where it cannot start it, the data too long among the reasons. The
+	// --env= words this start took go with them: the environment they set
+	// ends with the title (LauncherLine::EnvWords).
 	std::string data;
+	for (const std::string& word : LauncherLine::Get().EnvWords())
+		data += word + "\n";
 	for (const std::string& arg : next)
 		data += arg + "\n";
 	std::cerr << "Relaunch: game:\\DXEngine.xex --cmdline=" << line << std::endl;

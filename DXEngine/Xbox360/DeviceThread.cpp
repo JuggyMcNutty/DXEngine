@@ -314,20 +314,24 @@ void DeviceThread::Call(const std::function<void()>& call) const
 	TakeError();
 }
 
-// A call's throw on the device's thread thrown here, once the calls
-// recorded after it are dropped
+// A call's throw on the device's thread thrown here, once, the calls
+// recorded after it dropped, and every call from then on: the calls dropped
+// left the device short of what the engine's side holds of it -- the frame
+// begun or ended, the textures given, the scene node --, so it makes nothing
+// again, and each Lock after throws, as a device lost does
+// (VulkanRenderDevice::Lock): an error a native's call caught on the way
+// ends the game at the next frame
 void DeviceThread::TakeError() const
 {
-	if (!Failed.load(std::memory_order_acquire))
+	if (Broken || !Failed.load(std::memory_order_acquire))
 		return;
 	WaitFor(Kick());
+	Broken = true;
 	std::exception_ptr error;
 	{
 		std::lock_guard<std::mutex> lock(Mutex);
 		error = Error;
-		Error = nullptr;
 	}
-	Failed.store(false, std::memory_order_release);
 	if (error)
 		std::rethrow_exception(error);
 }
@@ -383,6 +387,8 @@ void DeviceThread::SetLODBias(float bias)
 void DeviceThread::Lock(vec4 FlashScale, vec4 FlashFog, vec4 ScreenClear)
 {
 	TakeError();
+	if (Broken)
+		throw std::runtime_error("the render device's thread failed: it draws nothing again");
 	if (ForgetAtLock)
 	{
 		ForgetTextures();
@@ -601,11 +607,11 @@ void DeviceThread::PrecacheTexture(TextureInfo& Info, uint32_t PolyFlags)
 	TakeError();
 	new (Record(OpPrecache, sizeof(PrecacheCmd))) PrecacheCmd{ Info, PolyFlags };
 	Info.bRealtimeChanged = false;
-	if (Take(Info))
-	{
-		Drain();
-		TakeError();
-	}
+	// Waited for whether the device holds the texture or not: no frame's
+	// Unlock stands behind a precache to see it read before the engine goes on
+	Take(Info);
+	Drain();
+	TakeError();
 }
 
 bool DeviceThread::SupportsTextureFormat(TextureFormat Format)
@@ -660,7 +666,7 @@ void DeviceThread::Run()
 			Queue.pop_front();
 		}
 
-		// After a throw, the calls dropped until the engine has thrown it
+		// After a throw, the calls dropped from then on (TakeError)
 		if (!Failed.load(std::memory_order_acquire))
 		{
 			try
@@ -676,6 +682,14 @@ void DeviceThread::Run()
 		}
 
 		chunk->Used = 0;
+		// A chunk a call larger than a chunk made larger (Record) goes back
+		// to a chunk's room: the queue's chunks would each keep the largest
+		// call they ever held, the title's memory its game's
+		if (chunk->Words.size() * sizeof(uint64_t) > ChunkBytes)
+		{
+			chunk->Words.resize(ChunkBytes / sizeof(uint64_t));
+			chunk->Words.shrink_to_fit();
+		}
 		bool wake;
 		{
 			std::lock_guard<std::mutex> lock(Mutex);

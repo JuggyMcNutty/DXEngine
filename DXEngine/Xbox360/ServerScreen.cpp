@@ -186,14 +186,18 @@ void ServerScreen::Draw(Engine* engine)
 	// The log's last lines that fit above the footer, the newest last
 	int footer = (int)height - Margin - 20;
 	int fit = std::max((footer - 12 - y) / 20, 0);
+	// copied out under their lock and drawn outside it: a thread that logs
+	// holds the log's lock while it adds a line here
+	std::vector<Line> shown;
 	{
 		std::lock_guard<std::mutex> lock(mutex);
 		size_t first = lines.size() > (size_t)fit ? lines.size() - fit : 0;
-		for (size_t i = first; i < lines.size(); i++)
-		{
-			xsdk_text_draw(Margin, y, 1, lines[i].warning ? Warning : LogText, Clip(lines[i].text, Columns).c_str());
-			y += 20;
-		}
+		shown.assign(lines.begin() + first, lines.end());
+	}
+	for (const Line& line : shown)
+	{
+		xsdk_text_draw(Margin, y, 1, line.warning ? Warning : LogText, Clip(line.text, Columns).c_str());
+		y += 20;
 	}
 
 	xsdk_text_draw(Margin, footer, 1, Label, "Back: stop the server");
