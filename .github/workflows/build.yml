@@ -1,14 +1,18 @@
 name: build
 
 # DXEngine's CI (Port Ex Machina's docs/DEVELOPMENT.md#ci): a pull request
-# into main, or a run by hand, builds every port with the engine at its
-# commit, each port's launcher at the commit Port Ex Machina pins. A push
-# builds when Port Ex Machina's pins take it, which also publishes the
-# release; the jobs are Port Ex Machina's .github/workflows/ports.yml.
+# into main, or a run by hand on it, builds every port with the engine at its
+# commit, each port's launcher at the commit Port Ex Machina pins, and a
+# port's engine branch at its pin; one into a port's engine branch (xbox360),
+# or a run by hand on it, builds that branch's port alone, the branch at its
+# commit (Port Ex Machina's scripts/ci.sh plan, by the branch). A push builds
+# when Port Ex Machina's pins take it, which also publishes the release; the
+# jobs are Port Ex Machina's .github/workflows/ports.yml. The same file on
+# every branch.
 
 on:
   pull_request:
-    branches: [main]
+    branches: [main, xbox360]
     # Not the docs, nor the harness, which no build reads; the licence
     # ships beside the engine.
     paths:
