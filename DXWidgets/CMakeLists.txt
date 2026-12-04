@@ -422,7 +422,9 @@ endif()
 set_target_properties(dxwidgets PROPERTIES CXX_STANDARD 20)
 target_compile_options(dxwidgets PRIVATE ${CXX_WARNING_FLAGS})
 # picoPNG, third-party: GCC takes its decoder's header, read after a decode
-# that failed early, for one that may be unset
+# that failed early, for one that may be unset; and nanoSVG's, whose rotate
+# sets its matrix in a function GCC 15 (the Xbox 360's) does not see through
 if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
 	set_property(SOURCE src/core/picopng/picopng.cpp APPEND PROPERTY COMPILE_OPTIONS -Wno-maybe-uninitialized)
+	set_property(SOURCE src/core/nanosvg/nanosvg.cpp APPEND PROPERTY COMPILE_OPTIONS -Wno-maybe-uninitialized)
 endif()

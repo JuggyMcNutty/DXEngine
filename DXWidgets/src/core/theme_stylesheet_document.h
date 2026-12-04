@@ -3,6 +3,7 @@
 #include "theme_stylesheet_tokenizer.h"
 #include "dxwidgets/core/colorf.h"
 
+#include <cstdint>
 #include <string>
 #include <vector>
 
@@ -32,7 +33,9 @@ public:
 class ThemeSortedSelector
 {
 public:
-	size_t specificity = 0;
+	// 64 bits whatever size_t is: the rule's place is its top half (the Xbox
+	// 360's size_t has 32, where the shift lost it)
+	uint64_t specificity = 0;
 	ThemeStyleSelector* selector = nullptr;
 	ThemeStyleRuleset* ruleset = nullptr;
 
