@@ -27,7 +27,7 @@ void ThemeStylesheetDocument::create_sorted_selectors()
 			ThemeSortedSelector s;
 			s.selector = &selector;
 			s.ruleset = &ruleset;
-			s.specificity = (a << 32) | (b << 24) | (c << 8) | d;
+			s.specificity = ((uint64_t)a << 32) | ((uint64_t)b << 24) | ((uint64_t)c << 8) | (uint64_t)d;
 			selectors.push_back(std::move(s));
 		}
 		a++;

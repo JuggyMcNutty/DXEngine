@@ -4,8 +4,8 @@ project(DXEngine)
 
 # The warnings DXCommon, DXEngine, DXWidgets and DXGPU are built with: -Wall
 # on GCC and Clang, the third-party code in them too where it builds clean;
-# glslang and VMA at the compilers' defaults, picoPNG without its one
-# maybe-uninitialized, OpenMPT and OpenAL Soft projects of their own
+# glslang and VMA at the compilers' defaults, picoPNG and nanoSVG without
+# their maybe-uninitialized, OpenMPT and OpenAL Soft projects of their own
 # (bugs.md D.45).
 if(NOT MSVC)
 	set(CXX_WARNING_FLAGS -Wall)
