@@ -1160,7 +1160,8 @@ by holder, and with glibc a map load's gives the freed memory back to the system
   16-bit copy of its own (`GalaxySample`); the sound keeps its file's bytes, its length,
   channels, rate, loop and lip-sync letters. An MP3, the game's speech, is handed over as its
   decoder and decoded on the mixer's thread as it plays, some 2,000 frames ahead of its voice
-  (`GalaxyMixer::DecodeTo`), to the frames a whole decode gives: decoded whole as a line
+  and the 1,024 past it a speaker's lip sync reads (`GalaxyMixer::DecodeTo`, `MixVoice`), to the
+  frames a whole decode gives: decoded whole as a line
   started, it took the Xbox 360's engine thread some 13 ms a second of speech, 227 ms for an
   18-second line. Past 32 MB of MP3s' copies, those played longest
   ago go (`OpenALAudioDevice::ReleaseOldSounds`), never one playing or played in the last

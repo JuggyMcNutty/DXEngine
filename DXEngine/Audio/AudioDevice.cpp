@@ -617,8 +617,12 @@ public:
 		while (!mixExit)
 		{
 			using namespace std::chrono_literals;
-			while (SDL_GetAudioStreamQueued(sdlStream) < blockBytes * mixBufferCount)
+			while (!mixExit)
 			{
+				// -1, a query that failed, is no empty queue to fill
+				int queued = SDL_GetAudioStreamQueued(sdlStream);
+				if (queued < 0 || queued >= blockBytes * mixBufferCount)
+					break;
 				mixer->Mix(block.data(), mixBufferFrames);
 				MixMusic(block.data(), mixBufferFrames);
 				if (!SDL_PutAudioStreamData(sdlStream, block.data(), blockBytes))

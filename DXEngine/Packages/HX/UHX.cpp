@@ -185,7 +185,7 @@ void UHXPlayerPawn::Tick(float elapsed)
 // empties the first alone and leaves a copy in the last
 void UHXPlayerPawn::RemoveAdditionalView(UActor* actor)
 {
-	if (!actor || PropOffsets_PlayerPawn.AdditionalViews.DataOffset == ~(size_t)0)
+	if (!actor || !PropOffsets_PlayerPawn.AdditionalViews.Exists())
 		return;
 	auto views = AdditionalViews();
 	UActor* kept[3] = {};

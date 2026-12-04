@@ -542,7 +542,7 @@ void NHX::RemoveAdditionalView(UObject* Self, UObject* RemoveMe)
 void NHX::RemoveAllAdditionalViews(UObject* Self)
 {
 	UPlayerPawn* self = UObject::Cast<UPlayerPawn>(Self);
-	if (PropOffsets_PlayerPawn.AdditionalViews.DataOffset == ~(size_t)0)
+	if (!PropOffsets_PlayerPawn.AdditionalViews.Exists())
 		return;
 	for (UActor*& view : self->AdditionalViews())
 		view = nullptr;

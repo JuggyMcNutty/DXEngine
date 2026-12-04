@@ -48,7 +48,7 @@ UEventManager* UEventManager::Get(ULevel* level)
 	if (!info)
 		return nullptr;
 	PropertyDataOffset offset = EventManagerPropOffset(info);
-	if (offset.DataOffset == ~(size_t)0)
+	if (!offset.Exists())
 		return nullptr;
 	return UObject::TryCast<UEventManager>(info->Value<UObject*>(offset));
 }
@@ -58,7 +58,7 @@ void UEventManager::InitEventManager(ULevelInfo* info)
 	if (!info)
 		return;
 	PropertyDataOffset offset = EventManagerPropOffset(info);
-	if (offset.DataOffset == ~(size_t)0)
+	if (!offset.Exists())
 	{
 		LogMessage("LevelInfo has no EventManager property; the AI event system is off");
 		return;

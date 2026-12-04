@@ -263,6 +263,8 @@ static bool Past(uint64_t position, uint64_t frame)
 // data has them: its 16-bit frames as a whole decode's were, each float's
 // sample times 32,768, rounded and held to 16 bits. Data the decoder ends
 // before its count stays zeros.
+static constexpr uint64_t LipSyncFrames = 1024;
+
 void GalaxyMixer::DecodeTo(const GalaxySample& sample, uint64_t frame)
 {
 	if (!sample.decoder || frame <= sample.decoded)
@@ -292,9 +294,11 @@ void GalaxyMixer::MixVoice(Voice& voice, float* dry, float* send, int frames)
 {
 	const GalaxySample& sample = *voice.sample;
 	// What the block reaches decoded first: its frames at the voice's step,
-	// the next frame for the last one's interpolation, and a ring's turns
+	// the next frame for the last one's interpolation, and a ring's turns;
+	// and the 1,024 frames past the voice's place a speaker's lip sync reads
+	// (Read), so that the engine's thread finds them decoded and decodes none
 	if (sample.decoder)
-		DecodeTo(sample, (voice.position >> 16) + (((uint64_t)voice.step * (uint64_t)frames) >> 16) + 64);
+		DecodeTo(sample, (voice.position >> 16) + (((uint64_t)voice.step * (uint64_t)frames) >> 16) + 64 + LipSyncFrames);
 
 	// Each side's gain, and the reverb's at the voice's reverb level of 127
 	// in 128; a sound behind with UseSurround plays centred, its right side

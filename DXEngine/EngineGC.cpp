@@ -111,6 +111,10 @@ void Engine::MarkRoots(GCMarker& marker)
 		LevelDemoDriver->Mark(marker);
 	if (PendingLevel && PendingLevel->Driver)
 		PendingLevel->Driver->Mark(marker);
+	// A join's, while its map loads: the pending level is the load's own
+	// then (TickPendingLevel), and the map's collection runs within the load
+	if (loadingPending && loadingPending->Driver)
+		loadingPending->Driver->Mark(marker);
 	if (ServerLevel)
 		ServerLevel->Mark(marker);
 

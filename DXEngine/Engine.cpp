@@ -6984,6 +6984,13 @@ void Engine::OnWindowRawMouseMove(int dx, int dy)
 	// view and the menus' pointer moving behind it (bugs.md WIN.62)
 	if (!GameWindowActive)
 		return;
+	ApplyRawMouseMove(dx, dy);
+}
+
+// A raw move taken: the window's, while it has the focus, and a timeline's,
+// which a harness run's window may not have (Timeline's mouse)
+void Engine::ApplyRawMouseMove(int dx, int dy)
+{
 	// A window that holds the mouse moves the root's pointer by it, and its
 	// axis events go to the console alone, which sees each first, as the
 	// original's input offers every key and axis to the console before its
