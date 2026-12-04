@@ -1142,8 +1142,11 @@ bool VisibleMesh::DrawLodMeshFaceDX(VisibleFrame* frame, UActor* actor, UActor* 
 
 	bool needTranslucentPass = false;
 
-	// A check's draw that ended early compares nothing
-	Checking = false;
+	// A check's draw that ended early compares nothing; the check is the
+	// engine's thread's, a worker's Prepare leaving its flag alone, which
+	// every worker would otherwise write at once
+	if (!PrepareInto)
+		Checking = false;
 	// The faces worked out ahead (MeshPrep::Faces), while the flags and the
 	// texture slots the draw finds are those the prep found them with: the
 	// textures, the batches and the device's calls alone, in the faces'

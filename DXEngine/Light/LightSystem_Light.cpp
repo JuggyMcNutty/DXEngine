@@ -545,7 +545,11 @@ void LightSystem::CountMaps(int& items, size_t& fresh, size_t& stale) const
 		if (!texture)
 			return;
 		items++;
+		// A map with a place in a page keeps no texels of its own: those it
+		// holds there, four floats each
 		size_t bytes = texture->Mip.Data.size() + texture->StaticLightColors.size();
+		if (texture->AtlasPlace.Page >= 0)
+			bytes += (size_t)texture->Mip.Width * texture->Mip.Height * sizeof(vec4);
 		if (texture->AskedFrame == FrameCounter)
 			fresh += bytes;
 		else

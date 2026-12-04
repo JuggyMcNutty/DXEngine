@@ -488,7 +488,7 @@ void VisibleFrame::AddActorProxies()
 	// (RenderSubsystem::ActorsShown)
 	if (!engine->render->ActorsShown)
 		return;
-	bool hasRenderIterators = PropOffsets_Actor.RenderInterface.DataOffset != ~(size_t)0;
+	bool hasRenderIterators = PropOffsets_Actor.RenderInterface.Exists();
 	const vec4& plane = PortalPlane;
 	auto beyondPlane = [&](const BBox& box)
 	{

@@ -448,6 +448,7 @@ public:
 	void OnWindowMouseUp(const Point& pos, EInputKey key) override;
 	void OnWindowMouseWheel(const Point& pos, EInputKey key) override;
 	void OnWindowRawMouseMove(int dx, int dy) override;
+	void ApplyRawMouseMove(int dx, int dy);
 	void OnWindowKeyChar(std::string chars) override;
 	void OnWindowKeyDown(EInputKey key) override;
 	void OnWindowKeyUp(EInputKey key) override;

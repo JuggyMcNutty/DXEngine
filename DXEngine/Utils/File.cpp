@@ -17,6 +17,7 @@
 #include <pwd.h>
 #include <fcntl.h>
 #include <cerrno>
+#include <climits>
 #include <cstdio>
 #include <unistd.h>
 #endif
@@ -384,7 +385,9 @@ private:
 	{
 		if (offset == streamPos)
 			return;
-		if (fseek(handle, (long)offset, SEEK_SET) != 0)
+		// fseek takes a long, 32 bits on some of our targets: a place past
+		// it refused, not wrapped
+		if (offset < 0 || offset > (int64_t)LONG_MAX || fseek(handle, (long)offset, SEEK_SET) != 0)
 			Exception::Throw("fseek failed");
 		streamPos = offset;
 	}

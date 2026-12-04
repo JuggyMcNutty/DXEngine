@@ -445,7 +445,7 @@ void UDXEngineAudioDevice::UpdateAmbience()
 // sync, and nothing else changes.
 static bool HasLipSync()
 {
-	return PropOffsets_Pawn.nextPhoneme.DataOffset != ~(size_t)0;
+	return PropOffsets_Pawn.nextPhoneme.Exists();
 }
 
 // Galaxy's input to its lip sync's FFT, one for every voice (Galaxy.dll

@@ -228,7 +228,9 @@ void Timeline::Run(Action& action)
 		if (xy >> dx >> dy)
 		{
 			LogMessage("DXLIVE: mouse " + action.Arg);
-			engine->OnWindowRawMouseMove(dx, dy);
+			// Past the window's focus, as a timeline's keys are: a run whose
+			// window another took the focus from moves as it logs
+			engine->ApplyRawMouseMove(dx, dy);
 		}
 		else
 		{
