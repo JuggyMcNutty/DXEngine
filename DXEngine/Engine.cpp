@@ -5378,8 +5378,8 @@ bool Engine::SystemExec(const std::string& line, ExecOutput& out)
 #elif defined(__XSDK__)
 		// The title's own, as the kernel counts them of its 480 MB, the GPU's
 		// memory among them (MmQueryStatistics, the collector's figure): its
-		// free pages, no page file, its address space left, and the share in
-		// use (bugs.md ENG.63)
+		// free pages, the page file's figure the same, the console having
+		// none, its address space left, and the share in use (bugs.md ENG.63)
 		MM_QUERY_STATISTICS_RESULT memory = {};
 		memory.size = sizeof(memory);
 		if (NT_SUCCESS(MmQueryStatistics(&memory)))

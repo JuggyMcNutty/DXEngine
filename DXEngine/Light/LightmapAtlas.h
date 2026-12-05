@@ -25,6 +25,8 @@ public:
 #ifdef __XSDK__
 	static constexpr TextureFormat PageFormat = TextureFormat::BGRA8;
 #else
+	// A page's texels: four floats (a port may hold them otherwise, the
+	// Xbox 360's 8-bit, LightmapAtlas.cpp's PageTexel)
 	static constexpr TextureFormat PageFormat = TextureFormat::RGBA32_F;
 #endif
 

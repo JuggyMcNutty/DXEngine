@@ -508,6 +508,7 @@ void RenderPassManager::CreateBloomPipeline()
 		.DebugName("Bloom.BlurHorizontal")
 		.Create(renderer->Device.get());
 
+#ifdef __XSDK__
 	Postprocess.SceneCopy = GraphicsPipelineBuilder()
 		.AddVertexShader(renderer->Shaders->Postprocess.VertexShader)
 		.AddFragmentShader(renderer->Shaders->Bloom.Combine)
@@ -517,4 +518,5 @@ void RenderPassManager::CreateBloomPipeline()
 		.RenderPass(Postprocess.SceneRenderPass.get())
 		.DebugName("Postprocess.SceneCopy")
 		.Create(renderer->Device.get());
+#endif
 }

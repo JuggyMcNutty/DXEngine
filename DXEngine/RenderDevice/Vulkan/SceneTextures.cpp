@@ -162,7 +162,8 @@ VkSampleCountFlagBits SceneTextures::GetBestSampleCount(VulkanDevice* device, in
 	const auto& limits = device->PhysicalDevice.Properties.Properties.limits;
 	int requestedSamples = clamp(multisample, 1, 64);
 	// Every attachment of the scene's framebuffer takes the count, and is
-	// sampled: the colour and the depth, D32_SFLOAT, which has no stencil
+	// sampled: the colour and the depth (DepthFormat); the console's D24S8
+	// has a stencil the scene never draws to, its counts not asked
 	VkSampleCountFlags deviceSampleCounts =
 		limits.sampledImageColorSampleCounts & limits.sampledImageDepthSampleCounts &
 		limits.framebufferColorSampleCounts & limits.framebufferDepthSampleCounts;

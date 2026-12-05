@@ -205,17 +205,26 @@ DeviceThread::DeviceThread(std::unique_ptr<RenderDevice> device) : Device(std::m
 	Thread = std::thread([this]() { Run(); });
 }
 
+// The calls not yet made dropped, not made: every call that must be made
+// was waited for (Unlock, Flush, Call), so what is left is a frame's draws
+// an exception cut short between its Lock and its Unlock, whose textures
+// may be gone by now. The chunk the device's thread is making it finishes.
 DeviceThread::~DeviceThread()
 {
-	try
-	{
-		Drain();
-	}
-	catch (...)
-	{
-	}
 	{
 		std::lock_guard<std::mutex> lock(Mutex);
+		if (Open)
+		{
+			Open->Used = 0;
+			Free.push_back(Open);
+			Open = nullptr;
+		}
+		for (Chunk* chunk : Queue)
+		{
+			chunk->Used = 0;
+			Free.push_back(chunk);
+		}
+		Queue.clear();
 		Exiting = true;
 	}
 	WorkReady.notify_all();

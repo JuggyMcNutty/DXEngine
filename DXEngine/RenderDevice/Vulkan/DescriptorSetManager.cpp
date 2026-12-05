@@ -190,9 +190,16 @@ void DescriptorSetManager::CreateBloomLayout()
 
 void DescriptorSetManager::CreateBloomSets()
 {
+	// The levels' sets and the post-process image's; on the Xbox 360 the
+	// scene's copy's too (SceneCopySet)
+#ifdef __XSDK__
+	const int sets = NumBloomLevels * 2 + 2;
+#else
+	const int sets = NumBloomLevels * 2 + 1;
+#endif
 	Bloom.Pool = DescriptorPoolBuilder()
-		.AddPoolSize(VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, (NumBloomLevels * 2 + 2) * 2)
-		.MaxSets(NumBloomLevels * 2 + 2)
+		.AddPoolSize(VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, sets * 2)
+		.MaxSets(sets)
 		.DebugName("BloomPool")
 		.Create(renderer->Device.get());
 
@@ -203,7 +210,9 @@ void DescriptorSetManager::CreateBloomSets()
 	}
 
 	Bloom.PPImageSet = Bloom.Pool->allocate(Bloom.Layout.get());
+#ifdef __XSDK__
 	Bloom.SceneCopySet = Bloom.Pool->allocate(Bloom.Layout.get());
+#endif
 }
 
 void DescriptorSetManager::UpdateFrameDescriptors()

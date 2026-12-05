@@ -321,7 +321,7 @@ where true or false or a number goes, `"UseVSync": "true"`), the log naming it. 
 | `Performance.RenderScale` | The scene drawn at this fraction of the window's size (0.25 to 1; default 1) and scaled up to it, by the Vulkan, GL and software devices ([how](#settings-the-launcher-exposes)). |
 | `"Type": "GLES"` in `RenderDevice` | The GL device on an OpenGL ES 3.1 context or later (DXLauncher's `[GLES]` renderer, `data/renderers.ini`). |
 | `"Type": "Software"` in `RenderDevice` | The software device, which draws on the CPU (DXLauncher's `[Software]` renderer; [rendering](#rendering)). |
-| `"Type": "Vulkan"`, `"OpenGL"` or `"D3D11"` in `RenderDevice` | The Vulkan device, the GL device on a desktop GL context, or the D3D11 device, Windows' own, which no launcher offers ([for advanced users](../README.md#for-advanced-users)). |
+| `"Type": "Vulkan"`, `"OpenGL"` or `"D3D11"` in `RenderDevice` | The Vulkan device, the GL device on a desktop GL context, or the D3D11 device, Windows' own, which no launcher offers ([for advanced users](https://github.com/JuggyMcNutty/DXEngine/blob/main/README.md#for-advanced-users)). |
 | `"Antialias"`, `"Light"`, `"Gamma"` in `RenderDevice` | `Off`, `MSAA2x` or `MSAA4x`; `Normal`, `OneX` or `BrighterActors`; `D3D9` or `XOpenGL` ([rendering](#rendering)). |
 | `"UseVSync"`, `"Hdr"`, `"HdrScale"`, `"Bloom"`, `"BloomAmount"`, `"GammaCorrectScreenshots"`, `"UseDebugLayer"` in `RenderDevice` | Vsync (on unless the key says otherwise), HDR and its scale, bloom and its amount (0 to 255, 128 each), screenshots written gamma-corrected, and the Vulkan validation layer or D3D11's debug layer where the machine has it. |
 | `"Contrast"`, `"Saturation"`, `"GammaOffset"`, `"GammaOffsetRed"`, `"GammaOffsetGreen"`, `"GammaOffsetBlue"`, `"LODBias"` in `RenderDevice` | On every device: the present's colour correction, the picture unchanged at 1 each, contrast about the middle grey (0.1 to 4) and saturation toward the pixel's grey (0 to 1); its gamma's offsets, every channel's and each one's, added to the gamma (-1 to 1, 0 each by default); and the textures' mip bias (-2 to 2, -0.5 by default, `D3DDrv`'s as Wine draws it: each draw's mip the floor of log2 of its texels to a pixel), the console's `LODBIAS` changing it until the device's mode is set again ([small](NATIVES.md#small)), GL ES's in its scene shader, which no ES sampler takes. |
@@ -489,7 +489,9 @@ By area, as the code stands. Each device's numbers are its port's, such as
   too, each line given 2 ms to leave), and a heartbeat every 100 ms from the last hardware
   thread, with the trace's line count and the title's free memory: xsdk sends the log over UDP
   to the PC that `net_log.txt` beside the title names, the heartbeat to the port after, so that
-  a hang that takes the whole console leaves its last steps on the PC. A word
+  a hang that takes the whole console leaves its last steps on the PC. The released title
+  keeps these switches, by choice: each is off unless a word asks for it, and the heartbeat
+  goes out only with `DXE_VK_TRACE` and `net_log.txt` both there. A word
   `--return-to=<title>`, DXLauncher's, names the title the engine starts again as it ends,
   which ended itself to start the engine: the launcher's line keeps what it would send (`hello`,
   `ready`, `relaunch <line>`), and those lines and `status <code>` are that title's launch data,

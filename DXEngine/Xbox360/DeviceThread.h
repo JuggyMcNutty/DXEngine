@@ -33,7 +33,11 @@
 //   engine writes them before the frame's first draw of the texture and not
 //   again within the frame: a light map's place in its page is its own
 //   until the map's level goes (LightmapAtlas), a fractal or scripted
-//   texture steps once a frame, at its first draw;
+//   texture steps once a frame, at its first draw. A page's changed
+//   rectangle is sent as whole rows (UploadManager), read here as the
+//   engine may be writing a neighbour's map in them: each write is followed
+//   by its own upload of its rows, sent in order, so the page ends right,
+//   a neighbour's texels showing at most a frame early;
 // - every draw of a frame is made before Unlock returns, and the engine
 //   collects garbage and loads maps outside the frame alone, so nothing a
 //   draw reads is changed or freed under it; Unlock itself, the frame's

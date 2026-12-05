@@ -15,6 +15,11 @@ std::string FileResource::readAllText(const std::string& filename)
 				vec4 nearClip;
 			};
 
+			#if defined(XENOS) && (defined(CLIP_DISCARD) || defined(BINDLESS_TEXTURES))
+			// vulkan4xenon has clip distances and no bindless textures: the
+			// discard's plane, and the binds' attribute, are the desktop's alone
+			#error "XENOS with CLIP_DISCARD or BINDLESS_TEXTURES"
+			#endif
 			#if defined(XENOS)
 			// vulkan4xenon takes no integer vertex formats: the flags a float (SceneVertex)
 			layout(location = 0) in float aFlags;

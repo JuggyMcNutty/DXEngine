@@ -45,7 +45,9 @@ public:
 	bool SupportsTextureFormat(TextureFormat Format) override;
 #ifdef __XSDK__
 	// The Xbox 360's present reads its ten-bit scene by nearest
-	// (SceneTextures.h): the scene drawn at the window's size alone
+	// (SceneTextures.h): no render scale to choose, the scene drawn at the
+	// window's size, but where its images are refused for memory, lowered
+	// then (Lock) and stretched by nearest, coarse rather than the game's end
 	bool SupportsRenderScale() const override { return false; }
 #else
 	bool SupportsRenderScale() const override { return true; }

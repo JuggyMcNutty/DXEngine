@@ -89,10 +89,12 @@ public:
 		std::unique_ptr<VulkanRenderPass> RenderPass;
 		std::unique_ptr<VulkanRenderPass> RenderPassCombine;
 		// Into the scene's post-process images (SceneTextures::SceneFormat):
-		// the screenshot's present pass, and the Xbox 360's copy of the scene
-		// into the first by a draw (SceneCopy)
+		// the screenshot's present pass
 		std::unique_ptr<VulkanRenderPass> SceneRenderPass;
+#ifdef __XSDK__
+		// The Xbox 360's copy of the scene into the first by a draw
 		std::unique_ptr<VulkanPipeline> SceneCopy;
+#endif
 	} Postprocess;
 
 private:

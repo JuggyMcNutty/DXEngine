@@ -3,8 +3,10 @@
 #include "LightmapAtlas.h"
 #include "LightEffect.h"
 #include "Math/vec.h"
+#ifdef __XSDK__
 #include "WholeFloats.h"
 #include <cstring>
+#endif
 
 #ifdef __XSDK__
 // The RGBA32_F decoder's clamp, scale and rounding (the Vulkan device's
@@ -54,6 +56,8 @@ static void ToPageRow(PageTexel* line, const vec4* src, int count)
 	}
 }
 #else
+// A page's texel as LightmapAtlas::PageFormat holds it, made from a map's
+// four floats: a texel itself, a row's run of them
 typedef vec4 PageTexel;
 static inline const vec4& ToPage(const vec4& c) { return c; }
 static void ToPageRow(PageTexel* line, const vec4* src, int count)

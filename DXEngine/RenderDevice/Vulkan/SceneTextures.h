@@ -29,6 +29,7 @@ public:
 #else
 	static constexpr VkFormat SceneFormat = VK_FORMAT_A2B10G10R10_UNORM_PACK32;
 	static constexpr VkFormat DepthFormat = VK_FORMAT_D32_SFLOAT;
+	// The bloom's images, which its passes filter
 	static constexpr VkFormat BloomFormat = SceneFormat;
 #endif
 

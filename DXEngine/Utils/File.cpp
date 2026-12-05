@@ -539,8 +539,10 @@ static std::string ProcessNumber()
 // cut, so that such a file is written at all (bugs.md ENG.63)
 static std::string TemporaryPrefix(const std::string& name)
 {
+#ifndef __XSDK__
+	return "." + name + ".dxe-";
+#else
 	std::string prefix = "." + name + ".dxe-";
-#ifdef __XSDK__
 	const size_t room = 42 - 10; // a process number's ten digits after it
 	if (prefix.size() > room)
 	{
@@ -551,8 +553,8 @@ static std::string TemporaryPrefix(const std::string& name)
 		std::snprintf(hex, sizeof(hex), "%08x", (unsigned)hash);
 		prefix = "." + name.substr(0, room - 15) + "~" + hex + ".dxe-";
 	}
-#endif
 	return prefix;
+#endif
 }
 
 // The temporaries of a file's that a write killed before its move left in

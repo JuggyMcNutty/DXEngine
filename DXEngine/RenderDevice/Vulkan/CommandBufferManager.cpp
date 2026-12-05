@@ -88,7 +88,9 @@ void CommandBufferManager::SubmitCommands(bool present, int presentWidth, int pr
 {
 	WaitForFrame();
 	renderer->Uploads->SubmitUploads();
+#ifdef __XSDK__
 	Submits++;
+#endif
 	VK_TRACE(1, "VkTrace: submit %d: present %d, wait %d, uploads %d, draws %d", Submits, (int)present, (int)wait, (int)!!TransferCommands, (int)!!DrawCommands);
 
 	// A window of no size (minimized) has nothing to present to

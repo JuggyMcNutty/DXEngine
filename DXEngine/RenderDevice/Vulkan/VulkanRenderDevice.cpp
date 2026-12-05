@@ -16,11 +16,11 @@
 
 VulkanRenderDevice::VulkanRenderDevice(Widget* InViewport)
 {
-	VulkanTraceStart();
 	Viewport = InViewport;
 
 	try
 	{
+		VulkanTraceStart();
 		std::shared_ptr<VulkanInstance> instance = VulkanInstanceBuilder()
 			.RequireExtensions(Viewport->GetVulkanInstanceExtensions())
 			.OptionalSwapchainColorspace()
