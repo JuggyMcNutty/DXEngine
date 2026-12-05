@@ -815,7 +815,10 @@ void VulkanRenderDevice::DrawTile(SceneNode* Frame, TextureInfo& Info, float X, 
 	}
 	a = 1.0f;
 
-	if (Textures->Scene->Multisample > 1)
+	// Snapped to whole pixels where the scene is multisampled, by the
+	// samples it has, not the setting asked: a GPU held to one sample draws
+	// a tile as the setting Off does
+	if (Textures->Scene->SceneSamples != VK_SAMPLE_COUNT_1_BIT)
 	{
 		XL = std::floor(X + XL + 0.5f);
 		YL = std::floor(Y + YL + 0.5f);

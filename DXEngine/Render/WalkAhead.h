@@ -38,6 +38,9 @@ public:
 	// their phase ended, this walk's nodes kept.
 	void Begin(VisibleFrame* frame, bool kept);
 	void End();
+	// Mid-walk, before a script runs: the workers stopped, nothing more
+	// ready, this walk not kept for the next (End still to come)
+	void Abandon();
 
 	// The walk's: a node of the level's own visited, in order, and whether
 	// its box passed

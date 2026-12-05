@@ -510,6 +510,12 @@ void VisibleFrame::AddActorProxies()
 	SoftwareWorkers* workers = render->SceneWorkers();
 	if (workers && workers->Begun())
 		workers = nullptr;
+	// A script run since they were made (a scripted texture's, a warp
+	// zone's Generate, between two of the scene's frames) may have hidden,
+	// moved or destroyed an actor: they are made again, as each frame of
+	// the original's goes through the actors itself
+	if (shared && render->ProxyCandidatesMade && render->ProxyCandidatesRuns != Frame::ScriptRuns)
+		render->ProxyCandidatesMade = false;
 	if (shared && !render->ProxyCandidatesMade)
 	{
 		render->ProxyCandidates.clear();
@@ -553,6 +559,7 @@ void VisibleFrame::AddActorProxies()
 		for (const std::vector<ProxyCandidate>& kept : found)
 			render->ProxyCandidates.insert(render->ProxyCandidates.end(), kept.begin(), kept.end());
 		render->ProxyCandidatesMade = true;
+		render->ProxyCandidatesRuns = Frame::ScriptRuns;
 	}
 	if (shared)
 	{
@@ -1290,7 +1297,13 @@ void VisibleFrame::ProcessNodeSurface(BspNode* node, bool front)
 				// the zone's Generate and opens the frame only with the other
 				// side set. The transforms dereferenced a missing other side.
 				if (warpZone && !warpZone->OtherSideActor())
+				{
+					// The walk's workers read the level's nodes, which the
+					// script may refile (a mover moved): they stop first, and
+					// the walk works the rest out itself
+					AheadUsed->Abandon();
 					CallEvent(warpZone, "Generate", {});
+				}
 				if (warpZone && warpZone->OtherSideActor())
 				{
 					gatherPoints();

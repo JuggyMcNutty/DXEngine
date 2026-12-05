@@ -357,6 +357,7 @@ ExpressionValue Frame::Call(UFunction* func, UObject* instance, CallArguments& a
 
 ExpressionValue Frame::CallScript(UFunction* func, UObject* instance, CallArguments& args, ExpressionValue* into)
 {
+	ScriptRuns++;
 	if (ScriptRunHook)
 		ScriptRunHook();
 

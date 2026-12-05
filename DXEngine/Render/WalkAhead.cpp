@@ -106,6 +106,13 @@ void WalkAhead::Begin(VisibleFrame* frame, bool kept)
 	Active = true;
 }
 
+void WalkAhead::Abandon()
+{
+	End();
+	Recording = false;
+	Last.clear();
+}
+
 void WalkAhead::End()
 {
 	if (Active)

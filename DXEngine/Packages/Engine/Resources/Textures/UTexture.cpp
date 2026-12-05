@@ -140,13 +140,18 @@ void UTexture::Save(PackageStreamWriter* stream)
 {
 	UBitmap::Save(stream);
 
+	// A parametric texture's pixels are made at run time (a fire's, a wet
+	// texture's): its mips are saved with their sizes and no bytes, as every
+	// stock package holds them, not the live pixels of the moment
+	bool parametric = HasProperty("bParametric") && GetBool("bParametric");
 	stream->WriteUInt8((uint8_t)Uncompressed().size());
 	for (const UnrealMipmap& mipmap : Uncompressed())
 	{
 		if (stream->GetVersion() > 61)
 			stream->BeginSkipOffset();
-		stream->WriteIndex((int)mipmap.Data.size());
-		stream->WriteBytes(mipmap.Data.data(), (int)mipmap.Data.size());
+		int bytes = parametric ? 0 : (int)mipmap.Data.size();
+		stream->WriteIndex(bytes);
+		stream->WriteBytes(mipmap.Data.data(), bytes);
 		if (stream->GetVersion() > 61)
 			stream->EndSkipOffset();
 		stream->WriteUInt32(mipmap.Width);
