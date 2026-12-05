@@ -186,6 +186,11 @@ public:
 	// worked out ahead, which a script could change what they were worked
 	// out from, drop their work (VisibleFrame::DropLiveMeshPreps)
 	static inline void (*ScriptRunHook)() = nullptr;
+	// Counts every script function's run: what the renderer worked out once
+	// for a scene's frames from the level's actors (its occlusion proxies'
+	// candidates) is worked out again once a script has run, which may have
+	// hidden, moved or destroyed an actor (VisibleFrame::AddActorProxies)
+	static inline uint64_t ScriptRuns = 0;
 	static std::string GetDisassembly(Expression* statement);
 
 	static Array<Frame*> Callstack;

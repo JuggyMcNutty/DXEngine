@@ -67,6 +67,7 @@ std::string FileResource::readAllText(const std::string& filename)
 			#endif
 
 			layout(location = 0) flat in uint flags;
+			#define FLAG_SET(bit) ((flags & (bit)) != 0)
 			// At the pixel's centre, multisampled or not (docs/ENGINE.md, the
 			// Vulkan device): at a covered sample (centroid), a pixel two
 			// triangles share, as along a tile's diagonal, took skewed
@@ -83,6 +84,8 @@ std::string FileResource::readAllText(const std::string& filename)
 			#if defined(CLIP_DISCARD)
 			layout(location = 8) in float clipDistance;
 			#endif
+			// The view's depth at the pixel
+			#define PIXEL_DEPTH (1.0 / gl_FragCoord.w)
 
 			layout(location = 0) out vec4 outColor;
 
@@ -119,14 +122,14 @@ std::string FileResource::readAllText(const std::string& filename)
 				// plane is left out here
 				if (clipDistance < 0.0) discard;
 				#endif
-				float actorXBlending = (flags & 32) != 0 ? 1.5 : 1.0;
-				float oneXBlending = (flags & 64) != 0 ? 1.0 : 2.0;
+				float actorXBlending = FLAG_SET(32) ? 1.5 : 1.0;
+				float oneXBlending = FLAG_SET(64) ? 1.0 : 2.0;
 
 				outColor = darkClamp(textureTex(texCoord)) * color;
 				outColor.rgb *= actorXBlending;
 
 				float lightmapScale = oneXBlending;
-				if ((flags & 2) != 0) // Macro texture
+				if (FLAG_SET(2)) // Macro texture
 				{
 					#if defined(MACRO_TWO_PASS)
 					// D3DDrv's passes: the macro modulated, twice its colour,
@@ -138,12 +141,12 @@ std::string FileResource::readAllText(const std::string& filename)
 					#endif
 				}
 
-				if ((flags & 1) != 0) // Lightmap
+				if (FLAG_SET(1)) // Lightmap
 				{
 					outColor.rgb *= clamp(textureLightmap(texCoord2).rgb, 0.0, 1.0) * lightmapScale;
 				}
 
-				if ((flags & 4) != 0) // Detail texture
+				if (FLAG_SET(4)) // Detail texture
 				{
 					#if defined(DETAIL_BANDS)
 					// D3DDrv's three passes, a band each (d3ddrv-dll.md, detail
@@ -152,7 +155,7 @@ std::string FileResource::readAllText(const std::string& filename)
 					// faded to grey by (bound/z - 1) * 100/255 and modulated in at
 					// twice its colour, clamped after each. Faded per pixel; read
 					// with the gradients from outside the bands' branches.
-					float z = 1.0 / gl_FragCoord.w;
+					float z = PIXEL_DEPTH;
 					vec2 detailDx = dFdx(texCoord4);
 					vec2 detailDy = dFdy(texCoord4);
 					float bound = 380.0;
@@ -170,17 +173,17 @@ std::string FileResource::readAllText(const std::string& filename)
 					}
 					#else
 					float fadedistance = 380.0f;
-					float a = clamp(2.0f - (1.0f / gl_FragCoord.w) / fadedistance, 0.0f, 1.0f);
+					float a = clamp(2.0f - PIXEL_DEPTH / fadedistance, 0.0f, 1.0f);
 					vec4 detailColor = (textureDetail(texCoord4) - 0.5) * 0.8 + 1.0;
 					outColor.rgb = mix(outColor.rgb, outColor.rgb * detailColor.rgb, a);
 					#endif
 				}
-				else if ((flags & 8) != 0) // Fog map
+				else if (FLAG_SET(8)) // Fog map
 				{
 					vec4 fogcolor = textureDetail(texCoord4);
 					outColor.rgb = fogcolor.rgb + outColor.rgb * (1.0 - fogcolor.a);
 				}
-				else if ((flags & 16) != 0) // Fog color
+				else if (FLAG_SET(16)) // Fog color
 				{
 					vec4 fogcolor = vec4(texCoord2, texCoord3);
 					outColor.rgb = fogcolor.rgb + outColor.rgb * (1.0 - fogcolor.a);
@@ -398,26 +401,28 @@ std::string FileResource::readAllText(const std::string& filename)
 			layout(location = 0) in vec2 texCoord;
 			layout(location = 0) out vec4 outColor;
 
+			#define BLUR_AT(dx, dy) textureOffset(texSampler, texCoord, ivec2(dx, dy))
+
 			void main()
 			{
 			#if defined(BLUR_HORIZONTAL)
 				outColor =
-					textureOffset(texSampler, texCoord, ivec2( 0, 0)) * SampleWeights0 +
-					textureOffset(texSampler, texCoord, ivec2( 1, 0)) * SampleWeights1 +
-					textureOffset(texSampler, texCoord, ivec2(-1, 0)) * SampleWeights2 +
-					textureOffset(texSampler, texCoord, ivec2( 2, 0)) * SampleWeights3 +
-					textureOffset(texSampler, texCoord, ivec2(-2, 0)) * SampleWeights4 +
-					textureOffset(texSampler, texCoord, ivec2( 3, 0)) * SampleWeights5 +
-					textureOffset(texSampler, texCoord, ivec2(-3, 0)) * SampleWeights6;
+					BLUR_AT(0, 0) * SampleWeights0 +
+					BLUR_AT(1, 0) * SampleWeights1 +
+					BLUR_AT(-1, 0) * SampleWeights2 +
+					BLUR_AT(2, 0) * SampleWeights3 +
+					BLUR_AT(-2, 0) * SampleWeights4 +
+					BLUR_AT(3, 0) * SampleWeights5 +
+					BLUR_AT(-3, 0) * SampleWeights6;
 			#else
 				outColor =
-					textureOffset(texSampler, texCoord, ivec2(0, 0)) * SampleWeights0 +
-					textureOffset(texSampler, texCoord, ivec2(0, 1)) * SampleWeights1 +
-					textureOffset(texSampler, texCoord, ivec2(0,-1)) * SampleWeights2 +
-					textureOffset(texSampler, texCoord, ivec2(0, 2)) * SampleWeights3 +
-					textureOffset(texSampler, texCoord, ivec2(0,-2)) * SampleWeights4 +
-					textureOffset(texSampler, texCoord, ivec2(0, 3)) * SampleWeights5 +
-					textureOffset(texSampler, texCoord, ivec2(0,-3)) * SampleWeights6;
+					BLUR_AT(0, 0) * SampleWeights0 +
+					BLUR_AT(0, 1) * SampleWeights1 +
+					BLUR_AT(0, -1) * SampleWeights2 +
+					BLUR_AT(0, 2) * SampleWeights3 +
+					BLUR_AT(0, -2) * SampleWeights4 +
+					BLUR_AT(0, 3) * SampleWeights5 +
+					BLUR_AT(0, -3) * SampleWeights6;
 			#endif
 			}
 		)";

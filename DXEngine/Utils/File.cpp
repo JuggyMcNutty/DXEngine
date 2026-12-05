@@ -532,13 +532,20 @@ static std::string ProcessNumber()
 #endif
 }
 
+// A file's temporary beside it, .<name>.dxe-<process number>, but for its
+// number (a port whose file system holds short names cuts it)
+static std::string TemporaryPrefix(const std::string& name)
+{
+	return "." + name + ".dxe-";
+}
+
 // The temporaries of a file's that a write killed before its move left in
 // its folder, .<name>.dxe-<process number>, a name of the engine's own that
 // no other program's temporary bears, removed once a minute old: a live
 // write's lasts a moment
 static void RemoveStaleTemporaries(const fs::path& folder, const std::string& name)
 {
-	const std::string prefix = "." + name + ".dxe-";
+	const std::string prefix = TemporaryPrefix(name);
 	const auto now = fs::file_time_type::clock::now();
 	std::error_code ec;
 	for (const auto& entry : fs::directory_iterator(folder, ec))
@@ -562,7 +569,7 @@ void File::replace_all_bytes(const std::string& filename, const void* data, size
 	const fs::path target = LinkEnd(fs::path(filename));
 	const fs::path folder = target.parent_path();
 	const std::string name = target.filename().string();
-	const std::string tempName = (folder / ("." + name + ".dxe-" + ProcessNumber())).string();
+	const std::string tempName = (folder / (TemporaryPrefix(name) + ProcessNumber())).string();
 
 	std::shared_ptr<File> file;
 	try

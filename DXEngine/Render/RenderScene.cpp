@@ -100,6 +100,14 @@ void RenderSubsystem::DrawScene()
 	SceneFirstFrame = FrameCounter;
 	ProxyScene = SceneFirstFrame;
 	ProxyCandidatesMade = false;
+	// Outside the scene again however it ends, a throw too: a later
+	// viewport's frames gather their own candidates, not this scene's, whose
+	// actors a collection may have freed since
+	struct ProxySceneEnd
+	{
+		int& scene;
+		~ProxySceneEnd() { scene = -1; }
+	} proxySceneEnd{ ProxyScene };
 	MainFrame.Process(engine->CameraLocation, worldToView, Coords::Rotation(engine->CameraRotation));
 	MainView = MainFrame.Frame;
 	MainFrame.Draw();
@@ -108,7 +116,6 @@ void RenderSubsystem::DrawScene()
 	// turns them off for SoftDrv
 	if (engine->renderdev->Coronas)
 		MainFrame.DrawCoronas();
-	ProxyScene = -1;
 }
 
 // The level's static actors, which do not move -- the level puts them first,

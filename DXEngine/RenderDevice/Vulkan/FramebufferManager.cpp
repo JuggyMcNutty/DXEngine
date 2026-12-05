@@ -39,7 +39,7 @@ void FramebufferManager::CreateSceneFramebuffer()
 	for (int i = 0; i < 2; i++)
 	{
 		PPImageFB[i] = FramebufferBuilder()
-			.RenderPass(renderer->RenderPasses->Postprocess.RenderPass.get())
+			.RenderPass(renderer->RenderPasses->Postprocess.SceneRenderPass.get())
 			.Size(renderer->Textures->Scene->Width, renderer->Textures->Scene->Height)
 			.AddAttachment(renderer->Textures->Scene->PPImageView[i].get())
 			.DebugName("BloomPPImageFB")

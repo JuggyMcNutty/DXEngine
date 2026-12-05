@@ -77,8 +77,12 @@ public:
 
 	struct
 	{
+		// The bloom's (SceneTextures::BloomFormat)
 		std::unique_ptr<VulkanRenderPass> RenderPass;
 		std::unique_ptr<VulkanRenderPass> RenderPassCombine;
+		// Into the scene's post-process images (SceneTextures::SceneFormat):
+		// the screenshot's present pass
+		std::unique_ptr<VulkanRenderPass> SceneRenderPass;
 	} Postprocess;
 
 private:

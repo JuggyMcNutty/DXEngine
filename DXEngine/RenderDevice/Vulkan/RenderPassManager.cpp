@@ -283,7 +283,7 @@ void RenderPassManager::CreateRenderPass()
 			VK_IMAGE_LAYOUT_UNDEFINED,
 			VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL)
 		.AddDepthStencilAttachment(
-			VK_FORMAT_D32_SFLOAT,
+			SceneTextures::DepthFormat,
 			renderer->Textures->Scene->SceneSamples,
 			VK_ATTACHMENT_LOAD_OP_CLEAR,
 			VK_ATTACHMENT_STORE_OP_STORE,
@@ -306,7 +306,7 @@ void RenderPassManager::CreateRenderPass()
 			VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
 			VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL)
 		.AddDepthStencilAttachment(
-			VK_FORMAT_D32_SFLOAT,
+			SceneTextures::DepthFormat,
 			renderer->Textures->Scene->SceneSamples,
 			VK_ATTACHMENT_LOAD_OP_LOAD,
 			VK_ATTACHMENT_STORE_OP_STORE,
@@ -363,7 +363,7 @@ void RenderPassManager::CreateScreenshotPipeline()
 			.AddDynamicState(VK_DYNAMIC_STATE_VIEWPORT)
 			.AddDynamicState(VK_DYNAMIC_STATE_SCISSOR)
 			.Layout(Present.PipelineLayout.get())
-			.RenderPass(Postprocess.RenderPass.get())
+			.RenderPass(Postprocess.SceneRenderPass.get())
 			.DebugName("ScreenshotPipeline")
 			.Create(renderer->Device.get());
 	}
@@ -373,7 +373,7 @@ void RenderPassManager::CreatePostprocessRenderPass()
 {
 	Postprocess.RenderPass = RenderPassBuilder()
 		.AddAttachment(
-			SceneTextures::SceneFormat,
+			SceneTextures::BloomFormat,
 			VK_SAMPLE_COUNT_1_BIT,
 			VK_ATTACHMENT_LOAD_OP_CLEAR,
 			VK_ATTACHMENT_STORE_OP_STORE,
@@ -386,7 +386,7 @@ void RenderPassManager::CreatePostprocessRenderPass()
 
 	Postprocess.RenderPassCombine = RenderPassBuilder()
 		.AddAttachment(
-			SceneTextures::SceneFormat,
+			SceneTextures::BloomFormat,
 			VK_SAMPLE_COUNT_1_BIT,
 			VK_ATTACHMENT_LOAD_OP_LOAD,
 			VK_ATTACHMENT_STORE_OP_STORE,
@@ -395,6 +395,19 @@ void RenderPassManager::CreatePostprocessRenderPass()
 		.AddSubpass()
 		.AddSubpassColorAttachmentRef(0, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL)
 		.DebugName("PPRenderPassCombine")
+		.Create(renderer->Device.get());
+
+	Postprocess.SceneRenderPass = RenderPassBuilder()
+		.AddAttachment(
+			SceneTextures::SceneFormat,
+			VK_SAMPLE_COUNT_1_BIT,
+			VK_ATTACHMENT_LOAD_OP_CLEAR,
+			VK_ATTACHMENT_STORE_OP_STORE,
+			VK_IMAGE_LAYOUT_UNDEFINED,
+			VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL)
+		.AddSubpass()
+		.AddSubpassColorAttachmentRef(0, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL)
+		.DebugName("PPSceneRenderPass")
 		.Create(renderer->Device.get());
 }
 

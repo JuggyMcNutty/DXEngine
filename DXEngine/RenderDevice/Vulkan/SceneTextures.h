@@ -16,6 +16,9 @@ public:
 	// does, darks banded less than in it; a float buffer kept a modulated
 	// blend's 2 x src x dst past 1 for the blends after it
 	static constexpr VkFormat SceneFormat = VK_FORMAT_A2B10G10R10_UNORM_PACK32;
+	static constexpr VkFormat DepthFormat = VK_FORMAT_D32_SFLOAT;
+	// The bloom's images, which its passes filter
+	static constexpr VkFormat BloomFormat = SceneFormat;
 
 	SceneTextures(VulkanRenderDevice* renderer, int width, int height, int multisample);
 	~SceneTextures();

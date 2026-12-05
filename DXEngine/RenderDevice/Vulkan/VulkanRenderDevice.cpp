@@ -745,7 +745,10 @@ void VulkanRenderDevice::DrawTile(SceneNode* Frame, TextureInfo& Info, float X, 
 	}
 	a = 1.0f;
 
-	if (Textures->Scene->Multisample > 1)
+	// Snapped to whole pixels where the scene is multisampled, by the
+	// samples it has, not the setting asked: a GPU held to one sample draws
+	// a tile as the setting Off does
+	if (Textures->Scene->SceneSamples != VK_SAMPLE_COUNT_1_BIT)
 	{
 		XL = std::floor(X + XL + 0.5f);
 		YL = std::floor(Y + YL + 0.5f);
@@ -885,7 +888,7 @@ void VulkanRenderDevice::ReadPixels(TextureColor* Pixels)
 			.Execute(cmdbuffer, srcStages, dstStages);
 
 		RenderPassBegin()
-			.RenderPass(RenderPasses->Postprocess.RenderPass.get())
+			.RenderPass(RenderPasses->Postprocess.SceneRenderPass.get())
 			.Framebuffer(Framebuffers->PPImageFB[1].get())
 			.RenderArea(0, 0, Textures->Scene->Width, Textures->Scene->Height)
 			.AddClearColor(0.0f, 0.0f, 0.0f, 1.0f)

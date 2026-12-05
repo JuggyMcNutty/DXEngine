@@ -55,6 +55,24 @@ public:
 			Exception::Throw("No MP3 frames in the data");
 
 		memset(&frame_info, 0, sizeof(frame_info));
+
+		// A LAME or Xing tag gives the length the encoder made, which a file
+		// cut short after it does not hold: the frames there are counted, less
+		// the encoder's delay, and the shorter taken, the frames a whole
+		// decode reaches (a file with no tag is counted so as it opens)
+		frames = decoder.samples / decoder.info.channels;
+		if (decoder.vbr_tag_found)
+		{
+			uint64_t scanned = 0;
+			mp3dec_iterate_buf(input.data() + decoder.start_offset, input.size() - decoder.start_offset,
+				[](void* user, const uint8_t* frame, int, int, size_t, uint64_t, mp3dec_frame_info_t*) -> int
+				{
+					*static_cast<uint64_t*>(user) += hdr_frame_samples(frame);
+					return 0;
+				}, &scanned);
+			uint64_t delay = (uint64_t)decoder.start_delay / decoder.info.channels;
+			frames = std::min(frames, scanned > delay ? scanned - delay : 0);
+		}
 	}
 
 	~Mp3AudioSource()
@@ -74,7 +92,7 @@ public:
 
 	int GetSamples() override
 	{
-		return decoder.samples / decoder.info.channels;
+		return (int)std::min<uint64_t>(frames, INT_MAX);
 	}
 
 	// The decoder's frame let go of with the seek, so the read goes on from
@@ -127,6 +145,7 @@ public:
 	}
 
 	Array<uint8_t> input;
+	uint64_t frames = 0;
 	mp3d_sample_t* buffer = nullptr;
 	size_t available = 0;
 	bool endofdata = false;

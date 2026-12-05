@@ -135,6 +135,7 @@ public:
 	Array<VisibleFrame::ProxyCandidate> ProxyCandidates;
 	int ProxyScene = -1;
 	bool ProxyCandidatesMade = false;
+	uint64_t ProxyCandidatesRuns = 0; // Frame::ScriptRuns as they were made
 
 	// The actors with a live render iterator, gathered by DrawScene's actor
 	// pass; each scene frame draws the items their iterators list

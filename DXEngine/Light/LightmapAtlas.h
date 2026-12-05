@@ -17,6 +17,10 @@ class LightmapAtlas
 public:
 	enum { PageSize = 1024, Border = 4 };
 
+	// A page's texels: four floats (a port may hold them otherwise, the
+	// Xbox 360's 8-bit, LightmapAtlas.cpp's PageTexel)
+	static constexpr TextureFormat PageFormat = TextureFormat::RGBA32_F;
+
 	// Where a map's first texel lies in its page; no page for one too large
 	struct Place
 	{

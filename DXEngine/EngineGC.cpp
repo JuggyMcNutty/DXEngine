@@ -317,6 +317,22 @@ void Engine::CollectGarbage()
 		}
 		if (GC::IsDying(CameraActor))
 			CameraActor = nullptr;
+		// A live actor's kept boxes are keyed by its mesh's address, which a
+		// mesh made after this one dies may take: a dying mesh's let go of
+		for (ULevel* level : { Level, EntryLevel })
+		{
+			if (!level || GC::IsDying(level))
+				continue;
+			for (UActor* actor : level->Actors)
+			{
+				if (!actor || GC::IsDying(actor))
+					continue;
+				if (actor->BspInfo.MeshBox.Mesh && GC::IsDying(actor->BspInfo.MeshBox.Mesh))
+					actor->BspInfo.MeshBox.Mesh = nullptr;
+				if (actor->BspInfo.ProxyBox.Mesh && GC::IsDying(actor->BspInfo.ProxyBox.Mesh))
+					actor->BspInfo.ProxyBox.Mesh = nullptr;
+			}
+		}
 		if (Level && !GC::IsDying(Level))
 			Level->Light.PurgeDying();
 		if (EntryLevel && EntryLevel != Level && !GC::IsDying(EntryLevel))
