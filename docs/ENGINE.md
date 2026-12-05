@@ -791,7 +791,9 @@ The renderer's CPU work is lighter than Surreal Engine's:
   and a ViewportWindow's, which the renderer keeps, have a last walk, and so does the sky's
   frame of one, made anew each time it is drawn, its walk ahead the kept frame's
   (`VisibleFrame::SkyAhead`); a mirror's or a warp zone's frame works all out itself, as does a
-  walk STAT OCCLUSION times, or with `DXE_WALK_AHEAD=0`. As the walk goes, the nodes the last walk visited next are fetched into
+  walk STAT OCCLUSION times, or with `DXE_WALK_AHEAD=0`. A warp zone's `Generate`, a script
+  run mid-walk, stops the workers first and the walk works the rest out itself
+  (`WalkAhead::Abandon`). As the walk goes, the nodes the last walk visited next are fetched into
   the cache, four visits ahead a node's lines and its entry, two ahead its surface
   (`WalkAhead::Fetch`). A sky surface takes its rows from the workers as well, its spans appended
   to its sky zone's frame's (`BspClipper::CheckPortal` into an array), where each made an array
@@ -808,13 +810,15 @@ The renderer's CPU work is lighter than Surreal Engine's:
   scale stay the same (`UActor::BspInfo.MeshBox`), the actors ahead fetched into the cache
   (`DXE_PREFETCH`), the boxes made on the scene's workers and filed in the level's order.
 - **The occlusion proxies**: the level's actors that may take one, and a mesh's render box, are
-  gone through once a scene, at its first frame, the sky's and the mirrors' frames taking them
-  (`RenderSubsystem::ProxyCandidates`), a hidden actor passed over on that flag first and the
+  gone through once a scene, at its first frame, the sky's and the mirrors' frames taking them,
+  and again after any script has run since (a scripted texture's, a warp zone's `Generate`;
+  `Frame::ScriptRuns`) (`RenderSubsystem::ProxyCandidates`), a hidden actor passed over on that flag first and the
   actors ahead fetched into the cache; the level's actors in runs and each frame's rectangles
   on the scene's workers, what they find taken up in the level's order. A mesh's render box is
   kept with the actor while what it is made from is the same bit for bit -- its mesh, place,
   pre-pivot, turn, draw scale, particles flag, animation and frame of it
-  (`BspInfo.ProxyBox`) --, where each of a scene's frames made every one again: Liberty
+  (`BspInfo.ProxyBox`), let go of as its mesh dies in a collection --, where each of a scene's
+  frames made every one again: Liberty
   Island's 295 a frame, its rectangles 0.50 ms on the Xbox 360 where 0.78.
 - **Movers' mirrors**: each frame looks only at the movers with a mirrored face, found with the
   static actors (`RenderSubsystem::MirrorMovers`).
@@ -955,7 +959,9 @@ plane of a level surface a step away from it, on Vulkan, GL, D3D11 and the softw
 (`SurfaceInfo::DepthBias`; the Vulkan scene pipelines' dynamic depth bias, set as it changes,
 GL's `glPolygonOffset`, D3D11's rasterizer states' `DepthBias` and `SlopeScaledDepthBias`, the
 software device's own;
-[draw order and movers](NATIVES.md#draw-order-and-movers)). Multisampled, its scene shader
+[draw order and movers](NATIVES.md#draw-order-and-movers)). A tile is snapped to whole pixels
+only where the scene has more than one sample, a GPU held to one drawing it as Off does.
+Multisampled, its scene shader
 reads a texture at the pixel's centre, as without multisampling: `TileConsole` on RADV, at 2x
 and 4x, draws its grey boxes pixel for pixel as without it, the `FontMenuHeaders` text at 1.00
 of `D3DDrv`'s brightness block for block. Read at a covered sample (`centroid`), as the GL
