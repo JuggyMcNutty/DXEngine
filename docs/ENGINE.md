@@ -382,6 +382,11 @@ By area, as the code stands. Each device's numbers are its port's, such as
   stack walker, bionic's `backtrace` coming at API 33. The engine's own folder and
   `DXEngine.pk3` are where the desktop has them, under `XDG_CONFIG_HOME` and `XDG_DATA_HOME`,
   which the activity sets to its files folder, copying `DXEngine.pk3` there from the APK.
+  The Vulkan swapchain asks for no transform where the surface takes one: a panel mounted
+  turned (a handheld's portrait panel shown landscape) reports its turn as the surface's
+  current transform, and frames presented with it were put on the panel unturned and squeezed;
+  the compositor turns them, by the GPU (its client composition), where frames drawn turned
+  would go to the panel's own plane.
 - **Big-endian machines** (the Xbox 360's PowerPC): the game's files are little endian, and
   every value read from or written to one goes through `LittleEndian`
   (`DXEngine/Utils/ByteOrder.h`), nothing on a little-endian machine: the typed reads and writes
