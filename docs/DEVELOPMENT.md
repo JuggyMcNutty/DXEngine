@@ -59,7 +59,8 @@ are gone.
   ([the keys](ENGINE.md#settings-and-environment)) come from
   `~/.config/DXEngine/Settings.json` (a Windows build's, the prefix's `%LOCALAPPDATA%\DXEngine`),
   an input of every dxe run that no run's ini changes, or from the file `DXCAP_SETTINGS` names.
-  Without one DXEngine runs on Vulkan with 4x MSAA. `tools/dxcap` has one for each device a run
+  Without one DXEngine runs on Vulkan with 4x MSAA and its shots gamma-corrected, which
+  `shots.py` would correct again: give a run one. `tools/dxcap` has one for each device a run
   compares, each without MSAA or vsync: `perf-settings.json` (GL), `gles-settings.json` (the GL
   device on an ES context, as the Smart Pro draws), `vulkan-settings.json`,
   `software-settings.json`, and Mesa's CPU drivers' (`CPUDriver`), `lavapipe-settings.json` and
@@ -699,7 +700,8 @@ for the stock game's, serve the original here as for the [net tests](#net-tests)
   `distrobox-host-exec kde-inhibit --power --screenSaver sleep <seconds>` keeps them on that long.
 - **Gamma.** The original's frames carry its gamma ramp, 1.5 at the runs' Brightness of 0.6, the
   same through `D3DDrv` (`DXCAP_RENDERER=D3D`). DXEngine's `shot` reads the frame before the
-  present pass applies gamma (`GammaCorrectScreenshots` off), so a DXEngine shot takes that gamma
+  present pass applies gamma (`GammaCorrectScreenshots` off, as every settings file of
+  `tools/dxcap` has it, where the engine's default is on), so a DXEngine shot takes that gamma
   before its brightness is compared ([brightness](NATIVES.md#brightness)):
   `tools/dxcap/shots.py <original run> <dxe run>` puts it through the gamma and gives,
   for each pair of shots, DXEngine's brightness over the original's, block of 16 pixels by
