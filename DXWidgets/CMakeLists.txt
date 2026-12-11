@@ -44,8 +44,12 @@ if (UNIX)
 			xkbcommon>=0.5.0
 		)
 	endif()
-	pkg_check_modules(GLIB glib-2.0)
-	pkg_check_modules(FONTCONFIG fontconfig)
+	# A desktop's alone: Android has neither, the build machine's found
+	# outside the NDK's sysroot
+	if (NOT ANDROID)
+		pkg_check_modules(GLIB glib-2.0)
+		pkg_check_modules(FONTCONFIG fontconfig)
+	endif()
 endif()
 
 # SDL3 finding stuff

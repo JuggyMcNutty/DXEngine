@@ -35,7 +35,7 @@ struct InitDbgHelp
 	bool bHasSymbols;
 };
 
-#elif defined __linux__
+#elif defined __linux__ && !defined __ANDROID__
 
 #include <execinfo.h>
 #include <cxxabi.h>
@@ -46,8 +46,9 @@ struct InitDbgHelp
 
 #else
 
-// A target with no stack walker of its own (the Xbox 360's): an exception
-// carries its message, and the scripts' frames, alone.
+// A target with no stack walker of its own (the Xbox 360's; Android's, whose
+// backtrace comes at API 33): an exception carries its message, and the
+// scripts' frames, alone.
 
 #endif
 
@@ -147,7 +148,7 @@ int Exception::CaptureStackFrames(std::ostringstream& sstream, int maxframes)
 
 
 /////////////////////////////////////////////////////////////////////
-#elif defined __linux__
+#elif defined __linux__ && !defined __ANDROID__
 
 	// The frames by backtrace, named where the dynamic symbols name them
 	// (the engine's own are not exported: those stay addresses, which

@@ -1013,7 +1013,15 @@ set_target_properties(DXCommon PROPERTIES CXX_STANDARD 20)
 target_precompile_headers(DXCommon PRIVATE $<$<COMPILE_LANGUAGE:CXX>:${CMAKE_CURRENT_SOURCE_DIR}/DXEngine/Precomp.h>)
 include(cmake/version.cmake)
 
-add_executable(DXEngine WIN32 ${DXENGINE_SOURCES})
+if(ANDROID)
+	# Android's: libmain.so, which SDL3's activity loads and calls SDL_main
+	# of (MainGame.cpp); its log to logcat
+	add_library(DXEngine SHARED ${DXENGINE_SOURCES})
+	set_target_properties(DXEngine PROPERTIES OUTPUT_NAME main)
+	target_link_libraries(DXEngine log)
+else()
+	add_executable(DXEngine WIN32 ${DXENGINE_SOURCES})
+endif()
 if(MINGW)
 	# wWinMain, as MSVC takes it.
 	target_link_options(DXEngine PRIVATE -municode)

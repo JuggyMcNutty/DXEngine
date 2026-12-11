@@ -371,6 +371,17 @@ By area, as the code stands. Each device's numbers are its port's, such as
   of its own plays
   ([what it is made of](https://github.com/JuggyMcNutty/deusex-launcher/blob/linux-x86_64/ports/linux-x86_64/README.md#what-it-is-made-of)).
   The UI's fonts are `DXEngine.pk3`'s.
+- **Android** (this branch, `android`; the port's `engine.cmake` on DXLauncher's `android`
+  branch): `libmain.so`, built by the NDK for arm64-v8a at API 30, which SDL3's activity loads
+  and calls `SDL_main` of on a Java thread; its words are the activity's (the port's README on
+  that branch).
+  `SDL_main` runs the engine on a thread of its own with the scripts' 16 MB stack, the Java
+  thread's some 1 MB holding no deep script, and waits on it. stdout and stderr go to logcat
+  as `DXEngine`'s lines, a thread of its own reading them from a pipe. SDL3's window, pads and
+  sound alone (`DXE_AUDIO_SDL3`); no fontconfig or GLib, the UI's fonts `DXEngine.pk3`'s; no
+  stack walker, bionic's `backtrace` coming at API 33. The engine's own folder and
+  `DXEngine.pk3` are where the desktop has them, under `XDG_CONFIG_HOME` and `XDG_DATA_HOME`,
+  which the activity sets to its files folder, copying `DXEngine.pk3` there from the APK.
 - **Big-endian machines** (the Xbox 360's PowerPC): the game's files are little endian, and
   every value read from or written to one goes through `LittleEndian`
   (`DXEngine/Utils/ByteOrder.h`), nothing on a little-endian machine: the typed reads and writes

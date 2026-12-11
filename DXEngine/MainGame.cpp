@@ -127,6 +127,124 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int)
 	}
 }
 
+#elif defined(__ANDROID__)
+
+#include <android/log.h>
+#include <csignal>
+#include <pthread.h>
+#include <unistd.h>
+
+// Android starts Java, never a program: SDL3's activity loads this library,
+// libmain.so, and calls SDL_main on a Java thread of its own, its words the
+// intent's (the port's DXActivity). The engine runs on a thread made here
+// with the 16 MB stack Windows' build reserves (bugs.md VM.36), the Java
+// thread's some 1 MB holding no deep script; the log, the engine's stdout
+// and stderr, to logcat as DXEngine's lines.
+
+static void OnBrokenPipe(int)
+{
+}
+
+// Each line written to stdout or stderr, to logcat
+static void* LogPump(void* fdp)
+{
+	int fd = (int)(intptr_t)fdp;
+	std::string line;
+	char buffer[4096];
+	for (;;)
+	{
+		ssize_t got = read(fd, buffer, sizeof(buffer));
+		if (got <= 0)
+			break;
+		for (ssize_t i = 0; i < got; i++)
+		{
+			if (buffer[i] == '\n')
+			{
+				__android_log_write(ANDROID_LOG_INFO, "DXEngine", line.c_str());
+				line.clear();
+			}
+			else
+			{
+				line.push_back(buffer[i]);
+			}
+		}
+	}
+	if (!line.empty())
+		__android_log_write(ANDROID_LOG_INFO, "DXEngine", line.c_str());
+	return nullptr;
+}
+
+static void LogToLogcat()
+{
+	int fds[2];
+	if (pipe(fds) != 0)
+		return;
+	setvbuf(stdout, nullptr, _IOLBF, 0);
+	setvbuf(stderr, nullptr, _IONBF, 0);
+	dup2(fds[1], STDOUT_FILENO);
+	dup2(fds[1], STDERR_FILENO);
+	close(fds[1]);
+	pthread_t thread;
+	if (pthread_create(&thread, nullptr, LogPump, (void*)(intptr_t)fds[0]) == 0)
+		pthread_detach(thread);
+}
+
+struct GameRun
+{
+	Array<std::string> Args;
+	int ExitCode = 1;
+};
+
+static void* RunGame(void* p)
+{
+	GameRun* run = (GameRun*)p;
+	try
+	{
+		GameApp app;
+		run->ExitCode = app.main(std::move(run->Args));
+	}
+	catch (const std::exception& e)
+	{
+		std::cout << e.what() << std::endl;
+		run->ExitCode = 1;
+	}
+	return nullptr;
+}
+
+extern "C" __attribute__((visibility("default"))) int SDL_main(int argc, char** argv)
+{
+	static bool logging = false;
+	if (!logging)
+	{
+		LogToLogcat();
+		logging = true;
+	}
+
+	struct sigaction brokenPipe = {};
+	brokenPipe.sa_handler = OnBrokenPipe;
+	sigemptyset(&brokenPipe.sa_mask);
+	sigaction(SIGPIPE, &brokenPipe, nullptr);
+
+	GameRun run;
+	for (int i = 1; i < argc; i++)
+		run.Args.push_back(argv[i]);
+
+	pthread_attr_t attr;
+	pthread_attr_init(&attr);
+	pthread_attr_setstacksize(&attr, 16 * 1024 * 1024);
+	pthread_t thread;
+	int error = pthread_create(&thread, &attr, RunGame, &run);
+	pthread_attr_destroy(&attr);
+	if (error != 0)
+	{
+		std::cout << "The engine's thread could not be made" << std::endl;
+		return 1;
+	}
+	pthread_join(thread, nullptr);
+	std::cout.flush();
+	return run.ExitCode;
+}
+
 #else
 
 #include <csignal>
