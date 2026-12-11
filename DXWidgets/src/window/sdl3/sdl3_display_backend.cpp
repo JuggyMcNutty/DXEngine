@@ -44,6 +44,13 @@ SDL3DisplayBackend::SDL3DisplayBackend()
 	if (HostRootUnmapped())
 		SDL_SetHint("SDL_JOYSTICK_DISABLE_UDEV", "1");
 #endif
+#ifdef __ANDROID__
+	// Text input on is no call for the system's keyboard on the screen: SDL
+	// shows it there whenever text input starts with no keyboard attached,
+	// and the game turns text input on in every menu. A pad-first device
+	// types through the game's own (DXController's keyboard)
+	SDL_SetHint(SDL_HINT_ENABLE_SCREEN_KEYBOARD, "0");
+#endif
 
 	if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_EVENTS | SDL_INIT_JOYSTICK | SDL_INIT_GAMEPAD))
 		throw std::runtime_error(std::string("Unable to initialize SDL:") + SDL_GetError());

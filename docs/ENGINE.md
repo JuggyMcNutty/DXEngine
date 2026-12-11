@@ -387,6 +387,9 @@ By area, as the code stands. Each device's numbers are its port's, such as
   current transform, and frames presented with it were put on the panel unturned and squeezed;
   the compositor turns them, by the GPU (its client composition), where frames drawn turned
   would go to the panel's own plane.
+  The system's keyboard is never shown on the screen (`SDL_HINT_ENABLE_SCREEN_KEYBOARD` off):
+  SDL shows it whenever text input starts with no keyboard attached, which the game's every
+  menu does; a pad-first device types through DXController's keyboard.
 - **Big-endian machines** (the Xbox 360's PowerPC): the game's files are little endian, and
   every value read from or written to one goes through `LittleEndian`
   (`DXEngine/Utils/ByteOrder.h`), nothing on a little-endian machine: the typed reads and writes
