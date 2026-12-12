@@ -113,6 +113,7 @@ are gone.
 | `DXCAP_INI="<Section>:<Key>=<Value> ..."` | each key set in its section of the run's ini, added where the section has none, the section where the ini has none: `Galaxy.GalaxyAudioSubsystem:UseStereo=False` |
 | `DXCAP_SERVERPKGS=<dir>` | the server offers the packages in `<dir>` (`ServerPackages`) for a client to download |
 | `DXCAP_MAPS=<dir>` | the maps in `<dir>` found by the run's paths, by their names: `tools/dxcap/clientonly.py`'s copy of a map with one actor client-only (`ClientOnlyConsole`, `ClientOnlyServer`); `tools/dxcap/badpackage.py`'s map that does not load (`LocalMapConsole`); a copy of a stock map named in another case, `02_nyc_bar.dx` (`MapListConsole`) |
+| `DXCAP_SOURCE_INI=<file>` | the run's ini made from that one in place of the game's `DeusEx.ini`: a DXLauncher profile's, a mod's, its folders by their absolute paths (Wine's `Z:` for the original's run), every window key set in each client's section; with `DXCAP_USERINI` the profile's `User.ini`, so both engines run a mod as the launcher runs it |
 | `DXCAP_PATHS="<path> ..."` | each a `Paths=` of the run's ini before the game's own, in order, as DXLauncher puts DXController's or a mod's folders first: `build/dxcap/dxc/*.u`, DXController's two packages, with `DXCAP_INI=Engine.Engine:Root=DXController.ControllerRootWindow` (`NavRectConsole`); an original run's through Wine's `Z:` |
 
 ### The console classes

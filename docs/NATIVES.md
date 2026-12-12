@@ -3707,7 +3707,11 @@ and set the mode again).
   of every tick past 200 frames a second, which would run the game fast
   there: uncapped, the original's flyby on the menu map sweeps between its
   logos in a tenth of a second, where held to 60 frames both engines' keep
-  together (`IntroConsole`). In its place, by choice (bugs.md D.101), a
+  together (`IntroConsole`); a flyby slowed by its points' `GameSpeedModifier` meets the floor
+  at any frame rate, The Zodiac's at 0.2, its view a little ahead in the original's in its
+  first seconds (`IntroConsole` on the mod's DXLauncher profile, `DXCAP_SOURCE_INI`, at 60
+  frames a second: its path's alpha 0.17 against DXEngine's 0.14 at the same level time, the
+  pictures alike once the slow part is past). In its place, by choice (bugs.md D.101), a
   level's ticks under 1 ms of its time are gathered: a frame with less
   ticks no level, its time held for the next frame's, until they come to
   1 ms, which that frame's tick takes, the game's time the real time as it
