@@ -491,7 +491,10 @@ By area, as the code stands. Each device's numbers are its port's, such as
   mnemonics hint stays off in it, and the Win32 game window keeps every other character typed
   with Alt from `DefWindowProc`, so that none reaches Windows' menu
   ([a key's name](NATIVES.md#small)).
-- **The engine's own Wayland window** (a dev build's, with waylandpp) draws at the compositor's
+- **The engine's own Wayland window** (a dev build's, with waylandpp; no shipped port's, each
+  taking SDL3's window) asks the compositor for its frame and draws none of its own, by choice
+  (the owner's, 2026-12-12): where the compositor draws none (GNOME's), it has no title bar,
+  moved by Super and a drag and closed by Alt+F4. It draws at the compositor's
   scale, its buffers and EGL window made again as the scale changes, a fractional one too, and
   goes full screen on the output it is on. In play the pointer is locked and hidden, its
   relative motion's fractions kept for the next move. Its text is typed by the locale's compose
@@ -847,7 +850,9 @@ or queue is logged with what it lacks, and one without `samplerAnisotropy` filte
 and `RenderDeviceType::GLES`, an ES 3.1 context from every Linux window backend (SDL2 and SDL3
 through `SDL_GL_CONTEXT_PROFILE_ES`, set before the window is made, as SDL chooses a Wayland or
 KMSDRM window's EGL config by it as it makes the window, X11 and Wayland through EGL with the ES3
-bit), and `IsGLES`
+bit; the engine's own X11 window's EGL path needs EGL 1.5, a vendor's EGL 1.4 -- Mali's,
+PowerVR's -- given the software device there, by choice, the owner's, 2026-12-12: the launchers
+run the engine in an SDL window), and `IsGLES`
 read at init from `glGetString(GL_VERSION)`. It draws at the render scale, as the Vulkan device
 does ([the setting](#settings-the-launcher-exposes)). The same shader sources compile as GLSL ES
 3.10 (`CompileGlsl` prepends the version and highp precision; the sources keep to `u`-suffixed

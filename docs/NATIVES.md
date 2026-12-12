@@ -2470,11 +2470,11 @@ pressed, a side's own code never (by choice: a key's name, [small](#small)),
 a pad's as the pad reads it (`FocusLossConsole` beside
 `tools/dxcap/focusheld.py`).
 
-Differs (bugs.md ENG.40): in the SDL3 and SDL2 windows a key held as the
-focus comes back, but a shift, control or alt, is pressed only as its repeat
-comes, and on Wayland not at all, SDL knowing of no other key held then; in
-the Wayland window a mouse button held then is not pressed again. The
-original presses each at once.
+By choice (the owner's, 2026-12-12): in the SDL3 and SDL2 windows a key
+held as the focus comes back, but a shift, control or alt, is pressed only
+as its repeat comes, and on Wayland not at all, SDL knowing of no other key
+held then; in the Wayland window a mouse button held then is not pressed
+again. The original presses each at once.
 
 The menus' pointer is held within the screen, to its width and height less
 1 in the root's units, as the original's within its root, and moves while
