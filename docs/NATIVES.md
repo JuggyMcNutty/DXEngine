@@ -4507,9 +4507,12 @@ engines), `Console.uc`'s own enum alone naming them `UnknownF0` to
 ## Mods
 
 A mod without native code of its own plays, as a folder of its own: The
-Zodiac, Hotel Carone, GMDX, Deus Ex Randomizer and Transcended each play
-their opening; The Zodiac, GMDX and Transcended import into DXLauncher's
-Mods, the other two untried there.
+Zodiac, Hotel Carone, GMDX, Deus Ex Randomizer and Transcended each import
+into DXLauncher's Mods, a profile of its own each, the launcher's audit of
+their natives passing them (Deus Ex Randomizer's 57 and HX's 62 all the
+engine's), and play their opening from that profile as the launcher starts
+it, each its own intro, its game class and player class its own (a run of
+each on lavapipe, 45 s, no error but those below), as HX does.
 
 A mod with native code of its own does not play as it ships, but HX (below):
 a native its packages declare for its own DLL stops the game at its first
