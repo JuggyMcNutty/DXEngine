@@ -78,6 +78,15 @@ public:
 		bool DXController = false;
 	} Gamepad;
 
+	// A touch screen's on-screen pad (Android's TouchPad): the look's drag,
+	// screen pixels of the finger to the mouse's counts; its controls shown
+	// where no pad is connected unless Enabled is false
+	struct
+	{
+		bool Enabled = true;
+		float LookSensitivity = 1.0f;
+	} Touch;
+
 	// Speed for slow hardware.
 	struct
 	{

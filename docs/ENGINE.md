@@ -327,6 +327,7 @@ where true or false or a number goes, `"UseVSync": "true"`), the log naming it. 
 | `"Contrast"`, `"Saturation"`, `"GammaOffset"`, `"GammaOffsetRed"`, `"GammaOffsetGreen"`, `"GammaOffsetBlue"`, `"LODBias"` in `RenderDevice` | On every device: the present's colour correction, the picture unchanged at 1 each, contrast about the middle grey (0.1 to 4) and saturation toward the pixel's grey (0 to 1); its gamma's offsets, every channel's and each one's, added to the gamma (-1 to 1, 0 each by default); and the textures' mip bias (-2 to 2, -0.5 by default, `D3DDrv`'s as Wine draws it: each draw's mip the floor of log2 of its texels to a pixel), the console's `LODBIAS` changing it until the device's mode is set again ([small](NATIVES.md#small)), GL ES's in its scene shader, which no ES sampler takes. |
 | `"Device"` in `RenderDevice` | The GPU the Vulkan device takes, by its name, or a part of it (`"Radeon"`, `"RTX 4060"`), without regard to case; empty or left out, the first by type (DXLauncher's Graphics page, its GPU row; [rendering](#rendering)). |
 | `"CPUDriver": true` in `RenderDevice` | The Vulkan device on Mesa's lavapipe, or the GL device on llvmpipe, a GPU passed over (DXLauncher's `[VulkanCPU]` and `[OpenGLCPU]` renderers; [rendering](#rendering)). |
+| `Touch` | Android's on-screen pad: `Enabled` (true), shown where no pad is attached; `LookSensitivity` (1), the look's drag to the mouse's counts ([running on our devices](#running-on-our-devices)). |
 | `Gamepad` | The pad: `Enabled`, `DeadZone`, `LookSensitivityX` and `LookSensitivityY`, `InvertY`, `CursorSpeed`, and `DXController`, the pad as the DXController mod's scripts take it, of the others `Enabled` alone read then ([the mode](#the-pads-dxcontroller-mode)) ([the controller](https://github.com/JuggyMcNutty/deusex-launcher/blob/linux-x86_64/docs/LAUNCHER.md#the-controller)); in a rootless container (podman's: distrobox, toolbox), where the host's root is unmapped and libudev drops its messages, SDL watches `/dev/input` itself (`SDL_JOYSTICK_DISABLE_UDEV`), so a pad plugged in after the start is found. |
 
 The environment:
@@ -391,6 +392,15 @@ By area, as the code stands. Each device's numbers are its port's, such as
   The system's keyboard is never shown on the screen (`SDL_HINT_ENABLE_SCREEN_KEYBOARD` off):
   SDL shows it whenever text input starts with no keyboard attached, which the game's every
   menu does; a pad-first device types through DXController's keyboard.
+  A touch screen with no pad attached gets an on-screen pad (`DXEngine/Android/TouchPad.cpp`),
+  drawn over the frame as outlines and fed to SDL as the timeline's virtual gamepad, so the game,
+  DXController's pad mode among it, reads a real pad's: the move stick where a finger lands on
+  the lower left; a drag on the right half to look, taken as the mouse's move
+  (`Settings.json`'s `Touch.LookSensitivity`, 1 by default); A, B, X, Y, the triggers, the
+  shoulders, Back, Start and the left stick's click as a phone shooter lays them out, with
+  DXController's roles; a finger on none of them is the game's as SDL's mouse, a tap on its
+  menus. A pad attached hides it and lets go of what it held; `Touch.Enabled` false keeps it
+  hidden. The SDL window offers fingers to it first (`SDL3DisplayWindow::FingerHook`).
 - **Big-endian machines** (the Xbox 360's PowerPC): the game's files are little endian, and
   every value read from or written to one goes through `LittleEndian`
   (`DXEngine/Utils/ByteOrder.h`), nothing on a little-endian machine: the typed reads and writes

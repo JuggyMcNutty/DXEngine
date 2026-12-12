@@ -1015,7 +1015,8 @@ include(cmake/version.cmake)
 
 if(ANDROID)
 	# Android's: libmain.so, which SDL3's activity loads and calls SDL_main
-	# of (MainGame.cpp); its log to logcat
+	# of (MainGame.cpp); its log to logcat; the on-screen pad (Android/)
+	target_sources(DXCommon PRIVATE DXEngine/Android/TouchPad.cpp)
 	add_library(DXEngine SHARED ${DXENGINE_SOURCES})
 	set_target_properties(DXEngine PROPERTIES OUTPUT_NAME main)
 	target_link_libraries(DXEngine log)

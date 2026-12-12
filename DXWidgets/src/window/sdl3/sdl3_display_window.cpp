@@ -19,6 +19,8 @@
 Uint32 SDL3DisplayWindow::PaintEventNumber = 0xffffffff;
 bool SDL3DisplayWindow::ExitRunLoop;
 bool SDL3DisplayWindow::GamepadKeyEmulation = true;
+bool (*SDL3DisplayWindow::FingerHook)(const SDL_TouchFingerEvent& finger) = nullptr;
+bool SDL3DisplayWindow::TouchMouseHeld = false;
 bool SDL3DisplayWindow::SimulatedKeys[SDL_SCANCODE_COUNT];
 bool SDL3DisplayWindow::SimulatedNumLock = true;
 bool SDL3DisplayWindow::SimulatedCapsLock = false;
@@ -812,6 +814,18 @@ void SDL3DisplayWindow::DispatchEvent(const SDL_Event& event)
 				}
 		return;
 	}
+
+	// A finger the game's own handler takes (an on-screen pad's), and the
+	// mouse SDL makes of a touch while that handler holds a finger
+	if (FingerHook && (event.type == SDL_EVENT_FINGER_DOWN || event.type == SDL_EVENT_FINGER_MOTION ||
+		event.type == SDL_EVENT_FINGER_UP || event.type == SDL_EVENT_FINGER_CANCELED))
+	{
+		if (FingerHook(event.tfinger))
+			return;
+	}
+	if (FingerHook && TouchMouseHeld && (event.type == SDL_EVENT_MOUSE_MOTION || event.type == SDL_EVENT_MOUSE_BUTTON_DOWN ||
+		event.type == SDL_EVENT_MOUSE_BUTTON_UP) && (event.type == SDL_EVENT_MOUSE_MOTION ? event.motion.which : event.button.which) == SDL_TOUCH_MOUSEID)
+		return;
 
 	SDL3DisplayWindow* window = FindEventWindow(event);
 	if (!window) return;

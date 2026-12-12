@@ -1,4 +1,7 @@
 
+#ifdef __ANDROID__
+#include "Android/TouchPad.h"
+#endif
 #include "Precomp.h"
 #include "Engine.h"
 #include "GC/ObjectTable.h"
@@ -6644,6 +6647,14 @@ void Engine::UpdateInput(float timeElapsed)
 
 	TickWindow();
 	gamepad.Update(this, timeElapsed);
+#ifdef __ANDROID__
+	// The on-screen pad's look, a drag on the right half of a touch screen,
+	// as the mouse's move (Android/TouchPad.h)
+	int lookX = 0, lookY = 0;
+	TouchPad::Get().TakeLook(lookX, lookY);
+	if (lookX || lookY)
+		OnWindowRawMouseMove(lookX, lookY);
+#endif
 }
 
 // The original's UInput::ReadInput with the player's tick, in that tick

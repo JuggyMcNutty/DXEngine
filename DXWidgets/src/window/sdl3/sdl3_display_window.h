@@ -151,6 +151,12 @@ public:
 	// Controller buttons become key presses unless the application reads the
 	// pad itself (DisplayBackend::SetGamepadKeyEmulation).
 	static bool GamepadKeyEmulation;
+	// A touch screen's fingers, offered first to a handler of the game's (an
+	// on-screen pad's, Android's): true where it took the event, which then
+	// reaches no window as SDL's mouse
+	static bool (*FingerHook)(const SDL_TouchFingerEvent& finger);
+	// The handler holds a finger: the mouse SDL makes of touches dropped
+	static bool TouchMouseHeld;
 	// The keys a timeline holds down (DisplayBackend::SimulateKey), its
 	// Num Lock and Caps Lock, toggled by its presses of them (Num Lock on and
 	// Caps Lock off at the start), and the layout's family it stands in for

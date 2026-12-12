@@ -1,4 +1,7 @@
 
+#ifdef __ANDROID__
+#include "Android/TouchPad.h"
+#endif
 #include "Precomp.h"
 #include "RenderSubsystem.h"
 #include "RenderDevice/RenderDevice.h"
@@ -118,6 +121,10 @@ void RenderSubsystem::DrawGame(float levelTimeElapsed)
 	}
 
 	PostRender();
+#ifdef __ANDROID__
+	// The on-screen pad over everything, where no pad is connected
+	TouchPad::Get().Draw((float)Canvas.Frame.X, (float)Canvas.Frame.Y);
+#endif
 
 	BlitStatTime = 0.0;
 	{

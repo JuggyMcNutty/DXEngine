@@ -132,6 +132,10 @@ LauncherSettings::LauncherSettings()
 		ReadFloat(pad, "Gamepad", "CursorSpeed", Gamepad.CursorSpeed);
 		ReadBool(pad, "Gamepad", "DXController", Gamepad.DXController);
 
+		const JsonValue& touch = settings["Touch"];
+		ReadBool(touch, "Touch", "Enabled", Touch.Enabled);
+		ReadFloat(touch, "Touch", "LookSensitivity", Touch.LookSensitivity);
+
 		const JsonValue& perf = settings["Performance"];
 		ReadFloat(perf, "Performance", "RenderScale", Performance.RenderScale);
 	}
