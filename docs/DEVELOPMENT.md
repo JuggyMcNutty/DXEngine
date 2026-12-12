@@ -754,7 +754,8 @@ for a new game's first map, at 4:3 and 60 frames a second, its shots' pairs in
 `build/mods-side/<console>`. `hxfix` builds HXFix (`reference/mods/deus-ex-coop-main`)
 with HX's `HCC.exe` and lays out HX's folder with it as HXFix's installer does, a profile
 of it; `coop` hosts HX's co-op from that profile with HXFix's game and joins it from a
-second DXEngine on Xvfb, the client's join and HXFix's package logged.
+second DXEngine on Xvfb, or with `original` from the original's `HX.exe` under Wine (its
+game folder `build/hxfix`'s), the client's join and HXFix's package logged.
 
 ### Running the original
 

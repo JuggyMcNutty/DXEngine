@@ -15,9 +15,12 @@
 #                                         each mod in both engines under that
 #                                         console class (IntroConsole, ModStartConsole),
 #                                         its shots' pairs in build/mods-side/<console>
-#   tools/dxcap/mods.sh coop [<secs>]     HX's co-op: DXEngine hosting from the
-#                                         HXFix profile, a second DXEngine joining,
-#                                         on Xvfb :77 (build/hxcoop/run)
+#   tools/dxcap/mods.sh coop [<secs>] [original]
+#                                         HX's co-op: DXEngine hosting from the
+#                                         HXFix profile, a second DXEngine joining
+#                                         (or the original's HX.exe under Wine,
+#                                         from build/hxfix), on Xvfb :77
+#                                         (build/hxcoop/run)
 #
 # The mods: zodiac, hotelcarone, gmdx, dxrando, transcended, hx. A side run
 # is at 1024x768 (4:3: DXEngine's view wider than 4:3 sees more at the sides,
@@ -178,7 +181,7 @@ cmd_side() {
 }
 
 cmd_coop() {
-    local secs="${1:-80}" p="$HOME_DIR/config/dxlauncher/profiles/hxcoop" out="$R/build/hxcoop/run" host hp
+    local secs="${1:-80}" client="${2:-dxe}" p="$HOME_DIR/config/dxlauncher/profiles/hxcoop" out="$R/build/hxcoop/run" host hp
     [ -f "$p/DeusEx.ini" ] || die "tools/dxcap/mods.sh hxfix first"
     rm -rf "$out"; mkdir -p "$out/client/engine"
     export DISPLAY=:77
@@ -203,14 +206,37 @@ PY
     timeout -s INT "$secs" bash -c "$host" > "$out/host.out" 2>&1 &
     hp=$!
     sleep 25
-    (cd "$R/gamefiles/System" && timeout -s INT $((secs - 30)) "$ENGINE" --no-launcher "$R/gamefiles" \
-        --ini="$out/client/DeusEx.ini" --userini="$out/client/User.ini" --userdir="$out/client/engine" \
-        --url=127.0.0.1:7790 > "$out/client.out" 2>&1) || true
+    if [ "$client" = original ]; then
+        # HX.exe of build/hxfix's game folder (mods.sh hxfix), HXFix in it,
+        # joining by its command line; its log as it exits
+        local g="$R/build/hxfix/System"
+        [ -f "$g/HX.exe" ] || die "tools/dxcap/mods.sh hxfix first"
+        # a game that has run (HX's first-time pages below 1100, hx-dll.md), in a
+        # window, its player named apart from the host's
+        sed -i 's/^FirstRun=[0-9]*/FirstRun=1100/; s/^StartupFullscreen=True/StartupFullscreen=False/' "$g/HX.ini"
+        sed -i 's/^Name=Player\r\?$/Name=Paul/' "$g/HXUser.ini" 2>/dev/null || true
+        rm -f "$g/HX.log"
+        # started, held its time, then closed by Windows' taskkill so its log
+        # is written as it exits (as tools/dxcap.sh's stop_original)
+        (cd "$g" && env WINEPREFIX="$R/build/dxcap/prefix" WINEDEBUG=-all WINEDLLOVERRIDES="winemenubuilder.exe=d" \
+            "$WINE" HX.exe "127.0.0.1:7790" -windowed > "$out/client.out" 2>&1 &)
+        sleep $((secs - 35))
+        env WINEPREFIX="$R/build/dxcap/prefix" WINEDEBUG=-all "$WINE" taskkill /im HX.exe > /dev/null 2>&1 || true
+        local i=0
+        while pgrep -x HX.exe > /dev/null && [ $i -lt 10 ]; do sleep 1; i=$((i + 1)); done
+        pkill -KILL -x HX.exe || true
+        sleep 3
+        cp "$g/HX.log" "$out/client.log" || true
+    else
+        (cd "$R/gamefiles/System" && timeout -s INT $((secs - 30)) "$ENGINE" --no-launcher "$R/gamefiles" \
+            --ini="$out/client/DeusEx.ini" --userini="$out/client/User.ini" --userdir="$out/client/engine" \
+            --url=127.0.0.1:7790 > "$out/client.out" 2>&1) || true
+        cp "$out/client/engine/DXE-Log-LastRun.txt" "$out/client.log" 2>/dev/null || true
+    fi
     wait "$hp" || true
-    cp "$p/engine/DXE-Log-LastRun.txt" "$out/host.log" 2>/dev/null || true
-    cp "$out/client/engine/DXE-Log-LastRun.txt" "$out/client.log" 2>/dev/null || true
-    grep -aE "joined as|Server Package: HXFix|PKG=HXFix" "$out/host.log" "$out/client.log" | sed 's/\[[^]]*\] //'
-    grep -aiE "Unknown native|script error|Accessed None" "$out/host.log" "$out/client.log" | head -5 || true
+    cp "$p/engine/DXE-Log-LastRun.txt" "$out/host.log" || true
+    grep -aE "joined as|Server Package: HXFix|PKG=HXFix|Login: |Welcomed by server" "$out/host.log" "$out/client.log" | sed 's/\[[^]]*\] //' || true
+    grep -aiE "Unknown native|script error|Accessed None|Critical" "$out/host.log" "$out/client.log" | head -5 || true
 }
 
 cmd="${1:-help}"; shift || true
