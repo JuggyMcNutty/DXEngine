@@ -4702,7 +4702,12 @@ A mod with none gets the original's loader and natives:
 
 - **Its textures**: Deus Ex's formats (`TEXF_P8` to `TEXF_RGBA8`), drawn
   from the compressed mips when they are DXT1, as the original's
-  `UTexture::Lock` picks them; a format past those, which no Deus Ex
+  `UTexture::Lock` picks them -- a mod's high-resolution textures among them,
+  by choice (the owner's, 2026-12-12): GMDX's New Vision keeps the stock
+  mips and adds DXT1 ones of 1,024 a side, which DXEngine draws, where the
+  original's OpenGL and D3D devices drew the stock ones (GMDX's Liberty
+  Island, `ModStartConsole` on its DXLauncher profile: the pier's planks
+  sharp and brown in DXEngine's, grey and soft in the original's); a format past those, which no Deus Ex
   package has (a UT 469 one), is drawn white, with a line in the log. By
   choice, the original crashing there: `D3DDrv` draws P8, RGBA7 and DXT1
   alone, and any other format, `RGB16`, `RGB8` and `RGBA8` too, stops the
