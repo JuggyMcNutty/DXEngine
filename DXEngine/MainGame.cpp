@@ -131,6 +131,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int)
 
 #include <android/log.h>
 #include <csignal>
+#include <cstdio>
+#include <cstdlib>
+#include <fcntl.h>
 #include <pthread.h>
 #include <unistd.h>
 
@@ -145,6 +148,10 @@ static void OnBrokenPipe(int)
 {
 }
 
+// The launcher's log of the game (DXL_LOG_FILE, the launcher's start's),
+// what the engine writes appended there as it goes to logcat
+static int LogFile = -1;
+
 // Each line written to stdout or stderr, to logcat
 static void* LogPump(void* fdp)
 {
@@ -156,6 +163,11 @@ static void* LogPump(void* fdp)
 		ssize_t got = read(fd, buffer, sizeof(buffer));
 		if (got <= 0)
 			break;
+		if (LogFile >= 0)
+		{
+			ssize_t wrote = write(LogFile, buffer, (size_t)got);
+			(void)wrote;
+		}
 		for (ssize_t i = 0; i < got; i++)
 		{
 			if (buffer[i] == '\n')
@@ -176,6 +188,8 @@ static void* LogPump(void* fdp)
 
 static void LogToLogcat()
 {
+	if (const char* path = std::getenv("DXL_LOG_FILE"))
+		LogFile = open(path, O_WRONLY | O_CREAT | O_APPEND | O_CLOEXEC, 0644);
 	int fds[2];
 	if (pipe(fds) != 0)
 		return;
@@ -225,6 +239,13 @@ extern "C" __attribute__((visibility("default"))) int SDL_main(int argc, char** 
 	sigemptyset(&brokenPipe.sa_mask);
 	sigaction(SIGPIPE, &brokenPipe, nullptr);
 
+	// The launcher's folder for the game, as a program it starts runs in
+	if (const char* workdir = std::getenv("DXL_WORKDIR"))
+	{
+		if (chdir(workdir) != 0)
+			std::cout << "No folder " << workdir << std::endl;
+	}
+
 	GameRun run;
 	for (int i = 1; i < argc; i++)
 		run.Args.push_back(argv[i]);
@@ -242,6 +263,21 @@ extern "C" __attribute__((visibility("default"))) int SDL_main(int argc, char** 
 	}
 	pthread_join(thread, nullptr);
 	std::cout.flush();
+	std::fflush(stdout);
+	// The launcher's end of the run: its exit code written where the start
+	// asked (DXL_LAUNCHER_END), whole, once the log is out; none written is a
+	// crash to the launcher
+	if (const char* end = std::getenv("DXL_LAUNCHER_END"))
+	{
+		std::string part = std::string(end) + ".part";
+		if (FILE* f = std::fopen(part.c_str(), "w"))
+		{
+			std::fprintf(f, "%d\n", run.ExitCode);
+			bool ok = std::fclose(f) == 0;
+			if (ok)
+				std::rename(part.c_str(), end);
+		}
+	}
 	return run.ExitCode;
 }
 

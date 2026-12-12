@@ -8,6 +8,13 @@
 #include <fcntl.h>
 #include <sys/socket.h>
 #include <unistd.h>
+#ifdef __ANDROID__
+#include <algorithm>
+#include <cstddef>
+#include <cstring>
+#include <string>
+#include <sys/un.h>
+#endif
 // Where the C library has neither flag (newlib, the Xbox 360's): the line's
 // socket is made non-blocking when it opens, and nothing there raises
 // SIGPIPE.
@@ -30,6 +37,34 @@ bool LauncherLine::Open()
 	if (tried)
 		return handle >= 0;
 	tried = true;
+#ifdef __ANDROID__
+	// Android's launcher starts the engine by an intent in a process of the
+	// app's own, no descriptor crossing to it: its line is a local socket
+	// of the abstract name DXL_LAUNCHER_SOCKET, which the launcher listens
+	// on, and the engine's first line its process's id, for the launcher's
+	// kill (the launcher's src/platform/android/process.c)
+	if (const char* name = std::getenv("DXL_LAUNCHER_SOCKET"))
+	{
+		int fd = socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0);
+		sockaddr_un a = {};
+		a.sun_family = AF_UNIX;
+		size_t n = std::min(std::strlen(name), sizeof(a.sun_path) - 2);
+		std::memcpy(a.sun_path + 1, name, n);
+		socklen_t len = (socklen_t)(offsetof(sockaddr_un, sun_path) + 1 + n);
+		unsetenv("DXL_LAUNCHER_SOCKET");
+		if (fd < 0 || connect(fd, (sockaddr*)&a, len) != 0)
+		{
+			LogMessage(std::string("Launcher line: no launcher at ") + name);
+			if (fd >= 0)
+				close(fd);
+			return false;
+		}
+		fcntl(fd, F_SETFL, fcntl(fd, F_GETFL) | O_NONBLOCK);
+		handle = (intptr_t)fd;
+		Send("pid " + std::to_string((long)getpid()));
+		return true;
+	}
+#endif
 #ifndef _WIN32
 	// DXLauncher's mark of a game running (its bugs.md D.95), which this
 	// process holds for its whole run, as the original's mutex is the game's:
