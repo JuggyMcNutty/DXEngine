@@ -82,6 +82,9 @@
 # game's DeusEx.ini -- a DXLauncher profile's, a mod's (its folders by their
 # absolute paths, Wine's Z: for the original's run), so both engines run the
 # mod as the launcher runs it; with DXCAP_USERINI its User.ini.
+# DXCAP_MOD_DLLS="<dll> ..." links a mod's own DLLs into the original's
+# System folder, beside its DeusEx.exe, for a mod whose packages load them
+# (HX's HX.dll); DXEngine carries what it does itself.
 # DXCAP_USERINI=<file> gives a run that User.ini in place of the game's
 # (IniConsole's keys given twice). DXCAP_USERINI_FIRST=1 names the run's inis
 # USERINI= then INI= on the original's command line, and gives DXEngine the
@@ -495,6 +498,10 @@ def put(key, value):
 if console:
     put('Console', 'DXCapture.' + console)
 s, n = re.subn(r'^(Paths=\.\.\\System\\\*\.u)\r?$', lambda m: m.group(1) + nl + 'Paths=' + path, s, count=1, flags=re.M)
+if n != 1 and os.environ.get('DXCAP_SOURCE_INI'):
+    # A mod's ini whose packages' paths are its own (Transcended's
+    # ..\..\Shared\System): the harness's package after the first of them
+    s, n = re.subn(r'^(Paths=[^\r\n]*\.u)\r?$', lambda m: m.group(1) + nl + 'Paths=' + path, s, count=1, flags=re.M)
 if n != 1:
     sys.exit('no Paths=..\\System\\*.u in ' + src)
 # LocalizeConsole's folders before the game's own, as a mod's are.
@@ -816,6 +823,13 @@ make_view() {
     for d in "$GAME"/*/; do
         d="${d%/}"
         [ "${d##*/}" = System ] || ln -s "$d" "$view/${d##*/}"
+    done
+    # DXCAP_MOD_DLLS="<dll> ...": a mod's own DLLs (HX's HX.dll) beside the
+    # original's DeusEx.exe, where Windows' loader finds them
+    local dll
+    for dll in ${DXCAP_MOD_DLLS:-}; do
+        [ -f "$dll" ] || die "no DLL $dll"
+        ln -sfn "$(realpath "$dll")" "$view/System/${dll##*/}"
     done
 }
 
