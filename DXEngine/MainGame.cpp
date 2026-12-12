@@ -151,6 +151,11 @@ static void OnBrokenPipe(int)
 // The launcher's log of the game (DXL_LOG_FILE, the launcher's start's),
 // what the engine writes appended there as it goes to logcat
 static int LogFile = -1;
+// The pump's thread and the pipe's writing ends it reads: closed at the
+// run's end, the pump drains the pipe and ends, all of it in the log
+static pthread_t LogPumpThread;
+static bool LogPumping = false;
+static int SavedStdout = -1, SavedStderr = -1;
 
 // Each line written to stdout or stderr, to logcat
 static void* LogPump(void* fdp)
@@ -195,12 +200,34 @@ static void LogToLogcat()
 		return;
 	setvbuf(stdout, nullptr, _IOLBF, 0);
 	setvbuf(stderr, nullptr, _IONBF, 0);
+	SavedStdout = dup(STDOUT_FILENO);
+	SavedStderr = dup(STDERR_FILENO);
 	dup2(fds[1], STDOUT_FILENO);
 	dup2(fds[1], STDERR_FILENO);
 	close(fds[1]);
-	pthread_t thread;
-	if (pthread_create(&thread, nullptr, LogPump, (void*)(intptr_t)fds[0]) == 0)
-		pthread_detach(thread);
+	LogPumping = pthread_create(&LogPumpThread, nullptr, LogPump, (void*)(intptr_t)fds[0]) == 0;
+}
+
+// Everything written so far into the log and logcat: the pipe's writing
+// ends closed (stdout and stderr put back as they were), the pump drained
+static void LogDrain()
+{
+	if (!LogPumping)
+		return;
+	std::cout.flush();
+	std::fflush(stdout);
+	std::fflush(stderr);
+	if (SavedStdout >= 0)
+		dup2(SavedStdout, STDOUT_FILENO);
+	if (SavedStderr >= 0)
+		dup2(SavedStderr, STDERR_FILENO);
+	pthread_join(LogPumpThread, nullptr);
+	LogPumping = false;
+	if (LogFile >= 0)
+	{
+		close(LogFile);
+		LogFile = -1;
+	}
 }
 
 struct GameRun
@@ -262,8 +289,7 @@ extern "C" __attribute__((visibility("default"))) int SDL_main(int argc, char** 
 		return 1;
 	}
 	pthread_join(thread, nullptr);
-	std::cout.flush();
-	std::fflush(stdout);
+	LogDrain();
 	// The launcher's end of the run: its exit code written where the start
 	// asked (DXL_LAUNCHER_END), whole, once the log is out; none written is a
 	// crash to the launcher
