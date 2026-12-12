@@ -154,6 +154,9 @@ inline InputKey EvdevKeyPlace(uint32_t code)
 	case KEY_MUHENKAN:     return InputKey::Unknown1D; // VK_NONCONVERT
 	case KEY_HANGEUL:      return InputKey::LCommand;  // VK_HANGUL (0x15)
 	case KEY_HANJA:        return InputKey::Unknown19; // VK_HANJA
+	case KEY_KATAKANAHIRAGANA: return InputKey::JoyPovLeft; // VK_DBE_HIRAGANA (0xF2)
+	case KEY_KPEQUAL:      return InputKey::Unknown92; // VK_OEM_NEC_EQUAL
+	case KEY_KPCOMMA:      return InputKey::NumPadPeriod; // VK_DECIMAL, as Windows' layouts give it
 	case KEY_VOLUMEDOWN:   return InputKey::UnknownAE; // VK_VOLUME_DOWN
 	case KEY_VOLUMEUP:     return InputKey::UnknownAF; // VK_VOLUME_UP
 	case KEY_MUTE:         return InputKey::UnknownAD; // VK_VOLUME_MUTE

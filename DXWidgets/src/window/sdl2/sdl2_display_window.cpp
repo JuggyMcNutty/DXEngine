@@ -1333,6 +1333,9 @@ InputKey SDL2DisplayWindow::ScancodeToInputKey(SDL_Scancode keycode)
 		case SDL_SCANCODE_INTERNATIONAL5: return InputKey::Unknown1D; // Muhenkan, VK_NONCONVERT
 		case SDL_SCANCODE_LANG1:        return InputKey::LCommand;    // Hangul, VK_HANGUL (0x15)
 		case SDL_SCANCODE_LANG2:        return InputKey::Unknown19;   // Hanja, VK_HANJA
+		case SDL_SCANCODE_INTERNATIONAL2: return InputKey::JoyPovLeft; // Katakana/Hiragana, VK_DBE_HIRAGANA (0xF2), JoyPovLeft by name as the original's input names it
+		case SDL_SCANCODE_KP_EQUALS:    return InputKey::Unknown92;   // VK_OEM_NEC_EQUAL
+		case SDL_SCANCODE_KP_COMMA:     return InputKey::NumPadPeriod; // VK_DECIMAL, as Windows' layouts give it
 		case SDL_SCANCODE_VOLUMEDOWN:   return InputKey::UnknownAE;   // VK_VOLUME_DOWN
 		case SDL_SCANCODE_VOLUMEUP:     return InputKey::UnknownAF;   // VK_VOLUME_UP
 		case SDL_SCANCODE_MUTE:
@@ -1494,6 +1497,8 @@ SDL_Scancode SDL2DisplayWindow::InputKeyToScancode(InputKey inputkey)
 		case InputKey::Unknown1D:     return SDL_SCANCODE_INTERNATIONAL5;
 		case InputKey::LCommand:      return SDL_SCANCODE_LANG1;
 		case InputKey::Unknown19:     return SDL_SCANCODE_LANG2;
+		case InputKey::JoyPovLeft:    return SDL_SCANCODE_INTERNATIONAL2;
+		case InputKey::Unknown92:     return SDL_SCANCODE_KP_EQUALS;
 		case InputKey::UnknownAD:     return SDL_SCANCODE_MUTE;
 		case InputKey::UnknownAE:     return SDL_SCANCODE_VOLUMEDOWN;
 		case InputKey::UnknownAF:     return SDL_SCANCODE_VOLUMEUP;
