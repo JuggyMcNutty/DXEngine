@@ -491,6 +491,12 @@ By area, as the code stands. Each device's numbers are its port's, such as
   mnemonics hint stays off in it, and the Win32 game window keeps every other character typed
   with Alt from `DefWindowProc`, so that none reaches Windows' menu
   ([a key's name](NATIVES.md#small)).
+- **The engine's own X11 window** holds the pointer in the window in play while it has the
+  focus, as the original clips it to its client area: grabbed and confined, the server's raw
+  moves taken through the grab (XInput 2.1), let go as the focus goes and held again as it
+  comes back, a lock asked before the window had the focus -- the game's start -- among them
+  (on Xvfb, a real X server: the pointer moved 2,000 pixels right stays in the window, and
+  leaves it with the focus gone).
 - **The engine's own Wayland window** (a dev build's, with waylandpp; no shipped port's, each
   taking SDL3's window) asks the compositor for its frame and draws none of its own, by choice
   (the owner's, 2026-12-12): where the compositor draws none (GNOME's), it has no title bar,
