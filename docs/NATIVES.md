@@ -1196,7 +1196,11 @@ the level and the movers with every surface, the invisible collision hull
 round the glass's pane among them, which a sight test passes (`GlassConsole`
 at 03_NYC_Airfield's `BreakableGlass2`, `Light56` beyond it). A corona's
 skin is drawn at its current frame, an animated one's or a fractal one's, as
-the original's: `CoronaSkinConsole` gives `Light169` a chain of three noise
+the original's, the whole skin by its `USize` and `VSize`, as a sprite is
+sized, whatever the size of the mip drawn: HDTP's `Corona_G`, whose
+compressed top mip is 1,024 by 1,024 over a texture of 128, one glow in
+both engines (GMDX's Liberty Island, `ModStartConsole` on its DXLauncher
+profile), where DXEngine's drew 8 by 8 of it. `CoronaSkinConsole` gives `Light169` a chain of three noise
 frames stepped every 4 s, its current frame at each shot logged alike in
 both engines and drawn alike (correlated with `D3DDrv`'s at 0.975), and the
 fire texture `LaserBeam1`, its image changing from shot to shot in both.

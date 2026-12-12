@@ -343,8 +343,13 @@ void RenderSubsystem::DrawCoronasDX(VisibleFrame* frame)
 		TextureInfo texinfo;
 		engine->render->UpdateTextureInfo(texinfo, skinFrame);
 
-		float width = (float)skinFrame->UsedMipmaps.front().Width;
-		float height = (float)skinFrame->UsedMipmaps.front().Height;
+		// The whole Skin, by its USize and VSize, as the original's DrawIcon
+		// takes it: the tile's texture coordinates are in those, whatever the
+		// size of the mip drawn -- a compressed top mip larger than the
+		// texture's own (GMDX's HDTP Corona_G: 1024 by 1024 over 128) drew 8
+		// by 8 coronas in one
+		float width = (float)skinFrame->USize();
+		float height = (float)skinFrame->VSize();
 		float size = light->DrawScale() * frame->Frame.FX * 0.2f;
 		// The hue's colour, whitened by the saturation, times the fade -- as
 		// DrawFrame works it out itself, with none of the light maps'
