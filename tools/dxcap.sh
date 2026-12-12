@@ -82,6 +82,8 @@
 # game's DeusEx.ini -- a DXLauncher profile's, a mod's (its folders by their
 # absolute paths, Wine's Z: for the original's run), so both engines run the
 # mod as the launcher runs it; with DXCAP_USERINI its User.ini.
+# DXCAP_PACKAGE_DIR=<dir> takes the harness's DXCapture.u from that folder,
+# compiled against a mod's own packages, in place of build/dxcap/System's.
 # DXCAP_MOD_DLLS="<dll> ..." links a mod's own DLLs into the original's
 # System folder, beside its DeusEx.exe, for a mod whose packages load them
 # (HX's HX.dll); DXEngine carries what it does itself.
@@ -461,10 +463,15 @@ make_ini() {
     # A read-only one a DXCAP_READONLY run left behind made afresh
     rm -f "$out"
     if [ "$engine" = original ] || windows_engine; then winpaths=1; fi
+    # DXCAP_PACKAGE_DIR: the harness's package from that folder, compiled
+    # against a mod's own packages (one that replaces DeusEx.u, the
+    # Randomizer's), in place of build/dxcap/System's
+    local pkgdir="${DXCAP_PACKAGE_DIR:-$CAP/System}"
+    [ -f "$pkgdir/DXCapture.u" ] || die "no DXCapture.u in $pkgdir"
     if [ "$winpaths" = 1 ]; then
-        path="$(winpath "$CAP/System")\\*.u"
+        path="$(winpath "$pkgdir")\\*.u"
     else
-        path="$CAP/System/*.u"
+        path="$pkgdir/*.u"
     fi
     [ "$console" != LocalizeConsole ] || mods="$(localize_folders "$engine")"
     # DXCAP_PATHS: folders first in the paths, as DXLauncher puts DXController's

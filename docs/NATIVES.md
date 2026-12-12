@@ -4860,7 +4860,11 @@ A mod with none gets the original's loader and natives:
   bunch that opens nothing closes the connection, and a spawn that fails
   closes its channel (the original's are a fatal error and an assertion); a
   `TcpLink`'s failed connect waits for the script's timer on Linux as on
-  Windows.
+  Windows, and opened again before any `Close` stays so, no error logged and
+  no `Opened`, as the original's under Wine (Deus Ex Randomizer's Crowd
+  Control link, which opens every 6 s to a client that is not there: nothing
+  logged in either, where DXEngine's logged an error, an `Opened` and a
+  `Closed` each time; bugs.md NET.52).
 - **`ScriptedTexture.ReplaceTexture`**, which no stock script calls, takes
   a texture of the scripted texture's USize and VSize, steps it to now, as
   the original's Update does, and copies its current frame's top mip over

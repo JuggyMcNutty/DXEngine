@@ -470,6 +470,15 @@ bool UTcpLink::Open(const IpAddr& Addr)
 		LogMessage("Open: An error occured while attempting to connect: no socket");
 		return false;
 	}
+	// A link opened again while its last connect, which failed, is still
+	// its state -- no Close between, Deus Ex Randomizer's Crowd Control link
+	// every few seconds -- stays connecting and never opens, as the
+	// original's under Wine: no error logged, true, no Opened (bugs.md
+	// NET.52). Linux refuses a second connect on such a socket
+	// (ECONNABORTED), and a cleared failure then read the socket's writable
+	// state as made, an Opened and a Closed each time
+	if (connectFailed && LinkState() == STATE_Connecting)
+		return true;
 	// A new connect: the failure kept was the last one's (a script opens a
 	// link again after closing it, UBrowser's HTTP client among them)
 	connectFailed = false;
@@ -481,6 +490,8 @@ bool UTcpLink::Open(const IpAddr& Addr)
 	{
 		LastError = LastSocketError();
 		LogMessage("Open: An error occured while attempting to connect: " + std::to_string(LastError));
+		// failed: the tick reads no connection made of it
+		connectFailed = true;
 		return false;
 	}
 	LinkState() = STATE_Connecting;
