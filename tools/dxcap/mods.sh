@@ -1,0 +1,224 @@
+#!/usr/bin/env bash
+# The mods side by side with the original, each as DXLauncher plays it
+# (docs/DEVELOPMENT.md, scripted runs of a mod). The mods are the reference's
+# (reference/mods, reference/mods/README.md); each is made a profile of
+# DXLauncher's in a scratch home of its own, and both engines run it from
+# that profile's inis (tools/dxcap.sh's DXCAP_SOURCE_INI).
+#
+#   tools/dxcap/mods.sh import            each mod a profile in build/dxcap/mods-home
+#   tools/dxcap/mods.sh rando             DXCapture.u compiled against the
+#                                         Randomizer's DeusEx.u (build/dxcap-rando)
+#   tools/dxcap/mods.sh hxfix             HXFix.u built with HX's HCC (build/hxfix),
+#                                         an HX folder with it as its installer
+#                                         leaves one (build/hxcoop/HX), its profile
+#   tools/dxcap/mods.sh side <console> [<secs>] [<mod>...]
+#                                         each mod in both engines under that
+#                                         console class (IntroConsole, ModStartConsole),
+#                                         its shots' pairs in build/mods-side/<console>
+#   tools/dxcap/mods.sh coop [<secs>]     HX's co-op: DXEngine hosting from the
+#                                         HXFix profile, a second DXEngine joining,
+#                                         on Xvfb :77 (build/hxcoop/run)
+#
+# The mods: zodiac, hotelcarone, gmdx, dxrando, transcended, hx. A side run
+# is at 1024x768 (4:3: DXEngine's view wider than 4:3 sees more at the sides,
+# by choice) and 60 frames a second, on the desktop's display.
+set -euo pipefail
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+DXE="$(cd "$HERE/../.." && pwd)"
+R="$(cd "$DXE/.." && pwd)"
+REF="$R/reference/mods"
+HOME_DIR="$R/build/dxcap/mods-home"
+CLI="$R/deusex-launcher/linux-x86_64/build/linux-x86_64/launcher/dxl-cli"
+ENGINE="${DXCAP_ENGINE:-$R/build/linux-x86_64/engine/DXEngine}"
+WINE="$HOME/.local/share/Steam/compatibilitytools.d/${DXCAP_PROTON:-Proton-CachyOS Latest}/files/bin/wine"
+ALL="zodiac hotelcarone gmdx dxrando transcended hx"
+say() { printf '%s\n' "$*" >&2; }
+die() { printf 'mods.sh: %s\n' "$*" >&2; exit 1; }
+
+# folder <mod>: the mod's folder under reference/mods
+folder() {
+    case "$1" in
+        zodiac) echo "$REF/Zodiac_Full" ;;
+        hotelcarone) echo "$REF/HotelCarone_v1.14m" ;;
+        gmdx) echo "$REF/GMDX_v9.0.3" ;;
+        dxrando) echo "$REF/DXRando_v3.7.1.12" ;;
+        transcended) echo "$REF/Transcended_2025-10-11/Mods/Transcended" ;;
+        hx) echo "$REF/HX-0.9.89.4" ;;
+        hxcoop) echo "$R/build/hxcoop/HX" ;;
+        *) die "no mod $1 ($ALL)" ;;
+    esac
+}
+
+cli() { DXL_HOME="$HOME_DIR" DXL_ENGINE="$ENGINE" "$CLI" "$@"; }
+
+cmd_import() {
+    [ -x "$CLI" ] || die "no dxl-cli at $CLI: build deusex-launcher's linux-x86_64"
+    rm -rf "$HOME_DIR"
+    mkdir -p "$HOME_DIR/data/dxlauncher/mods"
+    cli --game="$R/gamefiles" --import > /dev/null
+    local m
+    for m in $ALL; do
+        ln -s "$(folder "$m")" "$HOME_DIR/data/dxlauncher/mods/$m"
+        cli --game="$R/gamefiles" --import --mod="$HOME_DIR/data/dxlauncher/mods/$m" --profile="$m" | grep -v '^\['
+    done
+    cli --mods | grep -E '^[a-z]|natives|does not play'
+}
+
+cmd_rando() {
+    local cap="$R/build/dxcap" rc="$R/build/dxcap-rando"
+    [ -f "$cap/System/DXCapture.u" ] || die "tools/dxcap.sh compile first"
+    rm -rf "$rc"
+    mkdir -p "$rc/System" "$rc/DXCapture"
+    cp -a "$cap/System/." "$rc/System/"
+    rm -f "$rc/System/DXCapture.u" "$rc/System/DXCapTwin.u" "$rc/System/DeusEx.u"
+    ln -s "$(folder dxrando)/System/DeusEx.u" "$rc/System/DeusEx.u"
+    local d
+    for d in Textures Sounds Music Maps; do ln -sfn "$(readlink -f "$cap/$d")" "$rc/$d"; done
+    cp -a "$cap/DXCapture/." "$rc/DXCapture/"
+    (cd "$rc/System" && env WINEPREFIX="$cap/prefix" WINEDEBUG=-all "$WINE" UCC.exe make > "$rc/ucc.out" 2>&1) || true
+    grep -aE "error\(s\)" "$rc/System/UCC.log" >&2 || true
+    [ -f "$rc/System/DXCapture.u" ] || die "UCC made no DXCapture.u -- $rc/System/UCC.log"
+    say "compiled: build/dxcap-rando/System/DXCapture.u"
+}
+
+cmd_hxfix() {
+    local g="$R/build/hxfix" hx="$(folder hx)/System" fix="$REF/deus-ex-coop-main/HXFix" m="$R/build/hxcoop/HX"
+    rm -rf "$g"
+    mkdir -p "$g/System"
+    local d f n
+    for d in "$R"/gamefiles/*/; do
+        d=${d%/}; n=${d##*/}
+        [ "$n" = System ] || ln -s "$d" "$g/$n"
+    done
+    for f in "$R"/gamefiles/System/*.u "$R"/gamefiles/System/*.dll "$R"/gamefiles/System/*.int; do
+        ln -s "$f" "$g/System/${f##*/}"
+    done
+    for f in "$hx"/*; do rm -f "$g/System/${f##*/}"; cp "$f" "$g/System/"; done
+    cp "$fix/System/HXFix.int" "$g/System/"
+    mkdir -p "$g/HXFix"
+    cp -r "$fix/Classes" "$g/HXFix/"
+    cp "$g/System/HXDefault.ini" "$g/System/HX.ini"
+    cp "$g/System/HXDefUser.ini" "$g/System/HXUser.ini"
+    register "$g/System/HX.ini"
+    (cd "$g/System" && env WINEPREFIX="$R/build/dxcap/prefix" WINEDEBUG=-all "$WINE" HCC.exe make > "$g/hcc.out" 2>&1) || true
+    grep -aE "Error|Success -" "$g/System/HCC.log" >&2 || true
+    [ -f "$g/System/HXFix.u" ] || die "HCC made no HXFix.u -- $g/System/HCC.log"
+    # HX's folder as HXFix's installer leaves it (Install-HXFix.ps1)
+    rm -rf "$R/build/hxcoop"
+    mkdir -p "$m/System"
+    cp "$hx"/* "$m/System/"
+    cp "$g/System/HXFix.u" "$fix/System/HXFix.int" "$m/System/"
+    register "$m/System/HXDefault.ini"
+    [ -d "$HOME_DIR" ] || die "tools/dxcap/mods.sh import first"
+    ln -sfn "$m" "$HOME_DIR/data/dxlauncher/mods/hxcoop"
+    rm -rf "$HOME_DIR/config/dxlauncher/profiles/hxcoop"
+    cli --game="$R/gamefiles" --import --mod="$HOME_DIR/data/dxlauncher/mods/hxcoop" --profile=hxcoop | grep -v '^\['
+    say "built: build/hxfix/System/HXFix.u; build/hxcoop/HX; the hxcoop profile"
+}
+
+# register <ini>: HXFix after HX's EditPackages and ServerPackages, its query
+# for HX's, as HXFix's installer does
+register() {
+    python3 -I - "$1" <<'PY'
+import sys
+p = sys.argv[1]
+raw = open(p, 'rb').read().decode('latin1')
+nl = '\r\n' if '\r\n' in raw else '\n'
+out = []
+for l in raw.split(nl):
+    if l in ('ServerPackages=HXFix', 'EditPackages=HXFix'):
+        continue
+    if l == 'ServerActors=HX.HXUdpServerQuery':
+        l = 'ServerActors=HXFix.HXFixUdpServerQuery'
+    out.append(l)
+    if l == 'ServerPackages=HX':
+        out.append('ServerPackages=HXFix')
+    if l == 'EditPackages=HX':
+        out.append('EditPackages=HXFix')
+open(p, 'wb').write(nl.join(out).encode('latin1'))
+PY
+}
+
+cmd_side() {
+    local console="${1:?console class}" secs="${2:-140}"
+    shift 2 || shift $#
+    local mods="${*:-$ALL}" out="$R/build/mods-side/$console" id p o d f n t
+    mkdir -p "$out"
+    [ -d "$HOME_DIR" ] || die "tools/dxcap/mods.sh import first"
+    t="$(folder transcended)/System"
+    for id in $mods; do
+        p="$HOME_DIR/config/dxlauncher/profiles/$id"
+        [ -f "$p/DeusEx.ini" ] || die "no profile $id: tools/dxcap/mods.sh import"
+        (
+            unset DXCAP_MOD_DLLS DXCAP_PACKAGE_DIR
+            case "$id" in
+                hx|hxcoop) export DXCAP_MOD_DLLS="$(folder hx)/System/HX.dll" ;;
+                transcended) export DXCAP_MOD_DLLS="$t/RF.dll $t/EngineI.dll $t/RenderExt.dll $t/HTK.dll $t/lib3ds.dll $t/WinDrvExt.dll $t/WinDrvLite.dll $t/msvcr120.dll" ;;
+                dxrando)
+                    [ -f "$R/build/dxcap-rando/System/DXCapture.u" ] || die "tools/dxcap/mods.sh rando first"
+                    export DXCAP_PACKAGE_DIR="$R/build/dxcap-rando/System" ;;
+            esac
+            export DXCAP_SOURCE_INI="$p/DeusEx.ini" DXCAP_USERINI="$p/User.ini"
+            export DXCAP_WINDOW="${DXCAP_WINDOW:-1024x768}" DXCAP_FPS="${DXCAP_FPS:-60}"
+            "$DXE/tools/dxcap.sh" original "$console" "$secs" > "$out/$id-original.txt" 2>&1 || true
+            "$DXE/tools/dxcap.sh" dxe "$console" DX.dx "$secs" > "$out/$id-dxe.txt" 2>&1 || true
+        )
+        o=$(ls -dt "$R"/build/dxcap/runs/original-"$console"-* | head -1)
+        d=$(ls -dt "$R"/build/dxcap/runs/dxe-"$console"-* | head -1)
+        echo "=== $id: $(basename "$o") $(ls "$o" | grep -c Shot) shots, $(grep -aci critical "$o/DeusEx.log") fatal; $(basename "$d") $(ls "$d" | grep -c Shot) shots, exit $(cat "$d/exit" 2>/dev/null)"
+        for f in "$o"/Shot0*.png; do
+            [ -f "$f" ] || continue
+            n=${f##*Shot}; n=${n%.png}
+            [ -f "$d/Shot$n.bmp" ] || continue
+            magick "$f" -resize 50% "$out/.o.png" && magick "$d/Shot$n.bmp" -resize 50% "$out/.d.png" &&
+                magick "$out/.o.png" "$out/.d.png" +append "$out/$id-$n.png"
+        done
+        rm -f "$out/.o.png" "$out/.d.png"
+    done
+}
+
+cmd_coop() {
+    local secs="${1:-80}" p="$HOME_DIR/config/dxlauncher/profiles/hxcoop" out="$R/build/hxcoop/run" host hp
+    [ -f "$p/DeusEx.ini" ] || die "tools/dxcap/mods.sh hxfix first"
+    rm -rf "$out"; mkdir -p "$out/client/engine"
+    export DISPLAY=:77
+    pgrep -f "[X]vfb :77" > /dev/null || { Xvfb :77 -screen 0 1920x1080x24 -nolisten tcp > /dev/null 2>&1 & sleep 1; }
+    cp "$p/DeusEx.ini" "$p/User.ini" "$out/client/"
+    sed -i 's/^Name=Player\r\?$/Name=Paul/' "$out/client/User.ini"
+    sed -i 's/^StartupFullscreen=True/StartupFullscreen=False/' "$p/DeusEx.ini" "$out/client/DeusEx.ini"
+    local s
+    for s in "$p/engine/Settings.json" "$out/client/engine/Settings.json"; do
+        python3 -I - "$s" <<'PY'
+import json, os, sys
+p = sys.argv[1]
+d = json.load(open(p)) if os.path.exists(p) else {}
+d.setdefault("RenderDevice", {}).update({"Type": "Vulkan", "CPUDriver": True, "Antialias": "Off"})
+os.makedirs(os.path.dirname(p), exist_ok=True)
+json.dump(d, open(p, "w"), indent=2)
+PY
+    done
+    host=$(cli --profile=hxcoop --print-command "01_NYC_UNATCOIsland?Listen?Game=HXFix.HXFixGameInfo" | grep -v "^#" | tail -1)
+    host=${host//DXE_DISPLAY_BACKEND=SDL3/DXE_DISPLAY_BACKEND=X11}
+    export VK_ICD_FILENAMES=/usr/share/vulkan/icd.d/lvp_icd.json SDL_AUDIO_DRIVER=dummy ALSOFT_DRIVERS=null
+    timeout -s INT "$secs" bash -c "$host" > "$out/host.out" 2>&1 &
+    hp=$!
+    sleep 25
+    (cd "$R/gamefiles/System" && timeout -s INT $((secs - 30)) "$ENGINE" --no-launcher "$R/gamefiles" \
+        --ini="$out/client/DeusEx.ini" --userini="$out/client/User.ini" --userdir="$out/client/engine" \
+        --url=127.0.0.1:7790 > "$out/client.out" 2>&1) || true
+    wait "$hp" || true
+    cp "$p/engine/DXE-Log-LastRun.txt" "$out/host.log" 2>/dev/null || true
+    cp "$out/client/engine/DXE-Log-LastRun.txt" "$out/client.log" 2>/dev/null || true
+    grep -aE "joined as|Server Package: HXFix|PKG=HXFix" "$out/host.log" "$out/client.log" | sed 's/\[[^]]*\] //'
+    grep -aiE "Unknown native|script error|Accessed None" "$out/host.log" "$out/client.log" | head -5 || true
+}
+
+cmd="${1:-help}"; shift || true
+case "$cmd" in
+    import) cmd_import ;;
+    rando) cmd_rando ;;
+    hxfix) cmd_hxfix ;;
+    side) cmd_side "$@" ;;
+    coop) cmd_coop "$@" ;;
+    *) sed -n '2,25p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+esac

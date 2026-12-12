@@ -741,6 +741,21 @@ for the stock game's, serve the original here as for the [net tests](#net-tests)
   region, pixel by pixel, and `--shift` the quarter-pixel move of DXEngine's shot that fits the
   original's best: none when the two register.
 
+### Scripted runs of a mod
+
+`tools/dxcap/mods.sh` runs a mod in both engines as DXLauncher plays it: each of
+`reference/mods`' (The Zodiac, Hotel Carone, GMDX, Deus Ex Randomizer,
+Transcended, HX) made a profile of DXLauncher's in `build/dxcap/mods-home` (`import`),
+both engines given that profile's inis (`DXCAP_SOURCE_INI`), the original the mod's own
+DLLs beside its exe (`DXCAP_MOD_DLLS`) and the Randomizer's run the harness's package
+compiled against its `DeusEx.u` (`rando`, `DXCAP_PACKAGE_DIR`); `side <console>` runs
+each under a console class, `IntroConsole` for its menu's flyby and `ModStartConsole`
+for a new game's first map, at 4:3 and 60 frames a second, its shots' pairs in
+`build/mods-side/<console>`. `hxfix` builds HXFix (`reference/mods/deus-ex-coop-main`)
+with HX's `HCC.exe` and lays out HX's folder with it as HXFix's installer does, a profile
+of it; `coop` hosts HX's co-op from that profile with HXFix's game and joins it from a
+second DXEngine on Xvfb, the client's join and HXFix's package logged.
+
 ### Running the original
 
 - **A long script log line stops it**: one of some 1,400 characters ends the run within a
