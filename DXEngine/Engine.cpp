@@ -40,6 +40,7 @@
 #include "Packages/Engine/Actors/Info/ULevelInfo.h"
 #ifdef __XSDK__
 #include "Xbox360/ServerScreen.h"
+#include "Xbox360/StartScreen.h"
 #include "Xbox360/ScreenKeyboard.h"
 #include <xsdk/kernel.h>
 #endif
@@ -386,6 +387,10 @@ void Engine::Run()
 	{
 		chosenRenderDevice = ChooseRenderDevice();
 		ApplyRunOnlySettings();
+#ifdef __XSDK__
+		// The start's screen let go of, the GPU with it, for the device's
+		StartScreen::Get().End();
+#endif
 		OpenWindow();
 
 		// -nosound, or the game engine's UseSound off: no sound and no music,

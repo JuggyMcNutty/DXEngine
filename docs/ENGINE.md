@@ -516,7 +516,11 @@ By area, as the code stands. Each device's numbers are its port's, such as
   dedicated server has a screen on the TV
   (`DXEngine/Xbox360/ServerScreen.cpp`): the map, the console's address and port, the players,
   the uptime and ticks, the title's memory and the log's last lines, a pad's Back stopping it as
-  a typed `exit` does. The title asks XAM for 64 datagram sockets, the game's server pings
+  a typed `exit` does. A game has a screen of its own as it starts
+  (`DXEngine/Xbox360/StartScreen.cpp`): "DEUS EX" and "Loading", or "Joining <host:port>" for
+  a start on a server's address, its dots moving, from `Launching` to the game's window, the
+  packages' reads between some 12 s with nothing else on the TV; on a thread of its own, the GPU
+  let go of before the render device takes it, and on an error before the window. The title asks XAM for 64 datagram sockets, the game's server pings
   among them, keeping its 32 stream sockets and 16 KB buffers (`MainGame.cpp`,
   `xsdk_network_limits`); `GetLocalIP` answers the console's address, the Save Game screen's
   free space is the drive's by xsdk's `statvfs`, and `MEMSTAT` the title's memory as the kernel

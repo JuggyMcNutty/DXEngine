@@ -26,6 +26,7 @@
 #ifdef __XSDK__
 #include <xsdk/xam.h>
 #include "Xbox360/ServerScreen.h"
+#include "Xbox360/StartScreen.h"
 #endif
 #else
 #include <algorithm>
@@ -201,6 +202,17 @@ int GameApp::main(Array<std::string> args)
 			game = info;
 			// The last run's log is this run's from here on (Logger)
 			Logger::Get()->BeginLastRun();
+#ifdef __XSDK__
+			// The console's TV not black while the packages load: until the
+			// game's window (Engine::Run); a server's address with no
+			// password shown (bugs.md LPORT.29)
+			if (!info.dedicatedServer)
+			{
+				std::string address = info.url.substr(0, info.url.find('?'));
+				bool server = !address.empty() && address.find(':') != std::string::npos;
+				StartScreen::Get().Begin(server ? "Joining " + address : "Loading");
+			}
+#endif
 			Engine engine(info);
 			try
 			{
@@ -223,6 +235,9 @@ int GameApp::main(Array<std::string> args)
 	catch (const std::exception& e)
 	{
 		commandline = nullptr;
+#ifdef __XSDK__
+		StartScreen::Get().End();   // an error before the window: the screen down
+#endif
 
 		// Always report to stderr as well as the GUI. On a headless test rig or
 		// an embedded target there may be no window to read the message in, and

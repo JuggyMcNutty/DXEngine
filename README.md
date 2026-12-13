@@ -115,7 +115,8 @@ serves every port goes on `main` first
 ([an engine branch](https://github.com/JuggyMcNutty/port-ex-machina/blob/main/docs/PORTING.md#an-engine-branch)).
 Its code:
 
-- `DXEngine/Xbox360/`: the device's thread, XAM's keyboard, the server's screen and the
+- `DXEngine/Xbox360/`: the device's thread, XAM's keyboard, the server's screen, the start's
+  screen and the
   Vulkan device's trace;
 - the build's `XSDK` arm in `CMakeLists.txt` (`-mstrict-align`, the title packed) and
   `cmake/xbox360_version.cmake`;
