@@ -40,8 +40,10 @@
 // GPU the Vulkan device takes by a part of its name (bugs.md REN.79);
 // --audit-natives, the natives a folder's packages declare that the engine
 // lacks (NativesAudit.h); Settings.json's Gamepad.DXController, the pad as
-// the DXController mod's scripts take it (DXControllerPad).
-static const char* const Features = "userdir loadgame-url int-paths system game-by-packages open-link launcher-mark vulkan-device audit-natives dxcontroller-pad";
+// the DXController mod's scripts take it (DXControllerPad); join-handback, a
+// join that DXController's DeusEx.u cannot make handed to the launcher as
+// "join <url>" where DXL_LAUNCHER_JOIN asks for it (bugs.md ENG.74).
+static const char* const Features = "userdir loadgame-url int-paths system game-by-packages open-link launcher-mark vulkan-device audit-natives dxcontroller-pad join-handback";
 
 int GameApp::main(Array<std::string> args)
 {

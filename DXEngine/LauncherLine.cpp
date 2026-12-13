@@ -168,6 +168,17 @@ void LauncherLine::Relaunch(const std::string& commandLine)
 	Send("relaunch " + commandLine);
 }
 
+void LauncherLine::Join(const std::string& url)
+{
+	Send("join " + url);
+}
+
+bool LauncherLine::TakesJoin()
+{
+	const char* value = std::getenv("DXL_LAUNCHER_JOIN");
+	return value && std::string(value) == "1" && Open();
+}
+
 void LauncherLine::Poll(const std::function<void(const std::string&)>& onLine)
 {
 	if (!Open())

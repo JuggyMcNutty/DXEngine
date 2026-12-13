@@ -48,8 +48,10 @@ void VisibleSprite::Draw(VisibleFrame* frame, UActor* actor, const vec3& locatio
 	// stands in for the texture, drawn at the actor's texture's size, as
 	// the original's DrawActorSprite has it and SetupMeshTextures does for
 	// a mesh
-	float texwidth = (float)texture->UsedMipmaps.front().Width;
-	float texheight = (float)texture->UsedMipmaps.front().Height;
+	// Its USize and VSize, as the original's sprite is sized: the top mip
+	// drawn may be larger, a compressed one of HDTP's
+	float texwidth = (float)texture->USize();
+	float texheight = (float)texture->VSize();
 	if (UPlayerPawn* viewer = UObject::TryCast<UPlayerPawn>(engine->viewport->Actor()))
 	{
 		if (viewer->Sprite() && !viewer->Sprite()->UsedMipmaps.empty())
