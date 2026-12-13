@@ -229,6 +229,11 @@ public:
 	// The join given up (the CANCEL command's): the server told, the level
 	// playing on.
 	void CancelPending();
+	// A join refused for DXController's DeusEx.u handed to the launcher
+	// (bugs.md ENG.74); false where it is not one or no launcher takes it
+	bool HandBackJoin(const NetPendingLevel& pending);
+	// Seconds until the game ends for a join handed back; 0 for none
+	float JoinHandBackIn = 0.0f;
 	// Two lines the game shows the player for the seconds given; -1 seconds
 	// is the game's upgrade menu (the original's SetProgress).
 	void SetProgress(const std::string& line1, const std::string& line2, float seconds);

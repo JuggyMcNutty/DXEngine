@@ -172,7 +172,8 @@ carries others is a row more there, and in DXLauncher's list, which Port Ex Mach
   folder of an unknown exe taken by its packages; `open-link`, the launcher's `OpenLink`;
   `launcher-mark`, `DXL_LAUNCHER_MARK_FD`; `vulkan-device`, `Settings.json`'s `"Device"`;
   `audit-natives`, the option below; `dxcontroller-pad`, the pad's DXController mode:
-  [the mode](#the-pads-dxcontroller-mode)), and exits before anything is loaded.
+  [the mode](#the-pads-dxcontroller-mode); `join-handback`, a join handed back as `join <url>`,
+  below), and exits before anything is loaded.
 - **`--audit-natives=<dir>`** reads the packages (`.u`) of a folder -- a mod's `System` --
   with the game's for what they import, and prints on standard output each native function
   they declare that the engine has no native for, as a call of one finds none ("Unknown native
@@ -207,7 +208,13 @@ carries others is a row more there, and in DXLauncher's list, which Port Ex Mach
   going from one server to another, and otherwise logs, the game staying as it is: by choice,
   where the original opens any first word of a handed line, so that a web page's link never
   ends a single-player game unasked (bugs.md D.96). It passes a `RELAUNCH` as `relaunch <line>`
-  before it exits; the lines and their meaning are
+  before it exits. With `DXL_LAUNCHER_JOIN=1`, which DXLauncher sets where it wired DXController
+  for the game, a join that a server refuses for `DeusEx`'s GUID, the server's the stock
+  `DeusEx.u`'s, goes to the launcher as `join <host:port>` (with the URL's `?password=`), the
+  game showing "Joining without DXController" a moment and then ending, and the launcher starts
+  it again on that server without the mod (DXLauncher's
+  [DXController](https://github.com/JuggyMcNutty/deusex-launcher/blob/linux-x86_64/docs/LAUNCHER.md#dxcontroller));
+  a server of any other `DeusEx.u` is refused as before; the lines and their meaning are
   [the game and the launcher](https://github.com/JuggyMcNutty/deusex-launcher/blob/main/README.md#the-game-and-the-launcher)
   (DXLauncher's alike:
   [the game and the launcher](https://github.com/JuggyMcNutty/deusex-launcher/blob/linux-x86_64/docs/LAUNCHER.md#the-game-and-the-launcher)).

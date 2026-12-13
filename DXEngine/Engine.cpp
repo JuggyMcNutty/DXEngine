@@ -57,6 +57,7 @@
 #include "LauncherLine.h"
 #include "ServerConsole.h"
 #include "OriginalCommandLine.h"
+#include "UE1GameDatabase.h"
 #include "Packages/Engine/Subsystems/UDXEngineNetworkDevice.h"
 #include "Packages/Extension/UPlayerPawnExt.h"
 #include "Packages/Extension/Flags/UFlag.h"
@@ -720,6 +721,14 @@ void Engine::Run()
 		// before the JOIN goes (LoadClientMap).
 		if (PendingLevel)
 			TickPendingLevel(realTimeElapsed);
+		// A join handed back to the launcher: the game ends once its line
+		// has shown a moment
+		if (JoinHandBackIn > 0.0f)
+		{
+			JoinHandBackIn -= realTimeElapsed;
+			if (JoinHandBackIn <= 0.0f)
+				quit = true;
+		}
 
 		// The draw, STAT GLOBAL's client, as the original's ClientCycles
 		// (0x1039117e-0x10391198)
@@ -3468,9 +3477,14 @@ void Engine::TickPendingLevel(float realTimeElapsed)
 		PendingLevel->VerifyPackages(error);
 	if (!error.empty())
 	{
+		LogMessage("Net: " + LocalizeMessage("Engine", "Errors", "Pending", "Pending connect to '%s' failed; %s", { PendingLevel->URL.ToString(), error }));
+		if (HandBackJoin(*PendingLevel))
+		{
+			CancelPending();
+			return;
+		}
 		if (!PendingLevel->ErrorShown)
 			SetProgress(LocalizeMessage("Engine", "Errors", "ConnectionFailed", "Connection failed"), error, 4.0f);
-		LogMessage("Net: " + LocalizeMessage("Engine", "Errors", "Pending", "Pending connect to '%s' failed; %s", { PendingLevel->URL.ToString(), error }));
 		CancelPending();
 	}
 	else if (PendingLevel->Success && PendingLevel->FilesNeeded == 0)
@@ -3481,6 +3495,31 @@ void Engine::TickPendingLevel(float realTimeElapsed)
 		else
 			LoadClientMap(pending.get());
 	}
+}
+
+// A join DXController's DeusEx.u cannot make: a server of the stock DeusEx.u
+// refuses it by its GUID (bugs.md ENG.74). Where the launcher wired the mod
+// for this game and takes a join back (LauncherLine::TakesJoin), the join is
+// handed to it, which starts the game again on the server without the mod,
+// and this game ends; a server of any other DeusEx.u is refused as before.
+bool Engine::HandBackJoin(const NetPendingLevel& pending)
+{
+	if (!StrTools::equals_ignore_case(pending.MismatchName, "DeusEx") || !LauncherLine::Get().TakesJoin())
+		return false;
+	bool stock = false;
+	for (const UE1PackageGuid& package : Packages1112fm)
+		stock = stock || (StrTools::equals_ignore_case(package.file, "DeusEx.u") && StrTools::equals_ignore_case(package.guid, pending.MismatchServerGuid));
+	if (!stock)
+		return false;
+	std::string url = pending.URL.GetAddressURL();
+	std::string password = pending.URL.GetOption("password");
+	if (!password.empty())
+		url += "?password=" + password;
+	LogMessage("Net: the server's DeusEx is the stock one: the join handed to the launcher, without DXController");
+	LauncherLine::Get().Join(url);
+	SetProgress("Joining without DXController", pending.URL.GetAddressURL(), 2.0f);
+	JoinHandBackIn = 1.5f;
+	return true;
 }
 
 void Engine::CancelPending()
