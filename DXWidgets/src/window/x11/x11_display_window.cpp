@@ -1181,6 +1181,13 @@ void X11DisplayWindow::OnFocusIn(XEvent* event)
 		keyState[InputKey::RightMouse] = (buttons & Button3Mask) != 0;
 	}
 
+	// The pointer held again, the cursor locked before the focus came: the
+	// lock is sent the window once, as it changes (Widget::LockCursor), so a
+	// lock asked before the first focus -- the game's start -- or before the
+	// focus came back would otherwise never grab (bugs.md WIN.45)
+	if (!isCursorEnabled)
+		GrabCursor(true);
+
 	windowHost->OnWindowActivated();
 }
 

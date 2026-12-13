@@ -56,8 +56,8 @@ BBox UActor::VisualBoundingBox()
 	else if ((dt == DT_Sprite || dt == DT_SpriteAnimOnce) && Texture() && !Texture()->UsedMipmaps.empty())
 	{
 		vec3 location = Location();
-		auto texWidth = Texture()->UsedMipmaps[0].Width;
-		auto texHeight = Texture()->UsedMipmaps[0].Height;
+		auto texWidth = Texture()->USize();
+		auto texHeight = Texture()->VSize();
 		// vec3 extents = vec3(100.0f); // To do: this is wrong. We need the size of a sprite
 		vec3 extents = vec3(std::max(texWidth, texHeight) * 0.5f * DrawScale());
 		bbox.min = location - extents;

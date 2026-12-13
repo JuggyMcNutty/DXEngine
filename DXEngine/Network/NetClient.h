@@ -24,6 +24,9 @@ public:
 	// Whether what loads under each package's name is the server's: its GUID
 	// the same (Core's check as the original's LoadMap verifies them).
 	bool VerifyPackages(std::string& error);
+	// The package VerifyPackages refused by its GUID, and the server's GUID
+	// of it; empty where none was.
+	std::string MismatchName, MismatchServerGuid;
 
 	bool NotifyAcceptingChannel(NetChannel* channel) override;
 	void NotifyReceivedText(NetConnection* connection, const std::string& text) override;

@@ -172,7 +172,8 @@ carries others is a row more there, and in DXLauncher's list, which Port Ex Mach
   folder of an unknown exe taken by its packages; `open-link`, the launcher's `OpenLink`;
   `launcher-mark`, `DXL_LAUNCHER_MARK_FD`; `vulkan-device`, `Settings.json`'s `"Device"`;
   `audit-natives`, the option below; `dxcontroller-pad`, the pad's DXController mode:
-  [the mode](#the-pads-dxcontroller-mode)), and exits before anything is loaded.
+  [the mode](#the-pads-dxcontroller-mode); `join-handback`, a join handed back as `join <url>`,
+  below), and exits before anything is loaded.
 - **`--audit-natives=<dir>`** reads the packages (`.u`) of a folder -- a mod's `System` --
   with the game's for what they import, and prints on standard output each native function
   they declare that the engine has no native for, as a call of one finds none ("Unknown native
@@ -207,7 +208,13 @@ carries others is a row more there, and in DXLauncher's list, which Port Ex Mach
   going from one server to another, and otherwise logs, the game staying as it is: by choice,
   where the original opens any first word of a handed line, so that a web page's link never
   ends a single-player game unasked (bugs.md D.96). It passes a `RELAUNCH` as `relaunch <line>`
-  before it exits; the lines and their meaning are
+  before it exits. With `DXL_LAUNCHER_JOIN=1`, which DXLauncher sets where it wired DXController
+  for the game, a join that a server refuses for `DeusEx`'s GUID, the server's the stock
+  `DeusEx.u`'s, goes to the launcher as `join <host:port>` (with the URL's `?password=`), the
+  game showing "Joining without DXController" a moment and then ending, and the launcher starts
+  it again on that server without the mod (DXLauncher's
+  [DXController](https://github.com/JuggyMcNutty/deusex-launcher/blob/linux-x86_64/docs/LAUNCHER.md#dxcontroller));
+  a server of any other `DeusEx.u` is refused as before; the lines and their meaning are
   [the game and the launcher](https://github.com/JuggyMcNutty/deusex-launcher/blob/main/README.md#the-game-and-the-launcher)
   (DXLauncher's alike:
   [the game and the launcher](https://github.com/JuggyMcNutty/deusex-launcher/blob/linux-x86_64/docs/LAUNCHER.md#the-game-and-the-launcher)).
@@ -626,7 +633,16 @@ By area, as the code stands. Each device's numbers are its port's, such as
   mnemonics hint stays off in it, and the Win32 game window keeps every other character typed
   with Alt from `DefWindowProc`, so that none reaches Windows' menu
   ([a key's name](NATIVES.md#small)).
-- **The engine's own Wayland window** (a dev build's, with waylandpp) draws at the compositor's
+- **The engine's own X11 window** holds the pointer in the window in play while it has the
+  focus, as the original clips it to its client area: grabbed and confined, the server's raw
+  moves taken through the grab (XInput 2.1), let go as the focus goes and held again as it
+  comes back, a lock asked before the window had the focus -- the game's start -- among them
+  (on Xvfb, a real X server: the pointer moved 2,000 pixels right stays in the window, and
+  leaves it with the focus gone).
+- **The engine's own Wayland window** (a dev build's, with waylandpp; no shipped port's, each
+  taking SDL3's window) asks the compositor for its frame and draws none of its own, by choice
+  (the owner's, 2026-12-12): where the compositor draws none (GNOME's), it has no title bar,
+  moved by Super and a drag and closed by Alt+F4. It draws at the compositor's
   scale, its buffers and EGL window made again as the scale changes, a fractional one too, and
   goes full screen on the output it is on. In play the pointer is locked and hidden, its
   relative motion's fractions kept for the next move. Its text is typed by the locale's compose
@@ -982,7 +998,9 @@ or queue is logged with what it lacks, and one without `samplerAnisotropy` filte
 and `RenderDeviceType::GLES`, an ES 3.1 context from every Linux window backend (SDL2 and SDL3
 through `SDL_GL_CONTEXT_PROFILE_ES`, set before the window is made, as SDL chooses a Wayland or
 KMSDRM window's EGL config by it as it makes the window, X11 and Wayland through EGL with the ES3
-bit), and `IsGLES`
+bit; the engine's own X11 window's EGL path needs EGL 1.5, a vendor's EGL 1.4 -- Mali's,
+PowerVR's -- given the software device there, by choice, the owner's, 2026-12-12: the launchers
+run the engine in an SDL window), and `IsGLES`
 read at init from `glGetString(GL_VERSION)`. It draws at the render scale, as the Vulkan device
 does ([the setting](#settings-the-launcher-exposes)). The same shader sources compile as GLSL ES
 3.10 (`CompileGlsl` prepends the version and highp precision; the sources keep to `u`-suffixed

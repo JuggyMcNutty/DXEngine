@@ -260,6 +260,8 @@ bool NetPendingLevel::VerifyPackages(std::string& error)
 		}
 		if (!StrTools::equals_ignore_case(guid, package.Guid))
 		{
+			MismatchName = package.Name.ToString();
+			MismatchServerGuid = package.Guid;
 			error = LocalizeMessage("Core", "Errors", "PackageVersion", "Package '%s' version mismatch", { package.Name.ToString() });
 			return false;
 		}

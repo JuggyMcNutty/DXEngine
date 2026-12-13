@@ -1196,7 +1196,11 @@ the level and the movers with every surface, the invisible collision hull
 round the glass's pane among them, which a sight test passes (`GlassConsole`
 at 03_NYC_Airfield's `BreakableGlass2`, `Light56` beyond it). A corona's
 skin is drawn at its current frame, an animated one's or a fractal one's, as
-the original's: `CoronaSkinConsole` gives `Light169` a chain of three noise
+the original's, the whole skin by its `USize` and `VSize`, as a sprite is
+sized, whatever the size of the mip drawn: HDTP's `Corona_G`, whose
+compressed top mip is 1,024 by 1,024 over a texture of 128, one glow in
+both engines (GMDX's Liberty Island, `ModStartConsole` on its DXLauncher
+profile), where DXEngine's drew 8 by 8 of it. `CoronaSkinConsole` gives `Light169` a chain of three noise
 frames stepped every 4 s, its current frame at each shot logged alike in
 both engines and drawn alike (correlated with `D3DDrv`'s at 0.975), and the
 fire texture `LaserBeam1`, its image changing from shot to shot in both.
@@ -2470,11 +2474,11 @@ pressed, a side's own code never (by choice: a key's name, [small](#small)),
 a pad's as the pad reads it (`FocusLossConsole` beside
 `tools/dxcap/focusheld.py`).
 
-Differs (bugs.md ENG.40): in the SDL3 and SDL2 windows a key held as the
-focus comes back, but a shift, control or alt, is pressed only as its repeat
-comes, and on Wayland not at all, SDL knowing of no other key held then; in
-the Wayland window a mouse button held then is not pressed again. The
-original presses each at once.
+By choice (the owner's, 2026-12-12): in the SDL3 and SDL2 windows a key
+held as the focus comes back, but a shift, control or alt, is pressed only
+as its repeat comes, and on Wayland not at all, SDL knowing of no other key
+held then; in the Wayland window a mouse button held then is not pressed
+again. The original presses each at once.
 
 The menus' pointer is held within the screen, to its width and height less
 1 in the root's units, as the original's within its root, and moves while
@@ -3668,15 +3672,16 @@ By choice (bugs.md D.108), a `SHOT` takes the first name not there of
 A shot whose file cannot be made or written takes nothing and the game
 plays on, as the original's; DXEngine's log says it.
 
-Henkan, Muhenkan, Hangul and Hanja and the volume and media keys are named
-by their virtual-key codes, as the original passes them, in every window
-(`KeyNamesConsole` beside `tools/dxcap/intlkeys.py`'s keyboard: `Unknown1C`,
-`Unknown1D`, `Unknown15` and `Unknown19` in the X11 and SDL3 windows alike).
-Differs (bugs.md WIN.57): Katakana/Hiragana and the keypad's equals are
-`None` in every window and the keypad's comma `None` in the X11 and Wayland
-windows and `Delete` in the SDL windows, so neither of the first two can be
-bound, where the original passes each by its virtual-key code, which is not
-read. A move
+Henkan, Muhenkan, Hangul and Hanja, Katakana/Hiragana, the keypad's equals
+and comma, and the volume and media keys are named by their virtual-key
+codes, as the original passes them, in every window: Katakana/Hiragana
+`VK_DBE_HIRAGANA` (0xF2, `JoyPovLeft` by Actor's name for it), the keypad's
+equals `VK_OEM_NEC_EQUAL` (`Unknown92`), its comma `VK_DECIMAL`
+(`NumPadPeriod`), as Windows' layouts give it (`KeyNamesConsole` beside
+`tools/dxcap/intlkeys.py`'s keyboard, the original under Wine and DXEngine's
+X11 and SDL3 windows each: `Unknown1C`, `Unknown1D`, `Unknown15`,
+`Unknown19`; tapped alone, `UnknownF2`, `NumPadPeriod` and `Unknown92`, the
+console's own enum naming 0xF2 `UnknownF2`). A move
 of a window is no resize, as the original's takes `WM_SIZE` alone: the X11
 window's, as the SDL windows', sets no mode again, a console `LODBIAS` kept
 (a run on Liberty Island, the window moved twice by `xdotool windowmove`:
@@ -3706,7 +3711,11 @@ and set the mode again).
   of every tick past 200 frames a second, which would run the game fast
   there: uncapped, the original's flyby on the menu map sweeps between its
   logos in a tenth of a second, where held to 60 frames both engines' keep
-  together (`IntroConsole`). In its place, by choice (bugs.md D.101), a
+  together (`IntroConsole`); a flyby slowed by its points' `GameSpeedModifier` meets the floor
+  at any frame rate, The Zodiac's at 0.2, its view a little ahead in the original's in its
+  first seconds (`IntroConsole` on the mod's DXLauncher profile, `DXCAP_SOURCE_INI`, at 60
+  frames a second: its path's alpha 0.17 against DXEngine's 0.14 at the same level time, the
+  pictures alike once the slow part is past). In its place, by choice (bugs.md D.101), a
   level's ticks under 1 ms of its time are gathered: a frame with less
   ticks no level, its time held for the next frame's, until they come to
   1 ms, which that frame's tick takes, the game's time the real time as it
@@ -4506,9 +4515,12 @@ engines), `Console.uc`'s own enum alone naming them `UnknownF0` to
 ## Mods
 
 A mod without native code of its own plays, as a folder of its own: The
-Zodiac, Hotel Carone, GMDX, Deus Ex Randomizer and Transcended each play
-their opening; The Zodiac, GMDX and Transcended import into DXLauncher's
-Mods, the other two untried there.
+Zodiac, Hotel Carone, GMDX, Deus Ex Randomizer and Transcended each import
+into DXLauncher's Mods, a profile of its own each, the launcher's audit of
+their natives passing them (Deus Ex Randomizer's 57 and HX's 62 all the
+engine's), and play their opening from that profile as the launcher starts
+it, each its own intro, its game class and player class its own (a run of
+each on lavapipe, 45 s, no error but those below), as HX does.
 
 A mod with native code of its own does not play as it ships, but HX (below):
 a native its packages declare for its own DLL stops the game at its first
@@ -4690,7 +4702,12 @@ A mod with none gets the original's loader and natives:
 
 - **Its textures**: Deus Ex's formats (`TEXF_P8` to `TEXF_RGBA8`), drawn
   from the compressed mips when they are DXT1, as the original's
-  `UTexture::Lock` picks them; a format past those, which no Deus Ex
+  `UTexture::Lock` picks them -- a mod's high-resolution textures among them,
+  by choice (the owner's, 2026-12-12): GMDX's New Vision keeps the stock
+  mips and adds DXT1 ones of 1,024 a side, which DXEngine draws, where the
+  original's OpenGL and D3D devices drew the stock ones (GMDX's Liberty
+  Island, `ModStartConsole` on its DXLauncher profile: the pier's planks
+  sharp and brown in DXEngine's, grey and soft in the original's); a format past those, which no Deus Ex
   package has (a UT 469 one), is drawn white, with a line in the log. By
   choice, the original crashing there: `D3DDrv` draws P8, RGBA7 and DXT1
   alone, and any other format, `RGB16`, `RGB8` and `RGBA8` too, stops the
@@ -4852,7 +4869,11 @@ A mod with none gets the original's loader and natives:
   bunch that opens nothing closes the connection, and a spawn that fails
   closes its channel (the original's are a fatal error and an assertion); a
   `TcpLink`'s failed connect waits for the script's timer on Linux as on
-  Windows.
+  Windows, and opened again before any `Close` stays so, no error logged and
+  no `Opened`, as the original's under Wine (Deus Ex Randomizer's Crowd
+  Control link, which opens every 6 s to a client that is not there: nothing
+  logged in either, where DXEngine's logged an error, an `Opened` and a
+  `Closed` each time; bugs.md NET.52).
 - **`ScriptedTexture.ReplaceTexture`**, which no stock script calls, takes
   a texture of the scripted texture's USize and VSize, steps it to now, as
   the original's Update does, and copies its current frame's top mip over

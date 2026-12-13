@@ -78,6 +78,15 @@
 # (WAYLAND_DISPLAY), where an input method types into it;
 # DXCAP_BACKEND=SDL3-Wayland its SDL3 window through SDL's Wayland driver
 # there, as linux-x86_64's launchers start it on a Wayland desktop.
+# DXCAP_SOURCE_INI=<file> makes a run's ini from that one in place of the
+# game's DeusEx.ini -- a DXLauncher profile's, a mod's (its folders by their
+# absolute paths, Wine's Z: for the original's run), so both engines run the
+# mod as the launcher runs it; with DXCAP_USERINI its User.ini.
+# DXCAP_PACKAGE_DIR=<dir> takes the harness's DXCapture.u from that folder,
+# compiled against a mod's own packages, in place of build/dxcap/System's.
+# DXCAP_MOD_DLLS="<dll> ..." links a mod's own DLLs into the original's
+# System folder, beside its DeusEx.exe, for a mod whose packages load them
+# (HX's HX.dll); DXEngine carries what it does itself.
 # DXCAP_USERINI=<file> gives a run that User.ini in place of the game's
 # (IniConsole's keys given twice). DXCAP_USERINI_FIRST=1 names the run's inis
 # USERINI= then INI= on the original's command line, and gives DXEngine the
@@ -454,10 +463,15 @@ make_ini() {
     # A read-only one a DXCAP_READONLY run left behind made afresh
     rm -f "$out"
     if [ "$engine" = original ] || windows_engine; then winpaths=1; fi
+    # DXCAP_PACKAGE_DIR: the harness's package from that folder, compiled
+    # against a mod's own packages (one that replaces DeusEx.u, the
+    # Randomizer's), in place of build/dxcap/System's
+    local pkgdir="${DXCAP_PACKAGE_DIR:-$CAP/System}"
+    [ -f "$pkgdir/DXCapture.u" ] || die "no DXCapture.u in $pkgdir"
     if [ "$winpaths" = 1 ]; then
-        path="$(winpath "$CAP/System")\\*.u"
+        path="$(winpath "$pkgdir")\\*.u"
     else
-        path="$CAP/System/*.u"
+        path="$pkgdir/*.u"
     fi
     [ "$console" != LocalizeConsole ] || mods="$(localize_folders "$engine")"
     # DXCAP_PATHS: folders first in the paths, as DXLauncher puts DXController's
@@ -467,20 +481,34 @@ make_ini() {
         if [ "$winpaths" = 1 ]; then p="$(winpath "$p")"; fi
         mods="$mods"$'\n'"$p"
     done
-    DXCAP_LOCALIZE_PATHS="$mods" DXCAP_WINPATHS="$winpaths" python3 - "$GAME/System/DeusEx.ini" "$out" "$engine" "$console" "$path" "$WINDOW_X" "$WINDOW_Y" <<'EOF'
+    local src="${DXCAP_SOURCE_INI:-$GAME/System/DeusEx.ini}"
+    [ -f "$src" ] || die "no ini $src"
+    DXCAP_LOCALIZE_PATHS="$mods" DXCAP_WINPATHS="$winpaths" python3 - "$src" "$out" "$engine" "$console" "$path" "$WINDOW_X" "$WINDOW_Y" <<'EOF'
 import os, re, sys
 src, out, engine, console, path, window_x, window_y = sys.argv[1:]
 s = open(src, encoding='latin1', newline='').read()
 nl = '\r\n' if '\r\n' in s else '\n'
+# DXCAP_SOURCE_INI's ini (a DXLauncher profile's, a mod's folders named by
+# their absolute paths): for the original, under Wine, those paths by Z:
+if os.environ.get('DXCAP_WINPATHS') == '1':
+    s = re.sub(r'^(Paths=)(/[^\r\n]*)', lambda m: m.group(1) + 'Z:' + m.group(2).replace('/', '\\'), s, flags=re.M)
 def put(key, value):
     global s
-    s, n = re.subn(r'^%s=.*$' % re.escape(key), lambda m: '%s=%s' % (key, value), s, count=1, flags=re.M)
-    if n != 1:
+    # The game's ini holds each key once; a DXLauncher profile's (DXCAP_SOURCE_INI)
+    # holds the window's both in the retail client's section and in
+    # [Engine.DXEngineClient], DXEngine's: every one set
+    count = 0 if os.environ.get('DXCAP_SOURCE_INI') else 1
+    s, n = re.subn(r'^%s=.*$' % re.escape(key), lambda m: '%s=%s' % (key, value), s, count=count, flags=re.M)
+    if n < 1 or (count == 1 and n != 1):
         sys.exit('no %s= in %s' % (key, src))
 # A live run keeps the stock console: a server's game drops any other.
 if console:
     put('Console', 'DXCapture.' + console)
 s, n = re.subn(r'^(Paths=\.\.\\System\\\*\.u)\r?$', lambda m: m.group(1) + nl + 'Paths=' + path, s, count=1, flags=re.M)
+if n != 1 and os.environ.get('DXCAP_SOURCE_INI'):
+    # A mod's ini whose packages' paths are its own (Transcended's
+    # ..\..\Shared\System): the harness's package after the first of them
+    s, n = re.subn(r'^(Paths=[^\r\n]*\.u)\r?$', lambda m: m.group(1) + nl + 'Paths=' + path, s, count=1, flags=re.M)
 if n != 1:
     sys.exit('no Paths=..\\System\\*.u in ' + src)
 # LocalizeConsole's folders before the game's own, as a mod's are.
@@ -503,7 +531,7 @@ def one_uplink(m):
     host, port = uplink.rsplit(':', 1)
     return 'ServerActors=IpServer.UdpServerUplink DoUplink=True MasterServerAddress=%s MasterServerPort=%s%s' % (host, port, nl)
 s, n = re.subn(r'^ServerActors=IpServer\.UdpServerUplink.*\r?\n', one_uplink, s, flags=re.M)
-if n == 0:
+if n == 0 and not os.environ.get('DXCAP_SOURCE_INI'):
     sys.exit('no ServerActors=IpServer.UdpServerUplink in ' + src)
 # A run's server listens on DXCAP_PORT's port.
 if os.environ.get('DXCAP_PORT'):
@@ -802,6 +830,13 @@ make_view() {
     for d in "$GAME"/*/; do
         d="${d%/}"
         [ "${d##*/}" = System ] || ln -s "$d" "$view/${d##*/}"
+    done
+    # DXCAP_MOD_DLLS="<dll> ...": a mod's own DLLs (HX's HX.dll) beside the
+    # original's DeusEx.exe, where Windows' loader finds them
+    local dll
+    for dll in ${DXCAP_MOD_DLLS:-}; do
+        [ -f "$dll" ] || die "no DLL $dll"
+        ln -sfn "$(realpath "$dll")" "$view/System/${dll##*/}"
     done
 }
 

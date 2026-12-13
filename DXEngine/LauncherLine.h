@@ -17,8 +17,10 @@
 // in it, opened only from a game on a server, and "Quit", the launcher's
 // stop.
 // "relaunch <line>" asks the launcher to start again with that command line
-// once the game has exited, as the original's RELAUNCH starts DeusEx.exe.
-// Without the variable every call does nothing.
+// once the game has exited, as the original's RELAUNCH starts DeusEx.exe;
+// "join <url>" asks it to start the game again on that server, without
+// DXController, where it said it takes one (DXL_LAUNCHER_JOIN; bugs.md
+// ENG.74). Without the variable every call does nothing.
 class LauncherLine
 {
 public:
@@ -27,6 +29,10 @@ public:
 	void Hello();
 	void Ready();
 	void Relaunch(const std::string& commandLine);
+	void Join(const std::string& url);
+	// Whether the launcher takes a join handed back: it wired DXController
+	// for this game (DXL_LAUNCHER_JOIN).
+	bool TakesJoin();
 
 	// Whether a launcher started the engine and is still on the line.
 	bool Present() { return Open(); }
