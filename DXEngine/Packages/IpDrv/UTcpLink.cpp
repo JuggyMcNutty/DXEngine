@@ -15,7 +15,10 @@
 #define SHUT_WR SD_SEND
 static bool WouldBlock(int error) { return error == WSAEWOULDBLOCK; }
 static bool InProgress(int error) { return error == WSAEWOULDBLOCK || error == WSAEINPROGRESS; }
-static bool AlreadyConnecting(int error) { return error == WSAEALREADY; }
+// A connect refused because the last is still being made (WSAEALREADY; its
+// WSAEINVAL is Winsock 1.1's alone, and the engine starts 2.2) or is made
+// (WSAEISCONN)
+static bool LastConnectGoesOn(int error) { return error == WSAEALREADY || error == WSAEISCONN; }
 #else
 #include <sys/socket.h>
 #include <sys/select.h>
@@ -24,7 +27,9 @@ static bool AlreadyConnecting(int error) { return error == WSAEALREADY; }
 #include <errno.h>
 static bool WouldBlock(int error) { return error == EWOULDBLOCK || error == EAGAIN; }
 static bool InProgress(int error) { return error == EINPROGRESS || error == EWOULDBLOCK || error == EAGAIN; }
-static bool AlreadyConnecting(int error) { return error == EALREADY; }
+// A connect refused because the last is still being made (EALREADY) or is
+// made (EISCONN)
+static bool LastConnectGoesOn(int error) { return error == EALREADY || error == EISCONN; }
 #endif
 
 static bool Readable(socket_t s)
@@ -493,9 +498,10 @@ bool UTcpLink::Open(const IpAddr& Addr)
 		LastError = LastSocketError();
 		LogMessage("Open: An error occured while attempting to connect: " + std::to_string(LastError));
 		// failed: the tick reads no connection made of it; but for a connect
-		// refused because the last is still being made, which the tick goes
-		// on checking, so that it may still open
-		if (!AlreadyConnecting(LastError))
+		// refused because the last, still connecting, is being made or was
+		// made since the last tick, which the tick goes on checking, so that
+		// it opens
+		if (!(LinkState() == STATE_Connecting && LastConnectGoesOn(LastError)))
 			connectFailed = true;
 		return false;
 	}
