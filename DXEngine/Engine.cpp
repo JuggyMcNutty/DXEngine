@@ -3526,9 +3526,12 @@ void Engine::TickPendingLevel(float realTimeElapsed)
 // refuses it by its GUID (bugs.md ENG.74). Where the launcher wired the mod
 // for this game and takes a join back (LauncherLine::TakesJoin), the join is
 // handed to it, which starts the game again on the server without the mod,
-// and this game ends; a server of any other DeusEx.u is refused as before.
+// and this game ends; a server of any other DeusEx.u is refused as before,
+// and a demo's playback, which is no join, alike.
 bool Engine::HandBackJoin(const NetPendingLevel& pending)
 {
+	if (pending.IsDemo())
+		return false;
 	if (!StrTools::equals_ignore_case(pending.MismatchName, "DeusEx") || !LauncherLine::Get().TakesJoin())
 		return false;
 	bool stock = false;
