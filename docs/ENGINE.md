@@ -650,7 +650,8 @@ By area, as the code stands. Each device's numbers are its port's, such as
   moved by Super and a drag and closed by Alt+F4. It draws at the compositor's
   scale, its buffers and EGL window made again as the scale changes, a fractional one too, and
   goes full screen on the output it is on. In play the pointer is locked and hidden, its
-  relative motion's fractions kept for the next move. Its text is typed by the locale's compose
+  relative motion's fractions kept for the next move; a seat with no pointer, a keyboard or a
+  touch screen alone, is asked for none. Its text is typed by the locale's compose
   sequences, a dead key's among them, and by the desktop's input method (IBus's, fcitx5's)
   through text-input-v3, on while the game takes text, as SDL3's text input is: what the input
   method commits is typed as typed text is, and what it is composing it shows itself, the game

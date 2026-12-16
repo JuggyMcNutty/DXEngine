@@ -431,10 +431,12 @@ void WaylandDisplayWindow::UnlockKeyboard()
 }
 
 // The pointer locked and hidden in play, the game drawing its own, as the
-// X11 and SDL windows hide it; shown again as it is let go
+// X11 and SDL windows hide it; shown again as it is let go. A seat with no
+// pointer has none to lock or confine, the requests' pointer not optional
 void WaylandDisplayWindow::LockCursor()
 {
-	m_LockedPointer = backend->m_PointerConstraints.lock_pointer(m_WindowSurface, backend->m_waylandPointer, nullptr, wayland::zwp_pointer_constraints_v1_lifetime::persistent);
+	if (backend->m_waylandPointer)
+		m_LockedPointer = backend->m_PointerConstraints.lock_pointer(m_WindowSurface, backend->m_waylandPointer, nullptr, wayland::zwp_pointer_constraints_v1_lifetime::persistent);
 	backend->SetMouseLockOwnerWindow(this);
 	ShowCursor(false);
 }
@@ -449,7 +451,8 @@ void WaylandDisplayWindow::UnlockCursor()
 
 void WaylandDisplayWindow::CaptureMouse()
 {
-	m_ConfinedPointer = backend->m_PointerConstraints.confine_pointer(GetWindowSurface(), backend->m_waylandPointer, nullptr, wayland::zwp_pointer_constraints_v1_lifetime::persistent);
+	if (backend->m_waylandPointer)
+		m_ConfinedPointer = backend->m_PointerConstraints.confine_pointer(GetWindowSurface(), backend->m_waylandPointer, nullptr, wayland::zwp_pointer_constraints_v1_lifetime::persistent);
 	backend->SetMouseLockOwnerWindow(this);
 	// ShowCursor(false);
 }
@@ -738,7 +741,12 @@ void WaylandDisplayWindow::DrawSurface(uint32_t serial)
 		return;
 
 	m_WindowSurface.attach(m_ShmFront->buffer, 0, 0);
-	m_WindowSurface.damage_buffer(0, 0, m_ShmFront->width, m_ShmFront->height);
+	// In buffer coordinates where the surface has it (4), else the whole
+	// surface: a compositor offering 3 alone has no damage_buffer
+	if (m_WindowSurface.get_version() >= wayland::surface_t::damage_buffer_since_version)
+		m_WindowSurface.damage_buffer(0, 0, m_ShmFront->width, m_ShmFront->height);
+	else
+		m_WindowSurface.damage(0, 0, INT32_MAX, INT32_MAX);
 	m_ShmFront->busy = true;
 	m_ShmFront->attached = true;
 

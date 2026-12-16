@@ -24,8 +24,11 @@ WaylandDisplayBackend::WaylandDisplayBackend()
 		// Each bound at the lower of the advertised version and the one the
 		// code knows (waylandpp 1.0's, or the tree's own glue): a higher
 		// bind is a fatal protocol error, a lower one an event it lacks
+		// 4: a bitmap window's frame is damaged in buffer coordinates
+		// (wl_surface.damage_buffer, DrawSurface), which a surface of 3 takes
+		// as a protocol error that ends the game at its first frame
 		if (interface == wayland::compositor_t::interface_name)
-			s_waylandRegistry.bind(name, m_waylandCompositor, std::min(version, 3u));
+			s_waylandRegistry.bind(name, m_waylandCompositor, std::min(version, 4u));
 		if (interface == wayland::shm_t::interface_name)
 			s_waylandRegistry.bind(name, m_waylandSHM, std::min(version, 1u));
 		// The first output alone: the handlers below attach to the one
@@ -97,8 +100,12 @@ WaylandDisplayBackend::WaylandDisplayBackend()
 		m_XDGWMBase.pong(serial);
 	};
 
-	m_waylandSeat.on_capabilities() = [this] (uint32_t capabilities) {
-		OnCapabilitiesEvent(capabilities);
+	// The seat's capabilities by their bits: waylandpp's seat_capability
+	// reaches a handler of a uint32_t through its implicit operator bool,
+	// any capability as 1, which read a keyboard alone as a pointer too
+	// (wl_seat.get_pointer on a seat that never had one, a protocol error)
+	m_waylandSeat.on_capabilities() = [this] (wayland::seat_capability capabilities) {
+		OnCapabilitiesEvent(static_cast<uint32_t>(capabilities));
 	};
 
 	// The seat's text input, an input method's text in our windows; none
@@ -751,8 +758,8 @@ void WaylandDisplayBackend::OnMouseWheelEvent(InputKey button)
 
 void WaylandDisplayBackend::OnCapabilitiesEvent(uint32_t capabilities)
 {
-	hasKeyboard = capabilities & wayland::seat_capability::keyboard;
-	hasPointer = capabilities & wayland::seat_capability::pointer;
+	hasKeyboard = capabilities & static_cast<uint32_t>(wayland::seat_capability::keyboard);
+	hasPointer = capabilities & static_cast<uint32_t>(wayland::seat_capability::pointer);
 
 	if (hasKeyboard)
 	{
