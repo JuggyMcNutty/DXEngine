@@ -2185,10 +2185,11 @@ from the original's code:
   method's own to show, as the original leaves an IME to Windows, whose own
   window shows it and whose `WM_CHAR`s bring the result (WinDrv.dll
   `0x1110b6d0`): the SDL3 window takes SDL's committed text alone, and the
-  engine's own Wayland window takes it by text-input-v3 (KWin's text input
-  on for its edit field under `DXCAP_BACKEND=Wayland`, off on the build
-  before; what an input method composes by reading, its run due: bugs.md
-  WIN.35, WIN.39). The text windows, the
+  engine's own Wayland window takes it by text-input-v3 (`TypeConsole`
+  under `DXCAP_BACKEND=Wayland` and `SDL3-Wayland`, fcitx5 on sway: `nihao `
+  by pinyin typed as 20320 22909 and `nihongo` by Mozc as 26085 26412 35486,
+  where the Wayland window before typed 6 characters, `nihao `, bugs.md
+  WIN.35). The text windows, the
   canvas, the GC, a computer's screen, a list's cells and a scripted
   texture take and draw text as 16-bit characters, a font's glyph found on
   its page; one past every page is drawn as nothing and takes no room
