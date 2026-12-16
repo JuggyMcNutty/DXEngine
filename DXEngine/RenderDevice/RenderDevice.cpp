@@ -96,12 +96,25 @@ size_t RenderDevice::MipBytes(TextureFormat format, int width, int height)
 // dithered to 8 bits by the present pass already: read back by rounding, not
 // thresholded again, so the shot is the picture presented. Blue, green, red,
 // alpha in each pixel's bytes, as the devices hand the engine its shots.
+//
+// The threshold's matrix, rows { 0, 8, 2, 10 }, { 12, 4, 14, 6 },
+// { 3, 11, 1, 9 }, { 15, 7, 13, 5 }, its entry worked out from the bits of
+// x ^ y and y, not looked up in a table: the NDK's clang (r30's, LLVM 21)
+// vectorized a lookup bayer[(y & 3) * 4 + (x & 3)] 16 pixels at a time as
+// 16 consecutive entries, lanes 4 to 15 reading the next rows and past the
+// table's end (llvm-project issue 252163), which patterned Android's shots in
+// blocks of 16 by 4 (bugs.md REN.104)
+static inline int BayerEntry(int x, int y)
+{
+	int v = x ^ y;
+	return ((v & 1) << 3) | ((y & 1) << 2) | (v & 2) | ((y >> 1) & 1);
+}
+
 void RenderDevice::TenBitRowToBytes(const uint32_t* src, TextureColor* dest, int width, int y, bool presented)
 {
-	static const int bayer[16] = { 0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5 };
 	for (int x = 0; x < width; x++)
 	{
-		float threshold = presented ? 0.5f : (bayer[(y & 3) * 4 + (x & 3)] + 0.5f) / 16.0f;
+		float threshold = presented ? 0.5f : (BayerEntry(x, y) + 0.5f) / 16.0f;
 		uint32_t c = src[x];
 		dest[x].R = (uint8_t)(((c >> 20) & 1023) * (255.0f / 1023.0f) + threshold);
 		dest[x].G = (uint8_t)(((c >> 10) & 1023) * (255.0f / 1023.0f) + threshold);
