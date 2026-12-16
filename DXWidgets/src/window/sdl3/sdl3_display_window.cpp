@@ -430,14 +430,22 @@ void SDL3DisplayWindow::UnlockKeyboard()
 
 void SDL3DisplayWindow::LockCursor()
 {
-	// Locked, the motion is the view's (OnMouseMotion); relative mode asked
-	// again at each call until SDL grants it -- a Wayland compositor without
-	// the relative-pointer or pointer-constraints protocols, an X server
-	// without XInput2, refuses it --, the first refusal logged (bugs.md
-	// WIN.50). Asked with the keyboard's focus alone: SDL answers yes to a
-	// window without it and tries as the focus comes, its refusal then unsaid
+	// Locked, the motion is the view's (OnMouseMotion), and relative mode
+	// asked (AskRelativeMode). The widgets lock the window once, not at each
+	// frame: a lock taken before the window has the keyboard's focus, or kept
+	// through a focus lost, is asked again as the focus comes (OnWindowEvent)
 	CursorLocked = true;
-	if (!RelativeModeOn && SDL_GetKeyboardFocus() == Handle.window)
+	AskRelativeMode();
+}
+
+// Relative mode asked until SDL grants it -- a Wayland compositor without
+// the relative-pointer or pointer-constraints protocols, an X server
+// without XInput2, refuses it --, the first refusal logged (bugs.md
+// WIN.50). Asked with the keyboard's focus alone: SDL answers yes to a
+// window without it and tries as the focus comes, its refusal then unsaid
+void SDL3DisplayWindow::AskRelativeMode()
+{
+	if (CursorLocked && !RelativeModeOn && SDL_GetKeyboardFocus() == Handle.window)
 	{
 		RelativeModeOn = SDL_SetWindowRelativeMouseMode(Handle.window, true);
 		if (!RelativeModeOn && !RelativeModeRefusalSaid)
@@ -889,12 +897,15 @@ void SDL3DisplayWindow::OnWindowEvent(const SDL_WindowEvent& event)
 		// window, as Windows' own, closing it and opening its window menu
 		SDL_SetHint(SDL_HINT_WINDOWS_CLOSE_ON_ALT_F4, SystemKeys ? "1" : "0");
 		SDL_SetHint(SDL_HINT_WINDOWS_ENABLE_MENU_MNEMONICS, SystemKeys ? "1" : "0");
+		// A locked window's relative mode, asked as the focus comes (bugs.md
+		// WIN.63)
+		AskRelativeMode();
 		WindowHost->OnWindowActivated();
 	}
 	else if (event.type == SDL_EVENT_WINDOW_FOCUS_LOST)
 	{
-		// Relative mode asked again with the focus back (LockCursor), not by
-		// SDL as the focus comes (bugs.md WIN.50)
+		// Relative mode asked again with the focus back (AskRelativeMode),
+		// not by SDL as the focus comes (bugs.md WIN.50)
 		if (RelativeModeOn)
 		{
 			SDL_SetWindowRelativeMouseMode(Handle.window, false);

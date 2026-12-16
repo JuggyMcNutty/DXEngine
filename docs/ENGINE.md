@@ -623,10 +623,11 @@ By area, as the code stands. Each device's numbers are its port's, such as
 - **The mouse and the keyboard under SDL**: the game's view takes the mouse in relative mode
   (`SDL_SetWindowRelativeMouseMode` under SDL3, `SDL_SetRelativeMouseMode` under SDL2), which
   hides the desktop's pointer, keeps it in the window and gives motion past the screen's edge;
-  the UI draws its own. Where SDL3 refuses relative mode (a Wayland compositor without the
-  relative-pointer or pointer-constraints protocols) the view still turns by the pointer's
-  motion, the pointer neither held nor hidden; the window asks again each frame it has the
-  focus, and the log says the first refusal (`Window: SDL refused relative mouse mode`). SDL2
+  the UI draws its own. SDL3's relative mode ends as the window loses the focus and is asked
+  again as the lock is taken and each time the focus comes back to a locked window. Where SDL3
+  refuses it (a Wayland compositor without the relative-pointer or pointer-constraints
+  protocols) the view still turns by the pointer's motion, the pointer neither held nor hidden,
+  and the log says the first refusal (`Window: SDL refused relative mouse mode`). SDL2
   refuses none: it moves the pointer back to the window's middle instead, where the system
   lets it. Text input is on only
   while the game takes text, its UI holding the keyboard (every modal up grabs it) or the
