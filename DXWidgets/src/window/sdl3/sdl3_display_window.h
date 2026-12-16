@@ -113,6 +113,9 @@ public:
 	static void StopTimer(void* timerID);
 	static Uint32 ExecTimer(void* id, SDL_TimerID timerID, Uint32 interval);
 
+	// SDL's relative mode asked for a locked window with the keyboard's focus
+	void AskRelativeMode();
+
 	DisplayWindowHost* WindowHost = nullptr;
 	SDLNativeHandle Handle;
 	SDL_Renderer* RendererHandle = nullptr;
@@ -123,7 +126,7 @@ public:
 	SDL_Surface* windowIconSurface = nullptr;
 
 	bool CursorLocked = false;
-	bool RelativeModeOn = false;          // SDL's relative mode granted (LockCursor)
+	bool RelativeModeOn = false;          // SDL's relative mode granted (AskRelativeMode)
 	bool RelativeModeRefusalSaid = false; // its refusal logged
 	// The relative motion's fractions not yet passed on
 	float RawMoveFractionX = 0.0f;
