@@ -394,8 +394,7 @@ By area, as the code stands. Each device's numbers are its port's, such as
   turned (a handheld's portrait panel shown landscape) reports its turn as the surface's
   current transform, and frames presented with it were put on the panel unturned and squeezed;
   the compositor turns them, by the GPU (its client composition), where frames drawn turned
-  would go to the panel's own plane. A shot without the gamma (`GammaCorrectScreenshots` off)
-  comes back patterned there, the panel's picture clean (bugs.md REN.104).
+  would go to the panel's own plane.
   The system's keyboard is never shown on the screen (`SDL_HINT_ENABLE_SCREEN_KEYBOARD` off):
   SDL shows it whenever text input starts with no keyboard attached, which the game's every
   menu does; a pad-first device types through DXController's keyboard.
