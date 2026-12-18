@@ -80,7 +80,7 @@ toolchain's `nm` for a cross build) turns that into self and inclusive time per 
 optionally under one caller (`--root ULevel::Tick`: the game tick) or with the callers of one
 (`--callers`). A leaf function keeps no frame record, so its samples show its caller's caller as
 the next frame. Profiling on a device:
-[the Smart Pro's README](https://github.com/JuggyMcNutty/deusex-launcher/blob/trimui-smartpro/ports/trimui-smartpro/README.md#performance).
+[the Smart Pro's README](https://github.com/JuggyMcNutty/dxlauncher/blob/trimui-smartpro/ports/trimui-smartpro/README.md#performance).
 
 ### Natives from the original
 
@@ -194,7 +194,7 @@ carries others is a row more there, and in DXLauncher's list, which Port Ex Mach
   such folder is an error on standard error, exit 1. DXLauncher asks it of a mod before it
   makes the mod a profile ([mods](NATIVES.md#mods)).
 - **`--cmdline=<line>`** is the original's command line, which the launchers pass on (the
-  recreated one, deusex-launcher's `main`, and DXLauncher): its start URL, `-server`,
+  recreated one, dxlauncher's `main`, and DXLauncher): its start URL, `-server`,
   `-lanplay`, `PORT=`, `MULTIHOME=`, `-PRIMARYNET`, `INI=`, `USERINI=`, `EXEC=`, `-norunaway`
   and safe mode's flags, over the options above
   ([the command line](NATIVES.md#the-command-line)).
@@ -213,11 +213,11 @@ carries others is a row more there, and in DXLauncher's list, which Port Ex Mach
   `DeusEx.u`'s, goes to the launcher as `join <host:port>` (with the URL's `?password=`), the
   game showing "Joining without DXController" a moment and then ending, and the launcher starts
   it again on that server without the mod (DXLauncher's
-  [DXController](https://github.com/JuggyMcNutty/deusex-launcher/blob/linux-x86_64/docs/LAUNCHER.md#dxcontroller));
+  [DXController](https://github.com/JuggyMcNutty/dxlauncher/blob/linux-x86_64/docs/LAUNCHER.md#dxcontroller));
   a server of any other `DeusEx.u` is refused as before; the lines and their meaning are
-  [the game and the launcher](https://github.com/JuggyMcNutty/deusex-launcher/blob/main/README.md#the-game-and-the-launcher)
+  [the game and the launcher](https://github.com/JuggyMcNutty/dxlauncher/blob/main/README.md#the-game-and-the-launcher)
   (DXLauncher's alike:
-  [the game and the launcher](https://github.com/JuggyMcNutty/deusex-launcher/blob/linux-x86_64/docs/LAUNCHER.md#the-game-and-the-launcher)).
+  [the game and the launcher](https://github.com/JuggyMcNutty/dxlauncher/blob/linux-x86_64/docs/LAUNCHER.md#the-game-and-the-launcher)).
   **`DXL_LAUNCHER_MARK_FD`** is DXLauncher's mark of a game running, which the engine holds to
   its end, as the original's mutex is the game's: a descriptor, on Windows the values of
   inherited handles of two named mutexes, the launcher's mark and, a client's, its mark of a
@@ -334,7 +334,7 @@ where true or false or a number goes, `"UseVSync": "true"`), the log naming it. 
 | `"Contrast"`, `"Saturation"`, `"GammaOffset"`, `"GammaOffsetRed"`, `"GammaOffsetGreen"`, `"GammaOffsetBlue"`, `"LODBias"` in `RenderDevice` | On every device: the present's colour correction, the picture unchanged at 1 each, contrast about the middle grey (0.1 to 4) and saturation toward the pixel's grey (0 to 1); its gamma's offsets, every channel's and each one's, added to the gamma (-1 to 1, 0 each by default); and the textures' mip bias (-2 to 2, -0.5 by default, `D3DDrv`'s as Wine draws it: each draw's mip the floor of log2 of its texels to a pixel), the console's `LODBIAS` changing it until the device's mode is set again ([small](NATIVES.md#small)), GL ES's in its scene shader, which no ES sampler takes. |
 | `"Device"` in `RenderDevice` | The GPU the Vulkan device takes, by its name, or a part of it (`"Radeon"`, `"RTX 4060"`), without regard to case; empty or left out, the first by type (DXLauncher's Graphics page, its GPU row; [rendering](#rendering)). |
 | `"CPUDriver": true` in `RenderDevice` | The Vulkan device on Mesa's lavapipe, or the GL device on llvmpipe, a GPU passed over (DXLauncher's `[VulkanCPU]` and `[OpenGLCPU]` renderers; [rendering](#rendering)). |
-| `Gamepad` | The pad: `Enabled`, `DeadZone`, `LookSensitivityX` and `LookSensitivityY`, `InvertY`, `CursorSpeed`, and `DXController`, the pad as the DXController mod's scripts take it, of the others `Enabled` alone read then ([the mode](#the-pads-dxcontroller-mode)) ([the controller](https://github.com/JuggyMcNutty/deusex-launcher/blob/linux-x86_64/docs/LAUNCHER.md#the-controller)); in a rootless container (podman's: distrobox, toolbox), where the host's root is unmapped and libudev drops its messages, SDL watches `/dev/input` itself (`SDL_JOYSTICK_DISABLE_UDEV`), so a pad plugged in after the start is found. |
+| `Gamepad` | The pad: `Enabled`, `DeadZone`, `LookSensitivityX` and `LookSensitivityY`, `InvertY`, `CursorSpeed`, and `DXController`, the pad as the DXController mod's scripts take it, of the others `Enabled` alone read then ([the mode](#the-pads-dxcontroller-mode)) ([the controller](https://github.com/JuggyMcNutty/dxlauncher/blob/linux-x86_64/docs/LAUNCHER.md#the-controller)); in a rootless container (podman's: distrobox, toolbox), where the host's root is unmapped and libudev drops its messages, SDL watches `/dev/input` itself (`SDL_JOYSTICK_DISABLE_UDEV`), so a pad plugged in after the start is found. |
 
 The environment:
 
@@ -357,7 +357,7 @@ The environment:
 ## What it changes from Surreal Engine
 
 By area, as the code stands. Each device's numbers are its port's, such as
-[the Smart Pro's Performance](https://github.com/JuggyMcNutty/deusex-launcher/blob/trimui-smartpro/ports/trimui-smartpro/README.md#performance).
+[the Smart Pro's Performance](https://github.com/JuggyMcNutty/dxlauncher/blob/trimui-smartpro/ports/trimui-smartpro/README.md#performance).
 
 ### Running on our devices
 
@@ -376,7 +376,7 @@ By area, as the code stands. Each device's numbers are its port's, such as
   `libopenal.so.1` (`DXE_BUNDLE_OPENAL`), which it finds by its run path, the folder it is in,
   the desktop's PipeWire, PulseAudio or ALSA opened at run time: a system with no OpenAL Soft
   of its own plays
-  ([what it is made of](https://github.com/JuggyMcNutty/deusex-launcher/blob/linux-x86_64/ports/linux-x86_64/README.md#what-it-is-made-of)).
+  ([what it is made of](https://github.com/JuggyMcNutty/dxlauncher/blob/linux-x86_64/ports/linux-x86_64/README.md#what-it-is-made-of)).
   The UI's fonts are `DXEngine.pk3`'s.
 - **Big-endian machines** (the Xbox 360's PowerPC): the game's files are little endian, and
   every value read from or written to one goes through `LittleEndian`
