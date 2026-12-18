@@ -3,7 +3,7 @@
 Deus Ex's engine for modern systems: a hard fork of
 [Surreal Engine](https://github.com/dpjudas/SurrealEngine), the open-source reimplementation of
 Unreal Engine 1, made to play Deus Ex as the original does, on Linux and Windows, from the
-desktop to a handheld, and on the Xbox 360.
+desktop to a handheld, on Android, and on the Xbox 360.
 
 <p align="center">
   <img src="docs/screenshots/liberty-island.jpg" width="100%"
@@ -29,6 +29,10 @@ Made with AI assistance.
   distribution; Windows 10 (1903) or newer on x86_64.
 - **From the desktop to the handheld.** The game plays on a PC and on the TrimUI Smart Pro, an
   aarch64 handheld with a PowerVR GPU.
+- **Android.** An arm64 device of Android 11 or newer plays it, a handheld with its pad or a
+  phone by an on-screen pad: the app's own code is the branch
+  [`android`](https://github.com/JuggyMcNutty/DXEngine/tree/android/DXEngine/Android), which
+  merges `main` as `xbox360` does ([running on our devices](docs/ENGINE.md#running-on-our-devices)).
 - **The Xbox 360.** An RGH or JTAG console plays it at 720p on Vulkan: the console's own code is
   the branch [`xbox360`](https://github.com/JuggyMcNutty/DXEngine/tree/xbox360/DXEngine/Xbox360), which merges
   `main` ([a port's branch](docs/ENGINE.md#how-it-is-kept)).
@@ -86,8 +90,9 @@ commit ([CI](https://github.com/JuggyMcNutty/port-ex-machina/blob/main/docs/DEVE
 ## Building and running
 
 Linux builds are made and tested on Linux, Windows' cross-built by llvm-mingw and tested
-under Proton's wine, and the Xbox 360's cross-built by xsdk's toolchain from the `xbox360`
-branch and run on the console.
+under Proton's wine, Android's cross-built by the NDK from the `android` branch and run on the
+device, and the Xbox 360's cross-built by xsdk's toolchain from the `xbox360` branch and run on
+the console.
 
 ### The easy way: Port Ex Machina
 
