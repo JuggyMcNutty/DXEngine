@@ -19,9 +19,9 @@ DXEngine is part of [Port Ex Machina](https://github.com/JuggyMcNutty/port-ex-ma
 with AI assistance.
 
 **Status**: the intro and Liberty Island play on the TV, a new game from the game's menu within
-the title's memory by scripted runs; the game has not been played through. Its frame rate, what
-is verified against the desktop and what is not:
-[the port](https://github.com/JuggyMcNutty/deusex-launcher/blob/xbox360/ports/xbox360/README.md#status).
+the title's memory by scripted runs. Its frame rate, what is verified against the desktop and
+what is not:
+[the port](https://github.com/JuggyMcNutty/dxlauncher/blob/xbox360/ports/xbox360/README.md#status).
 [Where to report a bug](https://github.com/JuggyMcNutty/port-ex-machina/blob/main/README.md#reporting-bugs).
 
 ## Features
@@ -30,7 +30,7 @@ is verified against the desktop and what is not:
   conversations, AI, saving, loading, travel and multiplayer. Where it differs from the
   original: [`docs/NATIVES.md`](docs/NATIVES.md).
 - **A title of its own**, started from the dashboard or by
-  [DXLauncher's title](https://github.com/JuggyMcNutty/deusex-launcher/blob/xbox360/README.md),
+  [DXLauncher's title](https://github.com/JuggyMcNutty/dxlauncher/blob/xbox360/README.md),
   which hands it the game and takes it back as the game ends, with how it ended.
 - **The Vulkan device on the console's GPU**, at 1280x720, the scene at ten bits a channel as
   the desktop's; or the software device, on the CPU.
@@ -70,7 +70,7 @@ run (the port's `tools/consolecap.sh`).
 To play, take
 [`DX-xbox360.zip`](https://github.com/JuggyMcNutty/port-ex-machina/releases/latest/download/DX-xbox360.zip),
 DXLauncher and the engine together, and install it as
-[its README](https://github.com/JuggyMcNutty/deusex-launcher/blob/xbox360/README.md#download)
+[its README](https://github.com/JuggyMcNutty/dxlauncher/blob/xbox360/README.md#download)
 says. The engine alone, `DXEngine-xbox360.zip`, is in
 [this repository's releases](https://github.com/JuggyMcNutty/DXEngine/releases), tagged
 `xbox360-<date>-<sha8>`, and in Port Ex Machina's: its `DXEngine` folder copied to the
@@ -93,13 +93,13 @@ scripts/dx.sh run    xbox360          # start the engine there, its log here
 ```
 
 The build is CMake's with the port's initial cache,
-[`ports/xbox360/engine.cmake`](https://github.com/JuggyMcNutty/deusex-launcher/blob/xbox360/ports/xbox360/engine.cmake)
+[`ports/xbox360/engine.cmake`](https://github.com/JuggyMcNutty/dxlauncher/blob/xbox360/ports/xbox360/engine.cmake)
 on DXLauncher's `xbox360` branch: xsdk's toolchain file, SDL3 alone (SDL-xenon), the sound
 through it (`DXE_AUDIO_SDL3`), no X11, Wayland or SDL2. It leaves `DXEngine.xex`, packed by
 xsdk's `elf2xex` under a title ID of its own, beside `DXEngine.pk3`, its resources, and
 `DXEngine.version`, what `--version` prints. What it needs, how the console is reached over xbdm
 and the scripted runs on it:
-[the port](https://github.com/JuggyMcNutty/deusex-launcher/blob/xbox360/ports/xbox360/README.md#build-and-run).
+[the port](https://github.com/JuggyMcNutty/dxlauncher/blob/xbox360/ports/xbox360/README.md#build-and-run).
 
 A title starts with no command line: the engine takes its words from the title that started it,
 else from `DXEngine.args` beside it, one a line, as the desktop's command line
@@ -135,7 +135,7 @@ A change for speed that gives other results than the original's goes on
 | [`docs/NATIVES.md`](docs/NATIVES.md) | where it differs from the original, feature by feature |
 | [`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md) | working on it: scripted runs of both engines, debugging a crash, proving a change |
 | [`docs/PackageFormat.md`](docs/PackageFormat.md) | the package files' format, as the engine reads and writes them |
-| [the port's README](https://github.com/JuggyMcNutty/deusex-launcher/blob/xbox360/ports/xbox360/README.md) | the console: building and sending, what is verified, its performance, its gotchas |
+| [the port's README](https://github.com/JuggyMcNutty/dxlauncher/blob/xbox360/ports/xbox360/README.md) | the console: building and sending, what is verified, its performance, its gotchas |
 | [DXEngine's `main`](https://github.com/JuggyMcNutty/DXEngine/blob/main/README.md) | the engine on Linux and Windows |
 
 ## DXEngine and Surreal Engine
