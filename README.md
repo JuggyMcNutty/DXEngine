@@ -37,7 +37,7 @@ Made with AI assistance.
   the branch [`xbox360`](https://github.com/JuggyMcNutty/DXEngine/tree/xbox360/DXEngine/Xbox360), which merges
   `main` ([a port's branch](docs/ENGINE.md#how-it-is-kept)).
 - **Made for a launcher.**
-  [DXLauncher](https://github.com/JuggyMcNutty/deusex-launcher/blob/linux-x86_64/README.md)
+  [DXLauncher](https://github.com/JuggyMcNutty/dxlauncher/blob/linux-x86_64/README.md)
   keeps the player's settings and saves in profiles and starts the engine; the engine runs on
   its own too, or as a dedicated server.
 
@@ -161,9 +161,9 @@ The build's own switches:
 
 - **A port's build** is an initial cache (`cmake -C`), `ports/<id>/engine.cmake` on the port's
   launcher branch: the desktop's toolchain and switches
-  ([linux-x86_64's](https://github.com/JuggyMcNutty/deusex-launcher/blob/linux-x86_64/ports/linux-x86_64/engine.cmake)),
+  ([linux-x86_64's](https://github.com/JuggyMcNutty/dxlauncher/blob/linux-x86_64/ports/linux-x86_64/engine.cmake)),
   or a cross build's
-  ([trimui-smartpro's](https://github.com/JuggyMcNutty/deusex-launcher/blob/trimui-smartpro/ports/trimui-smartpro/engine.cmake)).
+  ([trimui-smartpro's](https://github.com/JuggyMcNutty/dxlauncher/blob/trimui-smartpro/ports/trimui-smartpro/engine.cmake)).
   Port Ex Machina's `scripts/engine.sh build <port>` builds with it
   ([a port's files](https://github.com/JuggyMcNutty/port-ex-machina/blob/main/docs/PORTING.md#what-a-port-is)).
 - **Debugging**: a build with symbols, or with AddressSanitizer
@@ -180,7 +180,7 @@ The build's own switches:
 
 ## Status
 
-The engine plays the game, which is not yet played through end to end:
+The engine plays the game, which is played through end to end by hand, one playthrough;
 [`docs/NATIVES.md`](docs/NATIVES.md) lists where it differs from the original. Where each
 platform stands:
 [the ports](https://github.com/JuggyMcNutty/port-ex-machina/blob/main/README.md#engine-ports).

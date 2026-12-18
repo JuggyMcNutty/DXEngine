@@ -4329,7 +4329,7 @@ screen's [`RELAUNCH`](#the-menus-settings) puts `-server`) or the line's
 end, where the original's `ParseParam` checks nothing after it. Both take
 `/` as a switch, and a Linux path is full of them: the original's would
 find `-server` in `INI=/srv/server/x.ini`. The launchers parse alike
-([where it differs](https://github.com/JuggyMcNutty/deusex-launcher/blob/main/README.md#where-it-differs-from-the-original)).
+([where it differs](https://github.com/JuggyMcNutty/dxlauncher/blob/main/README.md#where-it-differs-from-the-original)).
 What DXEngine does with each:
 
 - **The start URL**: with `-hax0r` or `-server`, the first word (the second
