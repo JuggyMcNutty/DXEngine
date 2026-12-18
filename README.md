@@ -175,7 +175,7 @@ The build's own switches:
 
 ## Status
 
-The engine plays the game, which is not yet played through end to end:
+The engine plays the game, which is played through end to end by hand, one playthrough;
 [`docs/NATIVES.md`](docs/NATIVES.md) lists where it differs from the original. Where each
 platform stands:
 [the ports](https://github.com/JuggyMcNutty/port-ex-machina/blob/main/README.md#engine-ports).
