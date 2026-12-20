@@ -1,8 +1,8 @@
 diff --git a/CMakeLists.txt b/CMakeLists.txt
-index 3c83718..a15f923 100644
+index f238078d..52f674bf 100644
 --- a/CMakeLists.txt
 +++ b/CMakeLists.txt
-@@ -35,6 +35,11 @@ endif()
+@@ -82,6 +82,11 @@ endif()
  
  project(DXEngine)
  
@@ -15,87 +15,113 @@ index 3c83718..a15f923 100644
  	DXEngine/Precomp.cpp
  	DXEngine/Precomp.h
 diff --git a/DXEngine/Engine.cpp b/DXEngine/Engine.cpp
-index e4ebc2f..ba70fbf 100644
+index 49cbd3b0..5fa73de6 100644
 --- a/DXEngine/Engine.cpp
 +++ b/DXEngine/Engine.cpp
-@@ -2,6 +2,7 @@
- #include "Precomp.h"
+@@ -3,6 +3,7 @@
  #include "Engine.h"
+ #include "GC/ObjectTable.h"
  #include "Timeline.h"
 +#include "Utils/PerfLog.h" // TEMPORARY DEBUG TOOL
  #include "Utils/File.h"
  #include "Utils/StrTools.h"
  #include "Utils/SHA1Sum.h"
-@@ -323,8 +324,10 @@ void Engine::Run()
+@@ -565,11 +566,15 @@ void Engine::Run()
+ 		// before it is drawn, its focus taken in that tick. The player's
+ 		// input takes at most 0.4 s of a long frame, as the original's level
+ 		// tick holds it (dx-reverse-info engine-dll.md, a level's tick).
++		{ PerfLog::Scope perf(PerfLog::Input); // TEMPORARY DEBUG TOOL
+ 		if (!dedicated)
+ 			UpdateInput(std::min(realTimeElapsed, 0.4f));
++		}
+ 
++		{ PerfLog::Section perfTimeline(PerfLog::Tick); // TEMPORARY DEBUG TOOL
+ 		if (timeline)
+ 			timeline->Tick(realTimeElapsed);
++		}
+ 
+ 		float entryLevelElapsed = EntryLevel ? realTimeElapsed * clamp(EntryLevelInfo->TimeDilation(), 0.0025f, 25.0f) : 0.0f;
+ 		float levelElapsed = realTimeElapsed * clamp(LevelInfo->TimeDilation(), 0.0025f, 25.0f);
+@@ -588,8 +593,10 @@ void Engine::Run()
  		// makes this frame has been laid out by the time they next tick.
  		// They tick by real seconds since their last tick, not the level's
  		// time (XRootWindow::TickWindows 0x1003a4a0).
 +		{ PerfLog::Section perfWindows(PerfLog::Tick); // TEMPORARY DEBUG TOOL
  		if (dxRootWindow)
- 			dxRootWindow->Tick(UWindow::GetWindowsTickOffset(true));
+ 			dxRootWindow->TickTree(UWindow::GetWindowsTickOffset(true));
 +		} // TEMPORARY DEBUG TOOL
  
  		TotalTime += realTimeElapsed;
  
-@@ -358,10 +361,16 @@ void Engine::Run()
- 		// original's level tick holds it (dx-reverse-info engine-dll.md, a
- 		// level's tick).
- 		if (!dedicated)
-+		{
-+			{ PerfLog::Scope perf(PerfLog::Input); // TEMPORARY DEBUG TOOL
- 			UpdateInput(std::min(realTimeElapsed, 0.4f));
-+			}
-+		}
+@@ -624,6 +631,8 @@ void Engine::Run()
  
  		SetPause(!LevelInfo->Pauser().empty());
  
 +		{ PerfLog::Section perfTick(PerfLog::Tick); // TEMPORARY DEBUG TOOL
 +
- 		// Do NOT pause this Tick event otherwise some messages will stay on screen forever.
- 		if (!dedicated)
- 			CallEvent(console, EventName::Tick, { ExpressionValue::FloatValue(levelElapsed) });
-@@ -395,6 +404,10 @@ void Engine::Run()
- 		if (LevelNetDriver)
- 			LevelNetDriver->TickFlush();
+ 		// The original's game engine clears these before each level tick
+ 		// when it has a client, and nothing sets them: no detail is dropped
+ 		// for the frame rate (engine-dll.md, a level's tick).
+@@ -698,6 +707,8 @@ void Engine::Run()
+ 			}
+ 		}
  
 +		} // TEMPORARY DEBUG TOOL: end of the tick scope
 +
-+		{ PerfLog::Scope perfView(PerfLog::View); // TEMPORARY DEBUG TOOL
-+
- 		// To do: improve CallEvent so parameter passing isn't this painful
- 		UFunction* funcPlayerCalcView = viewport->Actor() ? FindEventFunction(viewport->Actor(), "PlayerCalcView") : nullptr;
- 		if (funcPlayerCalcView)
-@@ -413,12 +426,17 @@ void Engine::Run()
- 		}
- 
- 		if (!dedicated)
--		{
- 			UpdateAudio();
-+		} // TEMPORARY DEBUG TOOL: end of the view scope
- 
-+		if (!dedicated)
-+		{
- 			viewport->SetViewportRect(0, 0, engine->window->GetPixelWidth(), engine->window->GetPixelHeight());
-+			{ PerfLog::Scope perfRender(PerfLog::Render); // TEMPORARY DEBUG TOOL
- 			render->DrawGame(levelElapsed);
-+			}
- 		}
+ 		// A save asked for during the tick, written before a travel takes
+ 		// its level.
+ 		WritePendingSave();
+@@ -735,6 +746,7 @@ void Engine::Run()
+ 		auto clientStart = std::chrono::steady_clock::now();
+ 		Draw(realTimeElapsed, levelElapsed, PendingLevel.get());
+ 		ClientStatTime = std::chrono::duration<double>(std::chrono::steady_clock::now() - clientStart).count();
 +		PerfLog::EndFrame(); // TEMPORARY DEBUG TOOL
  
- 		// Save the game if there is a request for it
- 		if (SaveGameInfo.SaveGameSlot != DONT_SAVE_GAME)
-@@ -2775,6 +2793,9 @@ void Engine::UpdateInput(float timeElapsed)
- 	if (!viewport->Actor())
+ 		// A save asked for during the draw: a console's tick
+ 		WritePendingSave();
+@@ -1354,6 +1366,8 @@ void Engine::Draw(float realTimeElapsed, float levelElapsed, const NetPendingLev
+ 	if (pending)
+ 		UpdateConnectingMessage(*pending);
+ 
++	{ PerfLog::Scope perfView(PerfLog::View); // TEMPORARY DEBUG TOOL
++
+ 	// To do: improve CallEvent so parameter passing isn't this painful
+ 	UFunction* funcPlayerCalcView = viewport->Actor() ? FindEventFunction(viewport->Actor(), "PlayerCalcView") : nullptr;
+ 	if (funcPlayerCalcView)
+@@ -1375,6 +1389,7 @@ void Engine::Draw(float realTimeElapsed, float levelElapsed, const NetPendingLev
  		return;
  
+ 	UpdateAudio();
++	} // TEMPORARY DEBUG TOOL: end of the view scope
+ 
+ 	// After a map's load with the render device's UsePrecache on, a frame
+ 	// under the level action Precaching, its console's tick too -- the
+@@ -1400,10 +1415,14 @@ void Engine::Draw(float realTimeElapsed, float levelElapsed, const NetPendingLev
+ 	// tick to after its PostRender (X87).
+ 	X87::Single = true;
+ 	render->BeginFrameStats();
++	{ PerfLog::Section perfConsole(PerfLog::Tick); // TEMPORARY DEBUG TOOL: the console's tick, the tick's before
+ 	TickConsole(realTimeElapsed);
++	}
+ 
+ 	viewport->SetViewportRect(0, 0, window->GetPixelWidth(), window->GetPixelHeight());
++	{ PerfLog::Scope perfRender(PerfLog::Render); // TEMPORARY DEBUG TOOL
+ 	render->DrawGame(levelElapsed);
++	}
+ 	X87::Single = false;
+ 	if (precaching)
+ 	{
+@@ -6720,6 +6739,8 @@ void Engine::ReadInput(UPlayerPawn* player, float elapsed)
+ 		}
+ 		axes[it.first.first] += it.second * share;
+ 	}
 +	if (PerfLog::TurnSpeed() != 0.0f) // TEMPORARY DEBUG TOOL
-+		activeInputAxes["aBaseX"] = { PerfLog::TurnSpeed(), IK_None };
-+
- 	for (auto& it : activeInputButtons)
- 		viewport->Actor()->SetBool(it.first, true);
- 	for (auto& it : activeInputAxes)
++		axes["aBaseX"] += PerfLog::TurnSpeed();
+ 	for (auto& [axis, value] : axes)
+ 	{
+ 		if (UProperty* prop = InputProperty(player, axis, true))
 diff --git a/DXEngine/Light/LightSystem_Light.cpp b/DXEngine/Light/LightSystem_Light.cpp
-index dffbcbf..4ff30da 100644
+index 3f8a2215..0c44f2b3 100644
 --- a/DXEngine/Light/LightSystem_Light.cpp
 +++ b/DXEngine/Light/LightSystem_Light.cpp
 @@ -1,6 +1,8 @@
@@ -107,9 +133,9 @@ index dffbcbf..4ff30da 100644
  #include "RenderDevice/RenderDevice.h"
  #include "Engine.h"
  #include "Packages/Engine/UDXEngineClient.h"
-@@ -219,6 +221,29 @@ TextureInfo LightSystem::GetLightmap(UModel* model, int lightmapIndex, const Coo
- 	std::unique_ptr<LightmapTexture>& lmtexture = *surface.Texture;
- 	if (!lmtexture || lmtexture->LastStaticUpdate != lastStaticUpdate || lmtexture->LastDynamicUpdate != lastDynamicUpdate)
+@@ -317,6 +319,29 @@ TextureInfo LightSystem::GetLightmap(UModel* model, int lightmapIndex, const Coo
+ 	if (!lmtexture || lmtexture->LastStaticUpdate != lastStaticUpdate || lmtexture->LastDynamicUpdate != lastDynamicUpdate || lmtexture->MovingLightSet != movingSet ||
+ 		(keptMover && lmtexture->StaticFlush != FlushCount))
  	{
 +		PerfLog::Scope perfLm(PerfLog::Lightmap); PerfLog::Counter(PerfLog::Lightmap)++; // TEMPORARY DEBUG TOOL
 +		if (PerfLog::Enabled()) // TEMPORARY DEBUG TOOL: what made this lightmap stale
@@ -135,28 +161,51 @@ index dffbcbf..4ff30da 100644
 +			PerfLog::LmCauses()[cause]++;
 +		}
  		engine->render->Stats.LightmapsUpdated++;
- 
- 		Builder.Setup(model, coords, lightmapIndex);
-@@ -249,6 +274,7 @@ TextureInfo LightSystem::GetLightmap(UModel* model, int lightmapIndex, const Coo
- 		{
- 			updated = { 0, 0, Builder.Width(), Builder.Height() };
- 			Builder.CalcWorldLocations(updated);
-+			PerfLog::Scope perfStatic(PerfLog::LmStatic); // TEMPORARY DEBUG TOOL
- 			Builder.SetAmbientLight(zoneActor);
- 			if (!dynamicMover)
+ 		panel.CacheCreates++;
+ 		cacheClock.Next(panel.CacheCreateTime);
+@@ -375,6 +400,7 @@ TextureInfo LightSystem::GetLightmap(UModel* model, int lightmapIndex, const Coo
  			{
-@@ -257,7 +283,9 @@ TextureInfo LightSystem::GetLightmap(UModel* model, int lightmapIndex, const Coo
+ 				updated = { 0, 0, Builder.Width(), Builder.Height() };
+ 				Builder.CalcWorldLocations(updated);
++				PerfLog::Scope perfStatic(PerfLog::LmStatic); // TEMPORARY DEBUG TOOL
+ 				Builder.SetAmbientLight(zoneActor);
+ 				if (!dynamicMover)
+ 				{
+@@ -383,7 +409,9 @@ TextureInfo LightSystem::GetLightmap(UModel* model, int lightmapIndex, const Coo
+ 				}
  			}
+ 
++			{ PerfLog::Scope perfDynamic(PerfLog::LmDynamic); // TEMPORARY DEBUG TOOL
+ 			Builder.AddLights(model, lightmapIndex);
++			}
  		}
  
-+		{ PerfLog::Scope perfDynamic(PerfLog::LmDynamic); // TEMPORARY DEBUG TOOL
- 		Builder.AddLights(model, lightmapIndex);
-+		}
- 
- 		UnrealMipmap& lmmip = lmtexture->Mip;
  		const vec3* pixels = Builder.Pixels();
+@@ -486,6 +514,7 @@ void LightSystem::BuildKeptMoverMap(UModel* model, int lightmapIndex, const Coor
+ 	}
+ 	else
+ 	{
++		PerfLog::Scope perfStatic(PerfLog::LmStatic); // TEMPORARY DEBUG TOOL
+ 		Builder.SetAmbientLight(zoneActor);
+ 		Builder.AddStaticLights(model, lightmapIndex, true);
+ 		Builder.SaveStaticLight(map.StaticLightColors);
+@@ -526,12 +555,14 @@ void LightSystem::BuildKeptMoverMap(UModel* model, int lightmapIndex, const Coor
+ 		Builder.Setup(model, group.Place, lightmapIndex);
+ 		Builder.FindAddedLights(model, lightmapIndex, group.Lights, TempNoLights);
+ 		Builder.CalcWorldLocations(whole);
++		PerfLog::Scope perfDynamic(PerfLog::LmDynamic); // TEMPORARY DEBUG TOOL
+ 		Builder.AddLights(model, lightmapIndex);
+ 	}
+ 
+ 	Builder.Setup(model, coords, lightmapIndex);
+ 	Builder.FindAddedLights(model, lightmapIndex, TempChangingIndexList, TempDynLightList);
+ 	Builder.CalcWorldLocations(whole);
++	PerfLog::Scope perfDynamic(PerfLog::LmDynamic); // TEMPORARY DEBUG TOOL
+ 	Builder.AddLights(model, lightmapIndex);
+ }
+ 
 diff --git a/DXEngine/Packages/Engine/Resources/Level/ULevel.cpp b/DXEngine/Packages/Engine/Resources/Level/ULevel.cpp
-index fa81c74..0120a6a 100644
+index ba5c7bbc..d3f2c338 100644
 --- a/DXEngine/Packages/Engine/Resources/Level/ULevel.cpp
 +++ b/DXEngine/Packages/Engine/Resources/Level/ULevel.cpp
 @@ -1,5 +1,7 @@
@@ -165,9 +214,9 @@ index fa81c74..0120a6a 100644
 +#include "Utils/PerfLog.h" // TEMPORARY DEBUG TOOL
 +#include "Packages/Core/UClass.h" // TEMPORARY DEBUG TOOL
  #include "ULevel.h"
- #include "Packages/Core/UClass.h"
- #include "Packages/Engine/Actors/UDecal.h"
-@@ -213,7 +215,10 @@ bool ULevel::TickActorDeusEx(float elapsed, UActor* actor)
+ #include "Packages/HX/HXGame.h"
+ #include <functional>
+@@ -252,7 +254,10 @@ bool ULevel::TickActorDeusEx(float elapsed, UActor* actor)
  		return false;
  
  	lastStart = TickStart::Ticked;
@@ -179,44 +228,53 @@ index fa81c74..0120a6a 100644
  		return false;
  	// The life span runs out in the actor's own tick (UActor::Tick)
 diff --git a/DXEngine/Render/RenderScene.cpp b/DXEngine/Render/RenderScene.cpp
-index 82ed727..7239b9e 100644
+index 2d1f6f63..923e225d 100644
 --- a/DXEngine/Render/RenderScene.cpp
 +++ b/DXEngine/Render/RenderScene.cpp
 @@ -1,5 +1,6 @@
  
  #include "Precomp.h"
 +#include "Utils/PerfLog.h" // TEMPORARY DEBUG TOOL
+ #include "Utils/Prefetch.h"
  #include "RenderSubsystem.h"
  #include "RenderDevice/RenderDevice.h"
- #include "GameWindow.h"
-@@ -33,6 +34,7 @@ void RenderSubsystem::DrawScene()
- 	// Only where Actor has the render interface properties
- 	bool hasRenderIterators = PropOffsets_Actor.RenderInterface.DataOffset != ~(size_t)0 &&
- 		PropOffsets_Actor.RenderIteratorClass.DataOffset != ~(size_t)0;
-+	{ PerfLog::Section perf(PerfLog::BspInfo); // TEMPORARY DEBUG TOOL
- 	UpdateStaticActors(hasRenderIterators);
- 	for (size_t i = std::min(engine->Level->FirstDynamicActor, engine->Level->Actors.size()); i < engine->Level->Actors.size(); i++)
- 	{
-@@ -50,12 +52,17 @@ void RenderSubsystem::DrawScene()
- 	// And Deus Ex's movers where the level's BSP files them, as the
- 	// original's SetupDynamics does each frame drawn
- 	engine->Level->Collision.RefileMovers();
-+	}
+@@ -36,6 +37,7 @@ void RenderSubsystem::DrawScene()
+ 	// original's SetupDynamics (Render.dll 0x10b22df1-0x10b2334d)
+ 	std::optional<StatClock> filterClock(std::in_place, PanelStats.Filter);
  
++	{ PerfLog::Section perf(PerfLog::BspInfo); // TEMPORARY DEBUG TOOL
+ 	// Deus Ex's movers filed again where they are, as the original's
+ 	// SetupDynamics files each it does not pass over, each frame drawn:
+ 	// first, a mover being placed and drawn where it is filed; none while
+@@ -95,6 +97,7 @@ void RenderSubsystem::DrawScene()
+ 			}
+ 		}
+ 	}
++	} // TEMPORARY DEBUG TOOL
+ 	filterClock.reset();
  	mat4 worldToView = Coords::ViewToRenderDev().ToMatrix() * Coords::Rotation(engine->CameraRotation).Inverse().ToMatrix() * Coords::Location(engine->CameraLocation).ToMatrix();
+ 	SceneFirstFrame = FrameCounter;
+@@ -108,14 +111,18 @@ void RenderSubsystem::DrawScene()
+ 		int& scene;
+ 		~ProxySceneEnd() { scene = -1; }
+ 	} proxySceneEnd{ ProxyScene };
 +	{ PerfLog::Section perf(PerfLog::Visibility); // TEMPORARY DEBUG TOOL
  	MainFrame.Process(engine->CameraLocation, worldToView, Coords::Rotation(engine->CameraRotation));
 +	}
  	MainView = MainFrame.Frame;
  	MainFrame.Draw();
+ 	// The render device's Coronas gates the pass, as the original's DrawFrame
+ 	// tests it before its corona pass (Render.dll 0x10b1a2d0): the game's ini
+ 	// turns them off for SoftDrv
 +	{ PerfLog::Section perf(PerfLog::Coronas); // TEMPORARY DEBUG TOOL
- 	MainFrame.DrawCoronas();
+ 	if (engine->renderdev->Coronas)
+ 		MainFrame.DrawCoronas();
 +	}
  }
  
  // The level's static actors, which do not move -- the level puts them first,
 diff --git a/DXEngine/Render/RenderSubsystem.cpp b/DXEngine/Render/RenderSubsystem.cpp
-index 13a4c66..3d70f25 100644
+index c910f671..ff33c45f 100644
 --- a/DXEngine/Render/RenderSubsystem.cpp
 +++ b/DXEngine/Render/RenderSubsystem.cpp
 @@ -1,5 +1,6 @@
@@ -226,24 +284,26 @@ index 13a4c66..3d70f25 100644
  #include "RenderSubsystem.h"
  #include "RenderDevice/RenderDevice.h"
  #include "GameWindow.h"
-@@ -31,7 +32,9 @@ void RenderSubsystem::DrawGame(float levelTimeElapsed)
- 	// Render.dll hands it over (dx-reverse-info render-dll.md, a frame).
- 	DetailTexturesDrawn = engine->renderdev->DetailTextures && NameString(engine->client->TextureDetail) == NameString("High");
- 	AutoUV += levelTimeElapsed * 64.0f;
+@@ -55,7 +56,9 @@ void RenderSubsystem::DrawGame(float levelTimeElapsed)
+ 	auto now = std::chrono::steady_clock::now();
+ 	float frameElapsed = LastDrawTime == std::chrono::steady_clock::time_point() ? 0.0f : std::chrono::duration<float>(now - LastDrawTime).count();
+ 	LastDrawTime = now;
 +	{ PerfLog::Section perf(PerfLog::LightTick); // TEMPORARY DEBUG TOOL
- 	engine->Level->Light.Tick(levelTimeElapsed);
+ 	engine->Level->Light.Tick(frameElapsed);
 +	}
  
  	Stats.Frames = 0;
  	Stats.Surfaces = 0;
-@@ -57,11 +60,15 @@ void RenderSubsystem::DrawGame(float levelTimeElapsed)
+@@ -86,6 +89,7 @@ void RenderSubsystem::DrawGame(float levelTimeElapsed)
+ 	Device->TimeDraws = StatPanels[StatHardware];
+ 	{
+ 		StatClock clock(BlitStatTime);
++		PerfLog::Section perf(PerfLog::Lock); // TEMPORARY DEBUG TOOL
+ 		Device->Lock(vec4(flashScale, 0.0f), vec4(flashFog, 0.0f), vec4(0.0f));
  	}
- 
- 	Device->Brightness = engine->client->Brightness;
-+	{ PerfLog::Section perf(PerfLog::Lock); // TEMPORARY DEBUG TOOL
- 	Device->Lock(vec4(flashScale, 0.0f), vec4(flashFog, 0.0f), vec4(0.0f), nullptr, nullptr);
-+	}
  	FrameInProgress = true;
+@@ -95,7 +99,9 @@ void RenderSubsystem::DrawGame(float levelTimeElapsed)
+ 	TextureFrameCounter++;
  
  	ResetCanvas();
 +	{ PerfLog::Section perf(PerfLog::PreRender); // TEMPORARY DEBUG TOOL
@@ -252,13 +312,14 @@ index 13a4c66..3d70f25 100644
  
  	if (engine->console->bNoDrawWorld() == false)
  	{
-@@ -74,15 +81,23 @@ void RenderSubsystem::DrawGame(float levelTimeElapsed)
- 		if (engine->viewport->Actor() && (!engine->dxRootWindow || engine->dxRootWindow->bRender()))
+@@ -110,18 +116,25 @@ void RenderSubsystem::DrawGame(float levelTimeElapsed)
+ 		if (viewer && viewer->XLevel() == engine->Level && (!engine->dxRootWindow || engine->dxRootWindow->bRender()))
  		{
  			DrawScene();
 +			{ PerfLog::Section perf(PerfLog::Overlays); // TEMPORARY DEBUG TOOL
  			RenderOverlays();
 +			}
+ 			Device->TakeBloom();
  		}
 +		{ PerfLog::Section perf(PerfLog::Flash); // TEMPORARY DEBUG TOOL
  		PostRenderFlash();
@@ -270,57 +331,84 @@ index 13a4c66..3d70f25 100644
  	PostRender();
 +	}
  
-+	{ PerfLog::Section perf(PerfLog::Unlock); // TEMPORARY DEBUG TOOL
- 	Device->Unlock(true);
-+	}
+ 	BlitStatTime = 0.0;
+ 	{
+ 		StatClock clock(BlitStatTime);
++		PerfLog::Section perf(PerfLog::Unlock); // TEMPORARY DEBUG TOOL
+ 		Device->Unlock(true);
+ 	}
  	FrameInProgress = false;
- 	FrameDrawn = true;
- }
 diff --git a/DXEngine/Render/VisibleFrame.cpp b/DXEngine/Render/VisibleFrame.cpp
-index deadee5..d0088d7 100644
+index d24398d5..6493bdd0 100644
 --- a/DXEngine/Render/VisibleFrame.cpp
 +++ b/DXEngine/Render/VisibleFrame.cpp
-@@ -2,6 +2,7 @@
- #include "Precomp.h"
+@@ -5,6 +5,7 @@
  #include "VisibleFrame.h"
+ #include <cstring>
  #include <tuple>
 +#include "Utils/PerfLog.h" // TEMPORARY DEBUG TOOL
- #include "VisibleCorona.h"
  #include "RenderSubsystem.h"
  #include "RenderDevice/RenderDevice.h"
-@@ -592,7 +593,11 @@ void VisibleFrame::ProcessNode(BspNode* node, size_t fragFirst, size_t fragCount
- 
- 	// Skip node if its AABB is not visible -- and what came down into its
- 	// space with it, as the original drops it
--	if (node->RenderBound != -1 && !Clipper.IsAABBVisible(engine->Level->Model->Bounds[node->RenderBound]))
-+	bool perfBoxVisible; // TEMPORARY DEBUG TOOL: time the box test
-+	{ PerfLog::Scope perf(PerfLog::VisAabb); PerfLog::Counter(PerfLog::VisAabb)++;
-+	perfBoxVisible = node->RenderBound == -1 || Clipper.IsAABBVisible(engine->Level->Model->Bounds[node->RenderBound]);
-+	}
-+	if (!perfBoxVisible)
+ #include "Packages/Engine/UViewport.h"
+@@ -972,6 +973,7 @@ void VisibleFrame::ProcessNode(int nodeIndex, size_t fragFirst, size_t fragCount
+ 	// space with it, as the original drops it. A filed node has none. Its
+ 	// rectangle worked out ahead, where it was (WalkAhead), its test here.
+ 	bool levelNode = nodeIndex < levelNodes;
++	{ PerfLog::Scope perf(PerfLog::VisAabb); PerfLog::Counter(PerfLog::VisAabb)++; // TEMPORARY DEBUG TOOL: time the box test
+ 	if (node->RenderBound != -1)
  	{
- 		return;
+ 		const BspClipper::BoxRect* box = levelNode ? AheadUsed->Box(nodeIndex) : nullptr;
+@@ -985,6 +987,7 @@ void VisibleFrame::ProcessNode(int nodeIndex, size_t fragFirst, size_t fragCount
+ 	{
+ 		AheadUsed->Visited(nodeIndex, true);
  	}
-@@ -605,6 +610,7 @@ void VisibleFrame::ProcessNode(BspNode* node, size_t fragFirst, size_t fragCount
- 			actor->LastDrawFrame = FrameCounter;
++	} // TEMPORARY DEBUG TOOL
  
- 			VisibleActor visactor;
-+			PerfLog::Scope perf(PerfLog::VisActor); PerfLog::Counter(PerfLog::VisActor)++; // TEMPORARY DEBUG TOOL
- 			visactor.Process(this, actor);
+ 	// Add bsp node actors to the visible set: those filed under a node of the
+ 	// level's own; while the actors are hidden (RenderSubsystem::ActorsShown),
+@@ -1005,6 +1008,7 @@ void VisibleFrame::ProcessNode(int nodeIndex, size_t fragFirst, size_t fragCount
+ 				actor->LastDrawFrame = FrameCounter;
+ 
+ 				VisibleActor visactor;
++				PerfLog::Scope perf(PerfLog::VisActor); PerfLog::Counter(PerfLog::VisActor)++; // TEMPORARY DEBUG TOOL
+ 				visactor.Process(this, actor);
+ 			}
  		}
+@@ -1109,6 +1113,7 @@ void VisibleFrame::ProcessFiledSurface(int index, bool behind)
+ 	{
+ 		mover->LastDrawFrame = FrameCounter;
+ 		VisibleActor visactor;
++		PerfLog::Scope perf(PerfLog::VisActor); PerfLog::Counter(PerfLog::VisActor)++; // TEMPORARY DEBUG TOOL
+ 		visactor.Process(this, mover);
  	}
-@@ -732,7 +738,9 @@ void VisibleFrame::ProcessNodeSurface(BspNode* node, bool front)
- 			if (zoneInfo->SkyZone())
- 			{
- 				gatherPoints();
-+				uint64_t perfPortal = PerfLog::Enabled() ? PerfLog::NowNs() : 0; // TEMPORARY DEBUG TOOL
- 				Array<PortalSpan> spans = Clipper.CheckPortal(points, numverts);
-+				if (perfPortal) PerfLog::Add(PerfLog::VisPortal, (PerfLog::NowNs() - perfPortal) / 1e6); // TEMPORARY DEBUG TOOL
- 				if (!spans.empty())
+ 
+@@ -1128,8 +1133,10 @@ void VisibleFrame::ProcessFiledSurface(int index, bool behind)
+ 		points[MirrorFlag ? numverts - 1 - j : j] = (toWorld * vec4(corners[j], 1.0f)).xyz();
+ 
+ 	bool occludes = (PolyFlags & PF_NoOcclude) == 0 || ((PolyFlags & PF_Mirrored) && PortalDepth < 3);
++	{ PerfLog::Scope perf(PerfLog::VisSurface); PerfLog::Counter(PerfLog::VisSurface)++; // TEMPORARY DEBUG TOOL: time the surface test
+ 	if (!Clipper.CheckSurface(points, numverts, occludes))
+ 		return;
++	}
+ 
+ 	if (PolyFlags & PF_Portal)
+ 		MarkPortalSeen(node);
+@@ -1259,11 +1266,13 @@ void VisibleFrame::ProcessNodeSurface(BspNode* node, bool front)
+ 				size_t before = spans.size();
+ 				if (const BspClipper::PolygonRows* rows = AheadUsed->Polygon((int)(node - model->Nodes.data())))
  				{
- 					USkyZoneInfo* skyZone = zoneInfo->SkyZone();
-@@ -763,7 +771,9 @@ void VisibleFrame::ProcessNodeSurface(BspNode* node, bool front)
- 				if (warpZone)
++					PerfLog::Scope perf(PerfLog::VisPortal); // TEMPORARY DEBUG TOOL
+ 					Clipper.CheckPortal(*rows, numverts, spans);
+ 				}
+ 				else
+ 				{
+ 					gatherPoints();
++					PerfLog::Scope perf(PerfLog::VisPortal); // TEMPORARY DEBUG TOOL
+ 					Clipper.CheckPortal(points, numverts, spans);
+ 				}
+ 				if (spans.size() != before)
+@@ -1307,7 +1316,9 @@ void VisibleFrame::ProcessNodeSurface(BspNode* node, bool front)
+ 				if (warpZone && warpZone->OtherSideActor())
  				{
  					gatherPoints();
 +					uint64_t perfPortal = PerfLog::Enabled() ? PerfLog::NowNs() : 0; // TEMPORARY DEBUG TOOL
@@ -329,7 +417,7 @@ index deadee5..d0088d7 100644
  					if (!spans.empty())
  					{
  						for (auto& p : Portals)
-@@ -807,7 +817,9 @@ void VisibleFrame::ProcessNodeSurface(BspNode* node, bool front)
+@@ -1346,7 +1357,9 @@ void VisibleFrame::ProcessNodeSurface(BspNode* node, bool front)
  			else
  			{
  				gatherPoints();
@@ -339,36 +427,40 @@ index deadee5..d0088d7 100644
  				if (!spans.empty())
  				{
  					// One frame for the mirrors of one plane seen from one
-@@ -869,7 +881,11 @@ void VisibleFrame::ProcessNodeSurface(BspNode* node, bool front)
- 		}
+@@ -1383,12 +1396,14 @@ void VisibleFrame::ProcessNodeSurface(BspNode* node, bool front)
+ 	bool solid = (PolyFlags & PF_NoOcclude) == 0;
+ 	if (const BspClipper::PolygonRows* rows = AheadUsed->Polygon((int)(node - model->Nodes.data())))
+ 	{
++		PerfLog::Scope perf(PerfLog::VisSurface); PerfLog::Counter(PerfLog::VisSurface)++; // TEMPORARY DEBUG TOOL: time the surface test
+ 		if (!Clipper.CheckSurface(*rows, numverts, solid))
+ 			return;
  	}
+ 	else
+ 	{
+ 		gatherPoints();
++		PerfLog::Scope perf(PerfLog::VisSurface); PerfLog::Counter(PerfLog::VisSurface)++; // TEMPORARY DEBUG TOOL: time the surface test
+ 		if (!Clipper.CheckSurface(points, numverts, solid))
+ 			return;
+ 	}
+@@ -1482,6 +1497,16 @@ void VisibleFrame::Draw()
+ 		~MeshPrepsEnd() { frame->EndMeshPreps(); }
+ 	} meshPrepsEnd{ this };
  
--	if (!Clipper.CheckSurface(points, numverts, (PolyFlags & PF_NoOcclude) == 0))
-+	bool perfSurfaceVisible; // TEMPORARY DEBUG TOOL: time the surface test
-+	{ PerfLog::Scope perf(PerfLog::VisSurface); PerfLog::Counter(PerfLog::VisSurface)++;
-+	perfSurfaceVisible = Clipper.CheckSurface(points, numverts, (PolyFlags & PF_NoOcclude) == 0);
-+	}
-+	if (!perfSurfaceVisible)
- 		return;
- 
- 	// A visible portal surface means the zones it borders were seen: their
-@@ -955,6 +971,14 @@ int VisibleFrame::FindZoneAt(const vec4& location, BspNode* node, BspNode* nodes
- 
- void VisibleFrame::Draw()
- {
-+	if (PortalDepth == 0) // TEMPORARY DEBUG TOOL: the top-level frame, by section
++	if (PortalDepth == 0) // TEMPORARY DEBUG TOOL: the top-level frame, by section; the meshes worked out ahead are the actors'
 +	{
 +		{ PerfLog::Section perf(PerfLog::Portals); DrawPortals(); }
++		engine->Level->Light.SetEye(ViewLocation.xyz(), SceneIndex, Frame.WorldToView);
++		{ PerfLog::Section perf(PerfLog::Actors); StartMeshes(); }
 +		{ PerfLog::Section perf(PerfLog::Nodes); PerfLog::Counter(PerfLog::Nodes) += (int)OpaqueNodes.size(); DrawOpaqueNodes(); }
-+		{ PerfLog::Section perf(PerfLog::Actors); PerfLog::Counter(PerfLog::Actors) += (int)Actors.size(); DrawOpaqueActors(); }
++		{ PerfLog::Section perf(PerfLog::Actors); PerfLog::Counter(PerfLog::Actors) += (int)Actors.size(); FinishMeshes(); DrawOpaqueActors(); }
 +		{ PerfLog::Section perf(PerfLog::Translucent); SortTranslucent(); DrawTranslucent(); }
 +		return;
 +	}
  	DrawPortals();
- 	DrawOpaqueNodes();
- 	DrawOpaqueActors();
+ 	// The frames through its portals drawn, each from its own eye: its own
+ 	// draws from its own
 diff --git a/DXEngine/RenderDevice/Software/SoftwareRenderDevice.cpp b/DXEngine/RenderDevice/Software/SoftwareRenderDevice.cpp
-index 1e678e2..62e85d8 100644
+index 0f0e18da..2b02dc22 100644
 --- a/DXEngine/RenderDevice/Software/SoftwareRenderDevice.cpp
 +++ b/DXEngine/RenderDevice/Software/SoftwareRenderDevice.cpp
 @@ -5,6 +5,7 @@
@@ -379,22 +471,21 @@ index 1e678e2..62e85d8 100644
  #include "Packages/Engine/Resources/Level/UModel.h"
  #include <dxwidgets/core/widget.h>
  #include <algorithm>
-@@ -106,8 +107,13 @@ void SoftwareRenderDevice::Unlock(bool Blit)
- 		int width = std::max(Viewport->GetNativePixelWidth(), 1);
+@@ -122,9 +123,13 @@ void SoftwareRenderDevice::Unlock(bool Blit)
  		int height = std::max(Viewport->GetNativePixelHeight(), 1);
  		bool mapped = DrawRecorded(Present.Prepare(Frame, width, height));
--		const uint32_t* pixels = Present.Present(Frame, *Workers, mapped);
-+		const uint32_t* pixels;
-+		{ PerfLog::Scope perf(PerfLog::SwPresent); // TEMPORARY DEBUG TOOL
-+		pixels = Present.Present(Frame, *Workers, mapped);
-+		}
+ 		auto presentStart = std::chrono::steady_clock::now();
++		uint64_t perfPresent = PerfLog::Enabled() ? PerfLog::NowNs() : 0; // TEMPORARY DEBUG TOOL
+ 		const uint32_t* pixels = Present.Present(Frame, *Workers, mapped);
++		if (perfPresent) PerfLog::Add(PerfLog::SwPresent, (PerfLog::NowNs() - perfPresent) / 1e6); // TEMPORARY DEBUG TOOL
+ 		PresentNanos += std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now() - presentStart).count();
 +		{ PerfLog::Scope perf(PerfLog::SwWindow); // TEMPORARY DEBUG TOOL
  		Viewport->PresentBitmap(width, height, pixels);
 +		}
  	}
  	else
  	{
-@@ -125,7 +131,9 @@ void SoftwareRenderDevice::Unlock(bool Blit)
+@@ -136,7 +141,9 @@ void SoftwareRenderDevice::Unlock(bool Blit)
  
  bool SoftwareRenderDevice::DrawRecorded(bool mapTiles)
  {
@@ -404,7 +495,7 @@ index 1e678e2..62e85d8 100644
  	Commands.CloseChunk();
  	uint32_t chunks = (uint32_t)Commands.Chunks.size();
  	bool mapped = false;
-@@ -138,7 +146,9 @@ bool SoftwareRenderDevice::DrawRecorded(bool mapTiles)
+@@ -150,7 +157,9 @@ bool SoftwareRenderDevice::DrawRecorded(bool mapTiles)
  		wave.MapTiles = mapTiles;
  		ClearPending = false;
  		EnsureBins(chunks);
@@ -414,7 +505,7 @@ index 1e678e2..62e85d8 100644
  
  		if (CheckReference)
  		{
-@@ -152,7 +162,9 @@ bool SoftwareRenderDevice::DrawRecorded(bool mapTiles)
+@@ -164,7 +173,9 @@ bool SoftwareRenderDevice::DrawRecorded(bool mapTiles)
  			DrawWave(reference, CheckFrame, true, true);
  		}
  
@@ -423,9 +514,9 @@ index 1e678e2..62e85d8 100644
 +		}
  		mapped = mapTiles;
  
- 		if (CheckReference)
+ 		// Compared once a frame, at its present: the draws within a frame
 diff --git a/DXEngine/RenderDevice/Vulkan/CommandBufferManager.cpp b/DXEngine/RenderDevice/Vulkan/CommandBufferManager.cpp
-index 825bad8..2d67707 100644
+index 707541c2..2ccbc4c3 100644
 --- a/DXEngine/RenderDevice/Vulkan/CommandBufferManager.cpp
 +++ b/DXEngine/RenderDevice/Vulkan/CommandBufferManager.cpp
 @@ -1,6 +1,7 @@
@@ -434,27 +525,27 @@ index 825bad8..2d67707 100644
  #include "CommandBufferManager.h"
 +#include "Utils/PerfLog.h" // TEMPORARY DEBUG TOOL
  #include "VulkanRenderDevice.h"
+ #include "Utils/Logger.h"
  #include <dxgpu/vulkanswapchain.h>
- 
-@@ -37,6 +38,7 @@ void CommandBufferManager::WaitForFrame()
+@@ -51,6 +52,7 @@ void CommandBufferManager::WaitForFrame()
  	if (!FramePending)
  		return;
  
 +	PerfLog::Scope perfWait(PerfLog::GpuWait); // TEMPORARY DEBUG TOOL
- 	VkResult result = vkWaitForFences(renderer->Device.get()->device, 1, &RenderFinishedFence->fence, VK_TRUE, std::numeric_limits<uint64_t>::max());
- 	if (result != VK_SUCCESS)
- 		throw std::runtime_error("vkWaitForFences failed");
-@@ -63,6 +65,7 @@ void CommandBufferManager::WaitForTransfer()
+ 	WaitAndResetFence();
+ 
+ 	FramePending = false;
+@@ -72,6 +74,7 @@ void CommandBufferManager::WaitForTransfer()
  			.AddCommandBuffer(TransferCommands.get())
  			.Execute(renderer->Device.get(), renderer->Device.get()->GraphicsQueue, RenderFinishedFence.get());
  
 +		PerfLog::Scope perf(PerfLog::UploadWait); // TEMPORARY DEBUG TOOL
- 		VkResult result = vkWaitForFences(renderer->Device.get()->device, 1, &RenderFinishedFence->fence, VK_TRUE, std::numeric_limits<uint64_t>::max());
- 		if (result != VK_SUCCESS)
- 			throw std::runtime_error("vkWaitForFences failed");
-@@ -109,7 +112,9 @@ void CommandBufferManager::SubmitCommands(bool present, int presentWidth, int pr
- 			}
- 		}
+ 		WaitAndResetFence();
+ 
+ 		TransferCommands.reset();
+@@ -92,7 +95,9 @@ void CommandBufferManager::SubmitCommands(bool present, int presentWidth, int pr
+ 		if (SwapChain->Lost() || RequestedWidth != presentWidth || RequestedHeight != presentHeight || UsingVsync != renderer->UseVSync || UsingHdr != renderer->Hdr)
+ 			CreateSwapChain(presentWidth, presentHeight);
  
 +		{ PerfLog::Scope perf(PerfLog::Acquire); // TEMPORARY DEBUG TOOL
  		PresentImageIndex = SwapChain->AcquireImage(ImageAvailableSemaphore.get());
@@ -462,16 +553,16 @@ index 825bad8..2d67707 100644
  		if (PresentImageIndex != -1)
  		{
  			renderer->DrawPresentTexture(presentWidth, presentHeight);
-@@ -161,6 +166,7 @@ void CommandBufferManager::SubmitCommands(bool present, int presentWidth, int pr
+@@ -146,6 +151,7 @@ void CommandBufferManager::SubmitCommands(bool present, int presentWidth, int pr
  		return;
  	}
  
 +	PerfLog::Scope perfWait(PerfLog::GpuWait); // TEMPORARY DEBUG TOOL
- 	VkResult result = vkWaitForFences(renderer->Device.get()->device, 1, &RenderFinishedFence->fence, VK_TRUE, std::numeric_limits<uint64_t>::max());
- 	if (result != VK_SUCCESS)
- 		throw std::runtime_error("vkWaitForFences failed");
+ 	WaitAndResetFence();
+ 
+ 	DrawCommands.reset();
 diff --git a/DXEngine/RenderDevice/Vulkan/TextureManager.cpp b/DXEngine/RenderDevice/Vulkan/TextureManager.cpp
-index 49f2c20..8bee7d8 100644
+index 9d0248f9..5779290d 100644
 --- a/DXEngine/RenderDevice/Vulkan/TextureManager.cpp
 +++ b/DXEngine/RenderDevice/Vulkan/TextureManager.cpp
 @@ -1,6 +1,7 @@
@@ -482,23 +573,25 @@ index 49f2c20..8bee7d8 100644
  #include "VulkanRenderDevice.h"
  #include "CachedTexture.h"
  #include "Packages/Engine/Resources/Level/UModel.h"
-@@ -40,11 +41,13 @@ CachedTexture* TextureManager::GetTexture(TextureInfo* info, bool masked)
- 	std::unique_ptr<CachedTexture>& tex = TextureCache[(int)masked][info->CacheID];
+@@ -49,6 +50,7 @@ CachedTexture* TextureManager::GetTexture(TextureInfo* info, bool masked)
+ 		info->bRealtimeChanged = 0;
+ 		if (tex)
+ 		{
++			PerfLog::Scope perf(PerfLog::TexUpload); PerfLog::Counter(PerfLog::TexUpload)++; // TEMPORARY DEBUG TOOL
+ 			if (info->UpdateWidth > 0)
+ 			{
+ 				CacheStats.Upload(tex.get()->Stat, *info, false, [&] { renderer->Uploads->UploadTextureRect(tex.get(), *info, info->UpdateX, info->UpdateY, info->UpdateWidth, info->UpdateHeight, tex->Masked); });
+@@ -63,6 +65,7 @@ CachedTexture* TextureManager::GetTexture(TextureInfo* info, bool masked)
+ 
  	if (!tex)
  	{
 +		PerfLog::Scope perf(PerfLog::TexUpload); PerfLog::Counter(PerfLog::TexUpload)++; // TEMPORARY DEBUG TOOL
  		tex.reset(new CachedTexture());
- 		renderer->Uploads->UploadTexture(tex.get(), *info, masked);
- 	}
- 	else if (info->bRealtimeChanged)
- 	{
-+		PerfLog::Scope perf(PerfLog::TexUpload); PerfLog::Counter(PerfLog::TexUpload)++; // TEMPORARY DEBUG TOOL
- 		info->bRealtimeChanged = 0;
- 		if (info->UpdateWidth > 0)
- 			renderer->Uploads->UploadTextureRect(tex.get(), *info, info->UpdateX, info->UpdateY, info->UpdateWidth, info->UpdateHeight);
+ 		tex->Masked = masked;
+ 		CacheStats.Upload(tex.get()->Stat, *info, true, [&] { renderer->Uploads->UploadTexture(tex.get(), *info, masked); });
 diff --git a/DXEngine/Utils/PerfLog.h b/DXEngine/Utils/PerfLog.h
 new file mode 100644
-index 0000000..8c11740
+index 00000000..8c117404
 --- /dev/null
 +++ b/DXEngine/Utils/PerfLog.h
 @@ -0,0 +1,516 @@
@@ -1019,18 +1112,18 @@ index 0000000..8c11740
 +	}
 +}
 diff --git a/DXEngine/VM/Frame.cpp b/DXEngine/VM/Frame.cpp
-index bba46e2..56193f6 100644
+index ee6d0282..3beea59f 100644
 --- a/DXEngine/VM/Frame.cpp
 +++ b/DXEngine/VM/Frame.cpp
-@@ -1,6 +1,7 @@
- 
- #include "Precomp.h"
+@@ -3,6 +3,7 @@
+ #include <cstring>
+ #include "Utils/StrTools.h"
  #include "Frame.h"
 +#include "Utils/PerfLog.h" // TEMPORARY DEBUG TOOL
  #include "Bytecode.h"
  #include "Expression.h"
  #include "ExpressionEvaluator.h"
-@@ -250,14 +251,17 @@ ExpressionValue Frame::Call(UFunction* func, UObject* instance, CallArguments& a
+@@ -345,14 +346,17 @@ ExpressionValue Frame::Call(UFunction* func, UObject* instance, CallArguments& a
  	for (size_t i = args.size(); i < parms.size() && AllFlags(parms[i]->PropFlags, PropertyFlags::Parm | PropertyFlags::OptionalParm); i++)
  		args.push_back(ExpressionValue::NothingValue());
  
@@ -1040,14 +1133,14 @@ index bba46e2..56193f6 100644
 -	}
 -	else
 -	{
--		return CallScript(func, instance, args);
+-		return CallScript(func, instance, args, into);
 -	}
 +	// TEMPORARY DEBUG TOOL: script time, and per-function profiling
 +	PerfLog::VmTopScope perfVm;
 +	PerfLog::FuncScope perfScope(func);
 +	bool perfNative = AllFlags(func->FuncFlags, FunctionFlags::Native);
 +	ExpressionValue perfResult = perfNative ? CallNative(func, instance, args)
-+	                                        : CallScript(func, instance, args);
++	                                        : CallScript(func, instance, args, into);
 +	perfScope.End(perfNative, [&]() {
 +		// First caller's class: approximate for inherited functions, enough to point at hot spots.
 +		return func->Name.ToString() + "[" + (instance->Class ? instance->Class->Name.ToString() : std::string("?")) + "]";
@@ -1055,4 +1148,4 @@ index bba46e2..56193f6 100644
 +	return perfResult;
  }
  
- ExpressionValue Frame::CallScript(UFunction* func, UObject* instance, CallArguments& args)
+ ExpressionValue Frame::CallScript(UFunction* func, UObject* instance, CallArguments& args, ExpressionValue* into)

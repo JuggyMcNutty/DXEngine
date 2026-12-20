@@ -35,6 +35,12 @@ class PackageManager;
 //    GamepadReload.
 //  - The console's GamepadReload, GamepadSampleCurve, GamepadGetRawMag and
 //    GamepadGetInfo (Engine::WindowExec), which the mod's scripts send.
+//  - [DXEngine.GamepadShift], DXEngine's own, for a pad with fewer controls
+//    than the mod's layout asks (no sticks, or one): a shift -- a button, or
+//    a trigger past the threshold, which then sends nothing of its own --
+//    under which each button named sends the key its line gives in place of
+//    its own; and the d-pad steering the right stick round the mod's wheels
+//    of ten slots while a button whose press sent Joy5 or Joy6 is held.
 class DXControllerPad
 {
 public:
@@ -78,9 +84,12 @@ private:
 	void LoadSettings(PackageManager* packages, bool& written);
 	void LoadButtonMap(PackageManager* packages, bool& written);
 	void LoadAxisMap(PackageManager* packages);
+	void LoadShift(PackageManager* packages);
 	void Buttons(Engine* engine, const GamepadFullState& pad);
 	void Axes(Engine* engine, const GamepadFullState& pad);
 	void SendAxis(Engine* engine, EInputKey key, float value, bool& active);
+	bool ShiftDown(const GamepadFullState& pad, const std::array<bool, NumButtons>& down) const;
+	void WheelStep(int button);
 	static bool OtherPadWantsIn(const GamepadFullState& pad, const std::array<bool, NumButtons>& before);
 	static void ReadButtons(const GamepadFullState& pad, std::array<bool, NumButtons>& down);
 
@@ -92,6 +101,22 @@ private:
 	std::vector<AxisLine> AxisLines;
 	bool WantGyro = false, WantAccel = false;
 	bool SensorsSet = false, SensorsGyro = false, SensorsAccel = false;
+
+	// [DXEngine.GamepadShift]: the shift, a button's index, or one of the
+	// two below, or none; each button's key under it (Shifted that it has
+	// a line); the d-pad round the wheels
+	enum { ShiftNone = -1, ShiftLeftTrigger = -2, ShiftRightTrigger = -3 };
+	int Shift = ShiftNone;
+	EInputKey ShiftKeys[NumButtons] = {};
+	bool Shifted[NumButtons] = {};
+	bool DpadWheel = false;
+	// The wheel's stick while it steers: its slot, 0 to 9 clockwise from the
+	// top, or -1 at rest; the d-pad button that steps it again while held,
+	// and when
+	int WheelSlot = -1;
+	bool WheelOn = false;
+	int WheelRepeatButton = -1;
+	double WheelRepeatAt = 0.0;
 
 	// The active pad, by the backend's number
 	bool HasActive = false;
