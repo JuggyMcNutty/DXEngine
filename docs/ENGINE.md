@@ -20,10 +20,10 @@ What matches the original and what differs is
   Builds go to `build/<port>/engine` in the parent folder of the repositories, never into the
   clone.
 - **A branch for a port with code of its own.** A port whose engine needs code the other ports
-  must not carry -- a console's build, display and GPU -- has a branch named after it, `xbox360`
-  the Xbox 360's, pinned on a line of its own and checked out beside the clone,
-  `DXEngine-<branch>/`. It holds that code alone and merges `main` at each pin; a change that
-  serves every port goes on `main`
+  must not carry -- a console's build, display and GPU, or an app's start and its on-screen
+  pad -- has a branch named after it, `xbox360` the Xbox 360's and `android` Android's, each
+  pinned on a line of its own and checked out beside the clone, `DXEngine-<branch>/`. It holds
+  that code alone and merges `main` at each pin; a change that serves every port goes on `main`
   ([an engine branch](https://github.com/JuggyMcNutty/port-ex-machina/blob/main/docs/PORTING.md#an-engine-branch)).
 - **A hard fork.** Not in Surreal Engine's fork network; nothing is merged from it or sent to
   it; a fix worth having is ported by hand, as a commit of DXEngine's own. The two differ at the
@@ -93,9 +93,8 @@ says how to read more; `tools/natives_audit.py` lists the stubs.
 
 ## Running it
 
-Each launcher starts it for every real launch: DXLauncher, every port's, the Smart Pro's
-included, by its words, and `main`'s through its `run-game.sh`. By hand, from the game's
-directory:
+Each launcher starts it for every real launch: DXLauncher, every port's, by its words, and
+`main`'s through its `run-game.sh`. By hand, from the game's directory:
 
 ```sh
 DXEngine --no-launcher /path/to/deusex --url=01_NYC_UNATCOIsland.dx
@@ -357,7 +356,7 @@ The environment:
 
 ## What it changes from Surreal Engine
 
-By area, as the code stands. Each device's numbers are its port's, such as
+By area, as the code stands. Each device's numbers are its port's, such as the Smart Pro's in
 [the PortMaster package's Performance](https://github.com/JuggyMcNutty/dxlauncher/blob/portmaster/ports/portmaster/README.md#performance).
 
 ### Running on our devices
@@ -451,9 +450,10 @@ By area, as the code stands. Each device's numbers are its port's, such as
   `User.ini` binds; menus get their own controls. The pad's DXController mode reads every
   attached pad (`GetGamepads`; [the mode](#the-pads-dxcontroller-mode)). DXWidgets builds one
   SDL backend, SDL3's when both are on: linux-x86_64's and windows-x86_64's engines are built
-  with SDL3's, linux-aarch64's and the Smart Pro's with SDL2's, the Smart Pro's display being
-  its vendor SDL2's alone. Each backend also has a virtual pad of its own for the harness's
-  timelines ([timelines](DEVELOPMENT.md#timelines)).
+  with SDL3's, linux-aarch64's and the PortMaster package's with SDL2's, the package's SDL2 the
+  firmware's own, as PortMaster's rules ask, the Smart Pro's display being its vendor SDL2's
+  alone. Each backend also has a virtual pad of its own for the harness's timelines
+  ([timelines](DEVELOPMENT.md#timelines)).
 - **The launchers' lines**: `--cmdline=` (`OriginalCommandLine`) and `DXL_LAUNCHER_FD`
   (`LauncherLine`) ([running it](#running-it)), with the console's `exec`, and its `open`,
   which takes the rest of its line as the URL, a map's file name among them; `RELAUNCH` passed
@@ -464,9 +464,9 @@ By area, as the code stands. Each device's numbers are its port's, such as
   (`SDL_SetWindowFullscreenMode` under SDL3, `SDL_SetWindowDisplayMode` and `FULLSCREEN` under
   SDL2), or with none (0x0) the desktop's, borderless (SDL3 with no mode, SDL2's
   `FULLSCREEN_DESKTOP`), on the display the window is on, whose modes and size Screen
-  Resolution lists. With `DXE_SDL2_BORDERLESS_FULLSCREEN` (the Smart Pro's build) it is
-  always a borderless window covering the display, set up while the window is hidden:
-  `SDL_SetWindowFullscreen` deadlocks on a GL window with that device's vendor SDL2. The X11,
+  Resolution lists. With `DXE_SDL2_BORDERLESS_FULLSCREEN` (the PortMaster package's build) it
+  is always a borderless window covering the display, set up while the window is hidden:
+  `SDL_SetWindowFullscreen` deadlocks on a GL window with the Smart Pro's vendor SDL2. The X11,
   Wayland and Win32 windows keep the desktop's mode, the Win32 one a window with no frame over
   the display it is on, whose size alone Screen Resolution lists. In a Wayland session SDL3
   emulates a mode: the frame drawn at its size and scaled to the display by the compositor, by
@@ -615,7 +615,7 @@ with `Gamepad.Enabled` and without `-nojoy`; `DeadZone`, `LookSensitivityX`,
   a `GamepadReload` pressed again only once it has come up; while the window has no focus no
   pad is read. The log says which pad's family is active (`DXController: the PS5 pad
   active`) and when it goes.
-- **The system ini** holds three sections, read as the engine starts, before the mod's
+- **The system ini** holds four sections, read as the engine starts, before the mod's
   classes read their config, and at each `GamepadReload`:
   - `[DXController.ControllerSettings]`: `StickDeadzoneLeft` and `StickDeadzoneRight` (SDL's
     units, 0 to 32766, 3500), `StickCurveLeft` and `StickCurveRight` (`Linear`, `Power`, `Expo`,
@@ -641,6 +641,24 @@ with `Gamepad.Enabled` and without `-nojoy`; `DeadZone`, `LookSensitivityX`,
     1000, sent as the sticks are. A key a stick, a trigger, a button or an earlier line has is
     refused and logged. The gyro and the accelerometer are switched on on every pad only while
     a line reads them. The section is never written.
+  - `[DXEngine.GamepadShift]`, DXEngine's own, for a pad with fewer controls than the mod's
+    layout asks (DXLauncher writes it for a PortMaster device with one stick or none):
+    `Shift=` a button by SDL's name, `lefttrigger` or `righttrigger`, or `None`; `DpadWheel=`
+    `True` or `False`; and a button = the key it sends while the shift is held, by the key's
+    name without `IK_`, its number, or `None`. A key a stick's or a trigger's, or one an
+    earlier line has, is refused and logged; a button not named sends its own key under the
+    shift. The section is never written. The log says what it set (`DXController:
+    DXEngine.GamepadShift: the shift lefttrigger, 11 buttons shifted, the d-pad steering the
+    wheels`).
+- **The shift and the wheel.** The shift sends nothing of its own: a trigger that is the shift
+  sends no axis, a button no key. A button pressed while it is held sends its line's key, and
+  its release that same key, the shift let go first or not. With `DpadWheel`, while a button
+  whose press sent `Joy5` or `Joy6` is held (the mod's weapon and augmentation wheels, ten
+  slots of 36 degrees, the first at the top, clockwise), the d-pad sends no key and steers the
+  right stick instead: up the top slot, down the bottom one, right and left a slot round,
+  again after 0.4 s held and every 0.15 s after; `JoyU` and `JoyV` are the slot's direction at
+  full travel. The shoulder's release goes first, the stick's 0 after it, so the mod's wheel
+  takes the slot it was on (`PadShiftConsole` with `tools/dxcap/timelines/pad-shift.txt`).
 - **The console's words**, after all of the original's: `GamepadReload` releases everything
   and reads the three sections again; `GamepadSampleCurve Left|Right <n>` answers n values
   (2 to 256) of the stick's output, 0 to 1, at even steps of its travel, `%.4f` each,
@@ -649,9 +667,9 @@ with `Gamepad.Enabled` and without `-nojoy`; `DeadZone`, `LookSensitivityX`,
   `XboxOne`, `PS3`, `PS4`, `PS5`, `SwitchPro`, `JoyconLeft`, `JoyconRight`, `JoyconPair`,
   `GameCube`, `Standard`, `Unknown`), or `None`.
 - **The windows**: the SDL3 and SDL2 backends read every attached pad
-  (`DisplayBackend::GetGamepads`), the Smart Pro's vendor SDL2 among them, which has no Misc2 to
-  Misc6 and no GameCube family; the X11, Wayland and Win32 windows read none, the words then
-  answering `None` and 0.
+  (`DisplayBackend::GetGamepads`), a PortMaster firmware's own SDL2 among them (the Smart Pro's
+  has no Misc2 to Misc6 and no GameCube family); the X11, Wayland and Win32 windows read none,
+  the words then answering `None` and 0.
 
 ### Rendering
 

@@ -3822,7 +3822,13 @@ and set the mode again).
   again at each read as held, its input words alone. An `Axis` binding's
   `speed=` word is taken in any case, and 1 without one, as the original's
   parse has it (`DefUser.ini`'s `JoyU=Axis aturn speed=5.9`; `PadConsole`
-  with `pad.txt`). A `Button` naming a property the pawn lacks, or an
+  with `pad.txt`). `ramp=` and `rampfrom=`, words of DXEngine's own that the
+  original's parse passes over, make a held key's axis grow: from
+  `rampfrom` of its speed (0 to 1, 0.25) at the press to all of it after
+  `ramp` seconds held, so that a tap turns the view a little and a hold
+  fast, as DXLauncher's d-pad layouts for a device without sticks bind it
+  (`JoyPovLeft=Axis aBaseX Speed=-180 Ramp=0.5 RampFrom=0.2`: some 25 to 125
+  degrees a second; `PadShiftConsole` with `pad-shift.txt`). A `Button` naming a property the pawn lacks, or an
   `Axis` naming no float of it, is the original's "Bad Button command" or
   "Bad Axis command", logged and left alone, on the press, at each read
   while the key is held and on the release, as the original's input runs

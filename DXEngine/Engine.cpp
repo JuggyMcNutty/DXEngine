@@ -6718,7 +6718,19 @@ void Engine::ReadInput(UPlayerPawn* player, float elapsed)
 		ExecInputLine(keybindings[keynames[key]], key, EInputType::IST_Hold, 0);
 	std::map<std::string, float> axes;
 	for (auto& it : activeInputAxes)
-		axes[it.first.first] += it.second;
+	{
+		// A ramped key's share grows with the time it has been held, this
+		// tick's counted first
+		float share = 1.0f;
+		auto ramp = activeInputRamps.find(it.first);
+		if (ramp != activeInputRamps.end())
+		{
+			InputAxisRamp& r = ramp->second;
+			r.Held += elapsed;
+			share = r.Held >= r.Seconds ? 1.0f : r.From + (1.0f - r.From) * r.Held / r.Seconds;
+		}
+		axes[it.first.first] += it.second * share;
+	}
 	for (auto& [axis, value] : axes)
 	{
 		if (UProperty* prop = InputProperty(player, axis, true))
@@ -7298,6 +7310,7 @@ void Engine::ResetInput()
 	heldInputKeys.clear();
 	activeInputButtons.clear();
 	activeInputAxes.clear();
+	activeInputRamps.clear();
 	if (viewport && viewport->Actor())
 		viewport->Actor()->ResetInput();
 }
@@ -7395,6 +7408,7 @@ void Engine::ReleaseHeldInputKeys()
 
 	// The axes are made at each read from the keys held, none now
 	activeInputAxes.clear();
+	activeInputRamps.clear();
 }
 
 // When the UI takes a mouse button, the original's root window clears only
@@ -7540,7 +7554,10 @@ void Engine::InputBinding(EInputKey key, EInputType type, int delta)
 		for (auto it = activeInputAxes.begin(); it != activeInputAxes.end();)
 		{
 			if (it->first.second == key)
+			{
+				activeInputRamps.erase(it->first);
 				it = activeInputAxes.erase(it);
+			}
 			else
 				++it;
 		}
@@ -7823,12 +7840,20 @@ bool Engine::InputExec(const std::string& command, EInputKey key, EInputType act
 		}
 		// The speed from a SPEED= word in any case, 1 without one, as the
 		// original's parses it: the game's DefUser.ini and DXLauncher's pad
-		// preset write speed=.
-		float speed = 1.0f;
+		// preset write speed=. RAMP= and RAMPFROM=, DXEngine's own words,
+		// which the original passes over: a held key's speed grows from
+		// RAMPFROM (0 to 1, 0.25) of it at the press to all of it after RAMP
+		// seconds held (ReadInput), so that a tap of a key that turns the
+		// view turns it a little and a hold turns it fast
+		float speed = 1.0f, ramp = 0.0f, rampFrom = 0.25f;
 		for (size_t i = 2; i < args.size(); i++)
 		{
 			if (args[i].size() > 6 && StrTools::equals_ignore_case(args[i].substr(0, 6), "speed="))
 				speed = (float)std::atof(args[i].substr(6).c_str());
+			else if (args[i].size() > 9 && StrTools::equals_ignore_case(args[i].substr(0, 9), "rampfrom="))
+				rampFrom = std::clamp((float)std::atof(args[i].substr(9).c_str()), 0.0f, 1.0f);
+			else if (args[i].size() > 5 && StrTools::equals_ignore_case(args[i].substr(0, 5), "ramp="))
+				ramp = std::max((float)std::atof(args[i].substr(5).c_str()), 0.0f);
 		}
 		// The DXController mode's pad axes as the original takes any axis
 		// (engine-dll.md, a key's binding): the speed x the move x 0.01 at
@@ -7836,7 +7861,13 @@ bool Engine::InputExec(const std::string& command, EInputKey key, EInputType act
 		if (action == EInputType::IST_Axis && (IsMouseAxis(key) || gamepad.DXControllerMode()))
 			*static_cast<float*>(actor->GetProperty(prop)) += speed * value * 0.01f;
 		else if (key != IK_None && (action == EInputType::IST_Press || action == EInputType::IST_Axis))
+		{
 			activeInputAxes[{ args[1], key }] = speed * value;
+			if (action == EInputType::IST_Press && ramp > 0.0f && std::isfinite(ramp))
+				activeInputRamps[{ args[1], key }] = InputAxisRamp{ ramp, rampFrom, 0.0f };
+			else
+				activeInputRamps.erase({ args[1], key });
+		}
 		return true;
 	}
 
