@@ -27,12 +27,14 @@ Made with AI assistance.
   its menus included.
 - **Linux and Windows.** Linux on x86_64 and aarch64, glibc 2.28 or newer, so any current
   distribution; Windows 10 (1903) or newer on x86_64.
-- **From the desktop to the handheld.** The game plays on a PC and on the TrimUI Smart Pro, an
-  aarch64 handheld with a PowerVR GPU.
+- **From the desktop to the handheld.** The game plays on a PC and, through one PortMaster
+  package for its aarch64 handhelds, on the TrimUI Smart Pro, with a PowerVR GPU, and the R36H,
+  with a Mali.
 - **Android.** An arm64 device of Android 11 or newer plays it, a handheld with its pad or a
   phone by an on-screen pad: the app's own code is the branch
   [`android`](https://github.com/JuggyMcNutty/DXEngine/tree/android/DXEngine/Android), which
-  merges `main` as `xbox360` does ([running on our devices](docs/ENGINE.md#running-on-our-devices)).
+  merges `main` as `xbox360` does
+  ([running on our devices](https://github.com/JuggyMcNutty/DXEngine/blob/android/docs/ENGINE.md#running-on-our-devices)).
 - **The Xbox 360.** An RGH or JTAG console plays it at 720p on Vulkan: the console's own code is
   the branch [`xbox360`](https://github.com/JuggyMcNutty/DXEngine/tree/xbox360/DXEngine/Xbox360), which merges
   `main` ([a port's branch](docs/ENGINE.md#how-it-is-kept)).
@@ -83,9 +85,11 @@ Each is the engine's own shot of the game, on Vulkan with 4× multisampling.
 To play, take your platform's app from
 [Port Ex Machina's releases](https://github.com/JuggyMcNutty/port-ex-machina/releases):
 DXLauncher and the engine together. This repository's
-[releases](https://github.com/JuggyMcNutty/DXEngine/releases) have the engine alone, for each
-platform. GitHub's CI builds both, on a pull request here and when Port Ex Machina's pins take a
-commit ([CI](https://github.com/JuggyMcNutty/port-ex-machina/blob/main/docs/DEVELOPMENT.md#ci)).
+[releases](https://github.com/JuggyMcNutty/DXEngine/releases) have the engine alone, for Linux,
+Windows and the Xbox 360; Android's and PortMaster's handhelds' ship only in their apps
+(`DX-android.apk`, `DX-portmaster.zip`). GitHub's CI builds both, on a pull request here and
+when Port Ex Machina's pins take a commit
+([CI](https://github.com/JuggyMcNutty/port-ex-machina/blob/main/docs/DEVELOPMENT.md#ci)).
 
 ## Building and running
 
@@ -108,7 +112,7 @@ You need:
 - the development files of OpenAL, SDL3 or SDL2, and X11 (with Xi and Xext); with
   `-DDXE_BUNDLE_OPENAL=ON`, PipeWire's, PulseAudio's and ALSA's in OpenAL's place: OpenAL Soft
   is then built from `Thirdparty/openal-soft` and put beside the engine as `libopenal.so.1`,
-  as the Linux ports ship it;
+  as linux-x86_64 and linux-aarch64 ship it;
 - optionally Wayland's (waylandpp, xkbcommon), EGL, dbus, GLib and fontconfig, used when found.
 
 On Arch these are among the packages
@@ -163,7 +167,7 @@ The build's own switches:
   launcher branch: the desktop's toolchain and switches
   ([linux-x86_64's](https://github.com/JuggyMcNutty/dxlauncher/blob/linux-x86_64/ports/linux-x86_64/engine.cmake)),
   or a cross build's
-  ([trimui-smartpro's](https://github.com/JuggyMcNutty/dxlauncher/blob/trimui-smartpro/ports/trimui-smartpro/engine.cmake)).
+  ([portmaster's](https://github.com/JuggyMcNutty/dxlauncher/blob/portmaster/ports/portmaster/engine.cmake)).
   Port Ex Machina's `scripts/engine.sh build <port>` builds with it
   ([a port's files](https://github.com/JuggyMcNutty/port-ex-machina/blob/main/docs/PORTING.md#what-a-port-is)).
 - **Debugging**: a build with symbols, or with AddressSanitizer
