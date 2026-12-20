@@ -12,7 +12,7 @@ name: build
 
 on:
   pull_request:
-    branches: [main, xbox360]
+    branches: [main, xbox360, android]
     # Not the docs, nor the harness, which no build reads; the licence
     # ships beside the engine.
     paths:
