@@ -1,0 +1,37 @@
+# The window's virtual pad for PadShiftConsole on Liberty Island, the pad's
+# DXController mode on (tools/dxcap/dxcontroller-settings.json) with a
+# stickless layout's bindings (DXCAP_USERINI) and DXEngine's shift
+# (DXCAP_INI's [DXEngine.GamepadShift]: the left trigger, the d-pad's wheel):
+# the d-pad's left held 2 s (the turn's ramp) and tapped; under the shift the
+# d-pad's up held 1 s (the look's ramp), A, and X let go after the shift; the
+# d-pad's up without it; the left shoulder held and the d-pad round the wheel
+# -- right tapped twice, right held a second, up -- then the shoulder let go
+# and the d-pad's down its own again. The SDL3 window (DXCAP_BACKEND=SDL3),
+# then an exit.
+start 14.0 pad DpadLeft down
+start 16.0 pad DpadLeft up
+start 16.6 pad DpadLeft down
+start 16.7 pad DpadLeft up
+start 17.2 padaxis LeftTrigger 1
+start 17.4 pad DpadUp down
+start 18.4 pad DpadUp up
+start 18.6 pad A down
+start 18.8 pad A up
+start 19.0 pad X down
+start 19.2 padaxis LeftTrigger 0
+start 19.4 pad X up
+start 19.6 pad DpadUp down
+start 19.8 pad DpadUp up
+start 20.2 pad LeftShoulder down
+start 20.4 pad DpadRight down
+start 20.5 pad DpadRight up
+start 20.7 pad DpadRight down
+start 20.8 pad DpadRight up
+start 21.0 pad DpadRight down
+start 22.0 pad DpadRight up
+start 22.2 pad DpadUp down
+start 22.3 pad DpadUp up
+start 22.5 pad LeftShoulder up
+start 22.8 pad DpadDown down
+start 23.0 pad DpadDown up
+start 24 exit

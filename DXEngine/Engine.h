@@ -614,6 +614,16 @@ public:
 	// axis is their sum each tick, as the original's held bindings add into
 	// it (engine-dll.md, a key's binding)
 	std::map<std::pair<std::string, EInputKey>, float> activeInputAxes;
+	// A held key's axis that grows to its speed (its Axis line's RAMP=, a
+	// word of DXEngine's own): from FROM of it at the press to all of it
+	// after SECONDS held, by the time ReadInput counts
+	struct InputAxisRamp
+	{
+		float Seconds = 0.0f;
+		float From = 0.25f;
+		float Held = 0.0f;
+	};
+	std::map<std::pair<std::string, EInputKey>, InputAxisRamp> activeInputRamps;
 	// The player's input read in its tick, before PlayerInput (ReadInput)
 	void ReadInput(UPlayerPawn* player, float elapsed);
 

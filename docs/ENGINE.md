@@ -586,7 +586,7 @@ with `Gamepad.Enabled` and without `-nojoy`; `DeadZone`, `LookSensitivityX`,
   a `GamepadReload` pressed again only once it has come up; while the window has no focus no
   pad is read. The log says which pad's family is active (`DXController: the PS5 pad
   active`) and when it goes.
-- **The system ini** holds three sections, read as the engine starts, before the mod's
+- **The system ini** holds four sections, read as the engine starts, before the mod's
   classes read their config, and at each `GamepadReload`:
   - `[DXController.ControllerSettings]`: `StickDeadzoneLeft` and `StickDeadzoneRight` (SDL's
     units, 0 to 32766, 3500), `StickCurveLeft` and `StickCurveRight` (`Linear`, `Power`, `Expo`,
@@ -612,6 +612,24 @@ with `Gamepad.Enabled` and without `-nojoy`; `DeadZone`, `LookSensitivityX`,
     1000, sent as the sticks are. A key a stick, a trigger, a button or an earlier line has is
     refused and logged. The gyro and the accelerometer are switched on on every pad only while
     a line reads them. The section is never written.
+  - `[DXEngine.GamepadShift]`, DXEngine's own, for a pad with fewer controls than the mod's
+    layout asks (DXLauncher writes it for a PortMaster device with one stick or none):
+    `Shift=` a button by SDL's name, `lefttrigger` or `righttrigger`, or `None`; `DpadWheel=`
+    `True` or `False`; and a button = the key it sends while the shift is held, by the key's
+    name without `IK_`, its number, or `None`. A key a stick's or a trigger's, or one an
+    earlier line has, is refused and logged; a button not named sends its own key under the
+    shift. The section is never written. The log says what it set (`DXController:
+    DXEngine.GamepadShift: the shift lefttrigger, 11 buttons shifted, the d-pad steering the
+    wheels`).
+- **The shift and the wheel.** The shift sends nothing of its own: a trigger that is the shift
+  sends no axis, a button no key. A button pressed while it is held sends its line's key, and
+  its release that same key, the shift let go first or not. With `DpadWheel`, while a button
+  whose press sent `Joy5` or `Joy6` is held (the mod's weapon and augmentation wheels, ten
+  slots of 36 degrees, the first at the top, clockwise), the d-pad sends no key and steers the
+  right stick instead: up the top slot, down the bottom one, right and left a slot round,
+  again after 0.4 s held and every 0.15 s after; `JoyU` and `JoyV` are the slot's direction at
+  full travel. The shoulder's release goes first, the stick's 0 after it, so the mod's wheel
+  takes the slot it was on (`PadShiftConsole` with `tools/dxcap/timelines/pad-shift.txt`).
 - **The console's words**, after all of the original's: `GamepadReload` releases everything
   and reads the three sections again; `GamepadSampleCurve Left|Right <n>` answers n values
   (2 to 256) of the stick's output, 0 to 1, at even steps of its travel, `%.4f` each,
@@ -620,9 +638,9 @@ with `Gamepad.Enabled` and without `-nojoy`; `DeadZone`, `LookSensitivityX`,
   `XboxOne`, `PS3`, `PS4`, `PS5`, `SwitchPro`, `JoyconLeft`, `JoyconRight`, `JoyconPair`,
   `GameCube`, `Standard`, `Unknown`), or `None`.
 - **The windows**: the SDL3 and SDL2 backends read every attached pad
-  (`DisplayBackend::GetGamepads`), the Smart Pro's vendor SDL2 among them, which has no Misc2 to
-  Misc6 and no GameCube family; the X11, Wayland and Win32 windows read none, the words then
-  answering `None` and 0.
+  (`DisplayBackend::GetGamepads`), a PortMaster firmware's own SDL2 among them (the Smart Pro's
+  has no Misc2 to Misc6 and no GameCube family); the X11, Wayland and Win32 windows read none,
+  the words then answering `None` and 0.
 
 ### Rendering
 
