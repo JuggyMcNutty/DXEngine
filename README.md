@@ -163,7 +163,7 @@ The build's own switches:
   launcher branch: the desktop's toolchain and switches
   ([linux-x86_64's](https://github.com/JuggyMcNutty/dxlauncher/blob/linux-x86_64/ports/linux-x86_64/engine.cmake)),
   or a cross build's
-  ([trimui-smartpro's](https://github.com/JuggyMcNutty/dxlauncher/blob/trimui-smartpro/ports/trimui-smartpro/engine.cmake)).
+  ([portmaster's](https://github.com/JuggyMcNutty/dxlauncher/blob/portmaster/ports/portmaster/engine.cmake)).
   Port Ex Machina's `scripts/engine.sh build <port>` builds with it
   ([a port's files](https://github.com/JuggyMcNutty/port-ex-machina/blob/main/docs/PORTING.md#what-a-port-is)).
 - **Debugging**: a build with symbols, or with AddressSanitizer

@@ -80,7 +80,7 @@ toolchain's `nm` for a cross build) turns that into self and inclusive time per 
 optionally under one caller (`--root ULevel::Tick`: the game tick) or with the callers of one
 (`--callers`). A leaf function keeps no frame record, so its samples show its caller's caller as
 the next frame. Profiling on a device:
-[the Smart Pro's README](https://github.com/JuggyMcNutty/dxlauncher/blob/trimui-smartpro/ports/trimui-smartpro/README.md#performance).
+[the PortMaster package's README](https://github.com/JuggyMcNutty/dxlauncher/blob/portmaster/ports/portmaster/README.md#measuring).
 
 ### Natives from the original
 
@@ -358,7 +358,7 @@ The environment:
 ## What it changes from Surreal Engine
 
 By area, as the code stands. Each device's numbers are its port's, such as
-[the Smart Pro's Performance](https://github.com/JuggyMcNutty/dxlauncher/blob/trimui-smartpro/ports/trimui-smartpro/README.md#performance).
+[the PortMaster package's Performance](https://github.com/JuggyMcNutty/dxlauncher/blob/portmaster/ports/portmaster/README.md#performance).
 
 ### Running on our devices
 
