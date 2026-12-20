@@ -20,10 +20,10 @@ What matches the original and what differs is
   Builds go to `build/<port>/engine` in the parent folder of the repositories, never into the
   clone.
 - **A branch for a port with code of its own.** A port whose engine needs code the other ports
-  must not carry -- a console's build, display and GPU -- has a branch named after it, `xbox360`
-  the Xbox 360's, pinned on a line of its own and checked out beside the clone,
-  `DXEngine-<branch>/`. It holds that code alone and merges `main` at each pin; a change that
-  serves every port goes on `main`
+  must not carry -- a console's build, display and GPU, or an app's start and its on-screen
+  pad -- has a branch named after it, `xbox360` the Xbox 360's and `android` Android's, each
+  pinned on a line of its own and checked out beside the clone, `DXEngine-<branch>/`. It holds
+  that code alone and merges `main` at each pin; a change that serves every port goes on `main`
   ([an engine branch](https://github.com/JuggyMcNutty/port-ex-machina/blob/main/docs/PORTING.md#an-engine-branch)).
 - **A hard fork.** Not in Surreal Engine's fork network; nothing is merged from it or sent to
   it; a fix worth having is ported by hand, as a commit of DXEngine's own. The two differ at the
@@ -80,7 +80,7 @@ toolchain's `nm` for a cross build) turns that into self and inclusive time per 
 optionally under one caller (`--root ULevel::Tick`: the game tick) or with the callers of one
 (`--callers`). A leaf function keeps no frame record, so its samples show its caller's caller as
 the next frame. Profiling on a device:
-[the Smart Pro's README](https://github.com/JuggyMcNutty/dxlauncher/blob/trimui-smartpro/ports/trimui-smartpro/README.md#performance).
+[the PortMaster package's README](https://github.com/JuggyMcNutty/dxlauncher/blob/portmaster/ports/portmaster/README.md#measuring).
 
 ### Natives from the original
 
@@ -93,9 +93,8 @@ says how to read more; `tools/natives_audit.py` lists the stubs.
 
 ## Running it
 
-Each launcher starts it for every real launch: DXLauncher, every port's, the Smart Pro's
-included, by its words, and `main`'s through its `run-game.sh`. By hand, from the game's
-directory:
+Each launcher starts it for every real launch: DXLauncher, every port's, by its words, and
+`main`'s through its `run-game.sh`. By hand, from the game's directory:
 
 ```sh
 DXEngine --no-launcher /path/to/deusex --url=01_NYC_UNATCOIsland.dx
@@ -356,8 +355,8 @@ The environment:
 
 ## What it changes from Surreal Engine
 
-By area, as the code stands. Each device's numbers are its port's, such as
-[the Smart Pro's Performance](https://github.com/JuggyMcNutty/dxlauncher/blob/trimui-smartpro/ports/trimui-smartpro/README.md#performance).
+By area, as the code stands. Each device's numbers are its port's, such as the Smart Pro's in
+[the PortMaster package's Performance](https://github.com/JuggyMcNutty/dxlauncher/blob/portmaster/ports/portmaster/README.md#performance).
 
 ### Running on our devices
 
@@ -561,9 +560,10 @@ By area, as the code stands. Each device's numbers are its port's, such as
   `User.ini` binds; menus get their own controls. The pad's DXController mode reads every
   attached pad (`GetGamepads`; [the mode](#the-pads-dxcontroller-mode)). DXWidgets builds one
   SDL backend, SDL3's when both are on: linux-x86_64's and windows-x86_64's engines are built
-  with SDL3's, linux-aarch64's and the Smart Pro's with SDL2's, the Smart Pro's display being
-  its vendor SDL2's alone. Each backend also has a virtual pad of its own for the harness's
-  timelines ([timelines](DEVELOPMENT.md#timelines)).
+  with SDL3's, linux-aarch64's and the PortMaster package's with SDL2's, the package's SDL2 the
+  firmware's own, as PortMaster's rules ask, the Smart Pro's display being its vendor SDL2's
+  alone. Each backend also has a virtual pad of its own for the harness's timelines
+  ([timelines](DEVELOPMENT.md#timelines)).
 - **The launchers' lines**: `--cmdline=` (`OriginalCommandLine`) and `DXL_LAUNCHER_FD`
   (`LauncherLine`) ([running it](#running-it)), with the console's `exec`, and its `open`,
   which takes the rest of its line as the URL, a map's file name among them; `RELAUNCH` passed
@@ -574,9 +574,9 @@ By area, as the code stands. Each device's numbers are its port's, such as
   (`SDL_SetWindowFullscreenMode` under SDL3, `SDL_SetWindowDisplayMode` and `FULLSCREEN` under
   SDL2), or with none (0x0) the desktop's, borderless (SDL3 with no mode, SDL2's
   `FULLSCREEN_DESKTOP`), on the display the window is on, whose modes and size Screen
-  Resolution lists. With `DXE_SDL2_BORDERLESS_FULLSCREEN` (the Smart Pro's build) it is
-  always a borderless window covering the display, set up while the window is hidden:
-  `SDL_SetWindowFullscreen` deadlocks on a GL window with that device's vendor SDL2. The X11,
+  Resolution lists. With `DXE_SDL2_BORDERLESS_FULLSCREEN` (the PortMaster package's build) it
+  is always a borderless window covering the display, set up while the window is hidden:
+  `SDL_SetWindowFullscreen` deadlocks on a GL window with the Smart Pro's vendor SDL2. The X11,
   Wayland and Win32 windows keep the desktop's mode, the Win32 one a window with no frame over
   the display it is on, whose size alone Screen Resolution lists. In a Wayland session SDL3
   emulates a mode: the frame drawn at its size and scaled to the display by the compositor, by

@@ -73,11 +73,10 @@ DXLauncher and the engine together, and install it as
 [its README](https://github.com/JuggyMcNutty/dxlauncher/blob/xbox360/README.md#download)
 says. The engine alone, `DXEngine-xbox360.zip`, is in
 [this repository's releases](https://github.com/JuggyMcNutty/DXEngine/releases), tagged
-`xbox360-<date>-<sha8>`, and in Port Ex Machina's: its `DXEngine` folder copied to the
-console, as `Hdd:\Apps\DXEngine`, the game in a `Game` folder made in it, and `DXEngine.xex`
-started from the dashboard. GitHub's CI builds it on a pull request into this branch and when
-Port Ex Machina's pins take a commit of it
-([CI](https://github.com/JuggyMcNutty/port-ex-machina/blob/main/docs/DEVELOPMENT.md#ci)).
+`xbox360-<date>-<sha8>`: its `DXEngine` folder copied to the console, as `Hdd:\Apps\DXEngine`,
+the game in a `Game` folder made in it, and `DXEngine.xex` started from the dashboard. GitHub's
+CI builds it on a pull request into this branch and when Port Ex Machina's pins take a commit of
+it ([CI](https://github.com/JuggyMcNutty/port-ex-machina/blob/main/docs/DEVELOPMENT.md#ci)).
 
 ## Building and running
 
