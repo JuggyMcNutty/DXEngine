@@ -38,7 +38,8 @@
 # (tools/dxcap.sh). On an x86 PC the GL in Vulkan's place is desktop OpenGL;
 # an ARM build's is OpenGL ES, which the table checks where it is built for
 # one and a handheld runs; a build never run where it is made proves its own
-# as the table compiles (devicechain_check.cpp, DEVICECHAIN_GL).
+# as the check compiles for it, DEVICECHAIN_GL naming its GL, which this
+# script's table does not (devicechain_check.cpp).
 set -uo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 DXE="$(cd "$HERE/../.." && pwd)"

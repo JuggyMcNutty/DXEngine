@@ -72,6 +72,35 @@ static Started Start(RenderDeviceType chosen, PlatformGL gl, const std::vector<R
 	return s;
 }
 
+// The same start with a log that throws at the line that holds `at`: the
+// devices tried, how it ended (`drew`), and the lines logged before the throw
+static Started StartLogThrows(RenderDeviceType chosen, PlatformGL gl, const std::vector<RenderDeviceType>& broken, const char* at)
+{
+	Started s;
+	auto start = [&](RenderDeviceType type)
+	{
+		s.tried += (s.tried.empty() ? "" : " > ") + std::string(RenderDeviceName(type));
+		for (RenderDeviceType b : broken)
+			if (b == type)
+				throw std::runtime_error(std::string("no ") + RenderDeviceName(type) + " here");
+	};
+	auto log = [&](const std::string& line)
+	{
+		if (line.find(at) != std::string::npos)
+			throw std::runtime_error("the log is full");
+		s.log += line + "\n";
+	};
+	try
+	{
+		s.drew = std::string("returned ") + RenderDeviceName(StartRenderDevice(RenderDeviceChain(chosen, gl), start, log));
+	}
+	catch (const std::exception& e)
+	{
+		s.drew = std::string("thrown: ") + e.what();
+	}
+	return s;
+}
+
 int main()
 {
 	using T = RenderDeviceType;
@@ -199,6 +228,45 @@ int main()
 		}
 		Same("the log throws once the GL device has started: tried", tried, "Vulkan > GL");
 		Same("the log throws once the GL device has started: the end", end, "thrown: the log is full");
+	}
+
+	// And so at the log's two other lines, of a device that did not start:
+	// the device after it is not started, and the throw is the caller's
+	{
+		Started t = StartLogThrows(T::Vulkan, G::OpenGL, { T::Vulkan }, "is tried in its place");
+		Same("the log throws as the GL device is to be tried: tried", t.tried, "Vulkan");
+		Same("the log throws as the GL device is to be tried: the end", t.drew, "thrown: the log is full");
+		t = StartLogThrows(T::Vulkan, G::OpenGL, { T::Vulkan, T::OpenGL }, "the software device draws in its place");
+		Same("the log throws as the software device is to draw: tried", t.tried, "Vulkan > GL");
+		Same("the log throws as the software device is to draw: the end", t.drew, "thrown: the log is full");
+		Same("the log throws as the software device is to draw: log", t.log,
+			"The Vulkan device did not start (no Vulkan here): the GL device is tried in its place\n");
+	}
+
+	// A start's throw that is no std::exception is no device's not starting
+	// either: nothing is tried in its place, and the throw is the caller's
+	{
+		std::string tried, end;
+		auto start = [&](RenderDeviceType type)
+		{
+			tried += (tried.empty() ? "" : " > ") + std::string(RenderDeviceName(type));
+			if (type == T::Vulkan)
+				throw 42;
+		};
+		try
+		{
+			end = std::string("returned ") + RenderDeviceName(StartRenderDevice(RenderDeviceChain(T::Vulkan, G::OpenGL), start, [](const std::string&) {}));
+		}
+		catch (const std::exception& e)
+		{
+			end = std::string("thrown: ") + e.what();
+		}
+		catch (int number)
+		{
+			end = "thrown: the number " + std::to_string(number);
+		}
+		Same("a throw that is no std::exception: tried", tried, "Vulkan");
+		Same("a throw that is no std::exception: the end", end, "thrown: the number 42");
 	}
 
 	// This build's GL, where the check is built for: OpenGL ES on Android

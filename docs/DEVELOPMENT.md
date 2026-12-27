@@ -978,7 +978,7 @@ and whose two shots must hold a picture:
 
 | Case | Settings | What must come out |
 |---|---|---|
-| `table` | none: `tools/dxcap/devicechain_check.cpp`, `RenderDeviceChain.h` built apart from the engine | the chain for each device chosen and each platform's GL, and what starting it logs and returns with each device made to start or not; a throw of the log's own, the caller's, nothing started after it |
+| `table` | none: `tools/dxcap/devicechain_check.cpp`, `RenderDeviceChain.h` built apart from the engine | the chain for each device chosen and each platform's GL, and what starting it logs and returns with each device made to start or not; a throw of the log's own at each of its lines, the caller's, nothing started after it; a start's throw that is no `std::exception`, the caller's too |
 | `chain` | Vulkan, no `CPUDriver` | the Vulkan device does not start, nor the GL device in its place, and the software device draws |
 | `gl` | Vulkan, `CPUDriver`, Vulkan's drivers hidden (`VK_DRIVER_FILES`) | the GL device draws in the Vulkan device's place, the software device not made |
 | `vulkan` | Vulkan, `CPUDriver` | the Vulkan device draws, nothing tried in its place |
