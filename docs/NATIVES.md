@@ -326,8 +326,8 @@ check of the map's package: a map not there, not a package, with no
 `MyLevel`, or importing a package -- or one a package it imports imports
 -- that is not on the paths fails the load before anything of the level
 goes, logged as the original's logs it, a map of a version above the
-game's own read as the original reads one (`LocalMapConsole` on the
-sweep's `badpackage2.py` maps: the start on `Dx.Dx` for `NoLevel.dx`,
+game's own read as the original reads one (`LocalMapConsole` on
+`tools/dxcap/badpackage.py`'s maps: the start on `Dx.Dx` for `NoLevel.dx`,
 `Failed to find object 'Level None.MyLevel'`, and `NoPkg.dx`, `Can't find
 file for package 'CoreTexGlasz'`, and on `BadVer.dx`, version 100, in both
 engines); a join's map that fails it gives the join up, `Connection failed`
@@ -366,8 +366,7 @@ generation, as the original's ([a conformed
 save](https://github.com/JuggyMcNutty/dx-reverse-info/blob/main/core-dll.md#packages-and-linkers)):
 a level saved into `Current` or a slot is no longer its map, so no client
 or demo takes the map for it (`ReturnConsole`'s saves of Liberty Island and
-UNATCO HQ into `Current`: new GUIDs in both engines, where DXEngine kept the
-maps').
+UNATCO HQ into `Current`: new GUIDs in both engines).
 
 While a map loads or a level is saved the screen shows one frame, painted
 before the work, as the original's does
@@ -410,7 +409,8 @@ a travel asked for during the level's tick is taken before anything is
 drawn, and one asked for during a draw -- a console's tick -- waits for the
 next frame's tick, the old level ticking once more (`SleepConsole`, its load
 asked for by its own tick and, with `LoadByActor`, by an actor's: the ticks
-before the load alike in both engines). A server's next map waits out its countdown by the frame's real
+before the load alike in both engines). A server's next map waits out its
+countdown by the frame's real
 time, not the level's, and a join under way ticks after the level's tick in
 a frame that takes no travel, its connecting message shown at each frame's
 draw, as the original's. After the next map's browse the level then
@@ -857,16 +857,17 @@ the vision augmentation draws through a wall stays drawn while it is in view
 as each of the original's sprites does, cut at each plane on its way down
 and dropped where every corner lies within 0.01 of one (`ProxyWallConsole`:
 crates 24 to 96 units behind six of Liberty Island's walls at five yaws,
-each of the 120 views alike in both engines, where the build before
-differed in 4). It lies at its location's own depth, however near the eye,
+each of the 120 views alike in both engines). It lies at its location's own
+depth, however near the eye,
 its corners tested where their lines from the eye lie 1.5 units out, the
 clipper's near plane cutting away what is nearer (`NearProxyConsole`:
 crates 0.05 to 1.4 units before the eye, a wall 1.25 units off, counted as
 drawn on six walls in both engines, the one at 2 units not; with
-`Gap=2.0` every crate counted in both). A sprite whose left edge's pixel is the frame's last column or
+`Gap=2.0` every crate counted in both). A sprite whose left edge's pixel is
+the frame's last column or
 past it has no rectangle and does not count as drawn (`SpriteEdgeConsole`:
-its left edge 2.5 pixels short of the right edge seen in both engines,
-1.75 and 1.25 in neither, where the build before saw them). A spawned
+its left edge 2.5 pixels short of the right edge seen in both engines, 1.75
+and 1.25 in neither). A spawned
 actor starts as never drawn, its `LastRenderTime` -10 whatever the level's
 time, set before its `PostBeginPlay` as the original's `SpawnActor` sets it
 (Engine.dll `0x10394f60`), so its `LastRendered()` is the level's time and
@@ -877,8 +878,8 @@ the level's own, an opaque one filling the spans as a wall does, so what
 lies behind a closed door, an actor or a zone portal, counts as hidden
 (`DoorHideConsole`: a crate 40 units behind Liberty Island's
 `DeusExMover10` not drawn while the door is shut, its `LastRendered()`
-rising, and drawn each frame once it opens, in both engines, where the
-build before drew it throughout). A decal counts as drawn where some of it
+rising, and drawn each frame once it opens, in both engines). A decal counts
+as drawn where some of it
 is left on a polygon of its surface any span of which shows, the polygon
 cut to the view's sides, no span buffer asked of the decal itself
 ([render time](https://github.com/JuggyMcNutty/dx-reverse-info/blob/main/render-dll.md#render-time)):
@@ -931,9 +932,9 @@ under 0, where `Render.dll` clips a frame at the view's four sides alone,
 which meet at the eye, and hands it over
 ([which faces are drawn](https://github.com/JuggyMcNutty/dx-reverse-info/blob/main/render-dll.md#meshes)):
 `NearConsole`'s quad half a unit before the eye drawn by none, the slanted
-one cut at the screen's middle row, by `D3DDrv` and by the Vulkan, GL, GL ES
-and software devices alike, where Vulkan's and GL's depth clamp drew both
-whole. A mesh corner within a unit of the eye is drawn where it is, by
+one cut at the screen's middle row, by `D3DDrv` and by the Vulkan, GL,
+GL ES and software devices alike. A mesh corner within a unit of the eye
+is drawn where it is, by
 choice, where `Render.dll` skips projecting it and draws it at the screen
 place and depth last left in memory, a stray vertex. What lies past 32,769
 units is cut on every device, as `D3DDrv` cuts it at 32-bit colour, its
@@ -1003,10 +1004,9 @@ the height, `SpaceY` no part of it; `STY_Masked` adding no flag of its own, the
 texture's masked bit the tile's; a clipped tile of no width or height doing
 nothing, one from a negative `CurX` or `CurY` cut there and the cursor made 0,
 then cut at `ClipX` and `ClipY`, its texels in proportion, and the cursor moved
-by what is left (`TileEdgeConsole`: every case's `CurX`, `CurY` and `CurYL` alike
-in both engines, 7 of 14 lines apart on the build before; a texture not masked
-drawn `STY_Masked` whole, its colour 0 drawn, 3,850 of the box's 102,400 pixels
-not magenta in both, where the build before masked it, none magenta). Each
+by what is left (`TileEdgeConsole`: every case's `CurX`, `CurY` and `CurYL`
+alike in both engines; a texture not masked drawn `STY_Masked` whole, its
+colour 0 drawn, 3,850 of the box's 102,400 pixels not magenta in both). Each
 of the canvas's tiles and its text's glyphs, and every window's tile, is
 drawn at the canvas's `Z`, at the depth of a point Z units before the eye,
 as the original's: one at Z 2 drawn after an opaque one at Z 1 is hidden
@@ -1205,7 +1205,7 @@ the original's, the whole skin by its `USize` and `VSize`, as a sprite is
 sized, whatever the size of the mip drawn: HDTP's `Corona_G`, whose
 compressed top mip is 1,024 by 1,024 over a texture of 128, one glow in
 both engines (GMDX's Liberty Island, `ModStartConsole` on its DXLauncher
-profile), where DXEngine's drew 8 by 8 of it. `CoronaSkinConsole` gives `Light169` a chain of three noise
+profile). `CoronaSkinConsole` gives `Light169` a chain of three noise
 frames stepped every 4 s, its current frame at each shot logged alike in
 both engines and drawn alike (correlated with `D3DDrv`'s at 0.975), and the
 fire texture `LaserBeam1`, its image changing from shot to shot in both.
@@ -1319,8 +1319,8 @@ first person. `MirrorConsole`, at 4:3, on GL and on Vulkan:
   meets it: 06_HongKong_WanChai_Underworld's six glass faces buried in
   solid, `BreakableGlass9` to `14`, passed over, the three beside them that
   the tracker files still reflecting (`FarConsole` turned to them from the
-  start: three mover mirror frames a scene, where two buried ones made it
-  five, counted by a tool not kept), the frame unchanged.
+  start: three mover mirror frames a scene, counted by a tool not kept), the
+  frame unchanged.
 
 Differs by choice:
 
@@ -1344,8 +1344,8 @@ vertices, has his shape at a correlation of 0.95 and 0.97 to `D3DDrv`'s. On
 a screen wider than 4:3 the budget takes the original's angle, the view's
 before Hor+ widens it ([the view's width](#the-views-width)), so a mesh
 keeps the original's detail at the same distance: at 1920x1080, the
-original's frame scaled onto the middle of DXEngine's, Paul's shape at
-0.95 at both, where the wider angle cut him to 0.77. An environment-mapped face reflects
+original's frame scaled onto the middle of DXEngine's, Paul's shape at 0.95 at
+both. An environment-mapped face reflects
 the eye's line in its normals in the world's axes, as the original's
 ([mesh textures](https://github.com/JuggyMcNutty/dx-reverse-info/blob/main/render-dll.md#mesh-textures)):
 `MeshConsole` with `Enviro`, the four drawn so, has their streaks where
@@ -1358,10 +1358,9 @@ is two-sided, as the original's `DrawMesh` culls it whatever `bMeshCurvy`,
 and its weapon triangle is not drawn
 ([which faces are drawn](https://github.com/JuggyMcNutty/dx-reverse-info/blob/main/render-dll.md#meshes)):
 `MeshConsole` with `Plain`, `DXText`'s one-sided quad unseen from behind in
-both engines, the frame there at a correlation of 0.990 to `D3DDrv`'s
-(0.112 while DXEngine drew the quad's back), and its front alike, 1.000;
-`IonStormLogo` drawn translucent showing its near side alone, 0.998 (0.975,
-1.37 times as bright, while DXEngine drew its far side too). Five of the
+both engines, the frame there at a correlation of 0.990 to `D3DDrv`'s, and its
+front alike, 1.000; `IonStormLogo` drawn translucent showing its near side
+alone, 0.998. Five of the
 game's meshes are plain: the menu maps' logos and text, and the fly.
 
 A LOD mesh's vertex normals are made at each draw, as the original's
@@ -1369,9 +1368,8 @@ A LOD mesh's vertex normals are made at each draw, as the original's
 within the budget that use it, as they lie that draw, so that at reduced
 detail the shading follows the coarse faces, the vertex moved out along it
 by the fatness: `MeshConsole` with `LODBias=0.004` and `NoDetail`, the
-frame at an RMS of 3.55 grey levels to `D3DDrv`'s, Paul Denton's figure
-6.19 (4.07 and 6.75 while DXEngine's were the mesh's frames' own, from
-every face). A corner's U and V are its bytes × the texture's size at its
+frame at an RMS of 3.55 grey levels to `D3DDrv`'s, Paul Denton's figure 6.19.
+A corner's U and V are its bytes × the texture's size at its
 scale ÷ 256, which the render device divides by again, so a skin's
 `DrawScale` moves nothing; a held item's budget goes by its
 `ThirdPersonScale`, which the original swaps in for its `DrawScale`; a
@@ -1412,8 +1410,8 @@ it a kind of its own, which no light map takes. It lights a mesh, and a
 mover with `bDynamicLightMover` as a moving light over it, which the
 original gives the mover for its owner. No stock light is one;
 `LightConsole` with `Effect=15 Spawn=64`, a lamp of it made 64 units over
-Liberty Island's dock: the dock unlit by it in both engines, DXEngine's
-frame at 1.006 of D3DDrv's, where the lamp lit it to 1.608. Each light
+Liberty Island's dock: the dock unlit by it in both engines, DXEngine's frame
+at 1.006 of D3DDrv's. Each light
 lights the texels of its rectangle on the map alone, as the original's
 `SetupLight` gives it ([light
 maps](https://github.com/JuggyMcNutty/dx-reverse-info/blob/main/render-dll.md#light-maps)):
@@ -1424,8 +1422,8 @@ map, a cylinder light high over a surface, its shape having no height,
 lights a square, and a non-incidence or shell light lights none of its far
 band past the last edge. `LightConsole` with `Effect=17 Spawn=300 View=600`,
 a cylinder lamp 300 units over Liberty Island's dock, at 1024x768: the
-square in both engines, at 1.005 of D3DDrv's frame, where a disc of the
-light's radius came to 1.345. A mover's polygons are lit where the
+square in both engines, at 1.005 of D3DDrv's frame. A mover's
+polygons are lit where the
 original's brush tracker files them into the level ([the movers in the
 BSP](https://github.com/JuggyMcNutty/dx-reverse-info/blob/main/engine-dll.md#traces)):
 its static lights through the shadows raytraced at its `BrushRaytraceKey`,
@@ -1450,8 +1448,7 @@ the mover then stands. `MoverLightConsole` at 1024x768, Liberty Island's
 door at 1.004 of the original's frame under its own lights and 0.998 with a
 lamp 48 units before it. `MoverDecalConsole` at 1024x768, the same door shot
 shut, then opened out of view and shot again: its turned face at 1.005 of
-the original's through `D3DDrv`, which keeps the light it had shut, where the
-build before, building it again where it stood, drew it at 0.41; with
+the original's through `D3DDrv`, which keeps the light it had shut; with
 `FlushOpened`, a `FLUSH` before the opened shot, at 1.009, both engines'
 built again where it stands, 0.033 of white. On 09_NYC_Dockyard each
 turned face keeps the light it had shut, as the original's does, block by
@@ -1460,14 +1457,14 @@ block over the face alone, opened against shut: `DeusExMover91`, its room's
 `TriggerShut`) -- lit throughout, as a `TriggerToggle` light of no
 `ChangeTime` starts at its brightness and one trigger leaves it there, and
 none of them on the turned face's maps --, at 1.000 in both engines (0.996
-to 1.004 a block of 64 pixels), the original's alike at `CacheSizeMegs` 64,
-where the build before, building it again where it stood, drew it at 1.068;
-`DeusExMover90` at 0.995, the original's 0.992 (the build before 0.938). A spotlight's cone is the original's, its cosine `1 − LightCone
+to 1.004 a block of 64 pixels), the original's alike at `CacheSizeMegs` 64;
+`DeusExMover90` at 0.995, the original's 0.992. A spotlight's cone is the
+original's, its cosine `1 − LightCone
 ÷ 256`, its value rounded down, about the light's rotation, a pawn's about
 its view rotation (`LightConsole` with `PawnSpot`, the player's own light a
 spotlight over Liberty Island's dock, its view straight down and its
 rotation level: the pool under it in both engines, at 1.005 of D3DDrv's
-frame, where the light's own rotation aimed it, 0.973), and a light or fog
+frame), and a light or fog
 map lights texel i at its centre, `Pan.X + i × UScale` along U, where both
 engines draw it ([a texel's
 place](https://github.com/JuggyMcNutty/dx-reverse-info/blob/main/render-dll.md#light-maps)):
@@ -1618,8 +1615,7 @@ admin, on a level with `bNoCheating`, has its `RendMap` put back and
 does ([light
 maps](https://github.com/JuggyMcNutty/dx-reverse-info/blob/main/render-dll.md#light-maps)).
 `LightConsole` with `NoLighting` on Liberty Island: Spotlight0's
-world map unlit in both engines, at 1.000 of D3DDrv's frame, where DXEngine
-lit it, 0.395.
+world map unlit in both engines, at 1.000 of D3DDrv's frame.
 
 By choice, a mesh's light fades step once a
 frame, where the original's step at each draw of the mesh, an armed pawn's
@@ -1642,8 +1638,7 @@ plus (127 − its alpha)/127 of what lies under it. `FogTintConsole` in
 02_NYC_Bar, `Light90` turned to brightness 255 and then red: the fog
 bright, then red, in both engines, the fog alone at 1.01 to 1.02 of the
 original's channel by channel, the faint first shot's at 1.2 to 1.4
-(`Baseline`, `fogdelta.py`), where the build before drew none once the
-baseline had zeroed it. By choice,
+(`Baseline`, `fogdelta.py`). By choice,
 the fog map is held in floats, where the original's has seven bits a
 texel, drawn at 2c/255, and its table's steps whole numbers.
 
@@ -1657,7 +1652,8 @@ the Brightness slider raises the picture to 1 / (2.5 × Brightness), as
 `D3DDrv` sets its ramp: the ini's value as read, a `SET`'s as set, then
 held to 0 to 1 by any `SET` of the client, as the original's client is
 (`UClient::PostEditChange`), `GET` and the ini keeping the value set
-(`ChangeConsole`: `Brightness` set to 5, `GET` 5, in both engines); and `Settings.json`'s other gamma mode (XOpenGL's
+(`ChangeConsole`: `Brightness` set to 5, `GET` 5, in both engines); and
+`Settings.json`'s other gamma mode (XOpenGL's
 curve) takes the same product, its `Contrast`, `Saturation` and gamma
 offsets leaving the picture so at their defaults
 ([the keys](ENGINE.md#settings-and-environment)). The shaders take nothing
@@ -1702,9 +1698,9 @@ before the windows are drawn, so the screen flash -- the loading screen's
 dimming, the pain and water tints -- scales it as it scales the world, and the
 windows and the menus' mask (`MaskBackground`) cover it, on the Vulkan, GL
 and D3D11 devices alike (`LoadingConsole` with Bloom on, `bloomlevels.py`:
-UNATCO HQ's SAVING frame at a 99.9th percentile of 30, 292 pixels over 40,
-as with Bloom off, where 96 and 16,443 on the build before; the island's
-LOADING frame 29, as with Bloom off, where 34; alike on Vulkan, GL, GL ES
+UNATCO HQ's SAVING frame at a 99.9th percentile of 30, 292 pixels over
+40, as with Bloom off; the island's LOADING frame 29, as with Bloom off;
+alike on Vulkan, GL, GL ES
 and D3D11 under Wine).
 
 ### Draw order and movers
@@ -1742,12 +1738,11 @@ and one the tracker dropped whole, in solid, is not drawn. So a mover whose
 place lies in another zone than its faces, or a door across two zones, is
 lit by the zone of each part: `GlassConsole` with `GlassName=DeusExMover35`
 on 06_HongKong_WanChai_Street, a door whose faces lie in a zone of ambient
-20 and its place in the LevelInfo's of 0, at 1024x768 the frame at 1.009
-of the original's and from the other side 1.001, where it was 0.931 and
-0.912; with `GlassName=DeusExMover2` on 12_Vandenberg_Cmd, a door across
-its place's zone of ambient 3 and one of 0, the face in the zone of 0 as
-dark as the original's (0.995 of its frame, where the zone of 3 lit it 81
-times as bright), the other face as it was (0.948); `BreakableGlass8` on
+20 and its place in the LevelInfo's of 0, at 1024x768 the frame at 1.009 of
+the original's and from the other side 1.001; with `GlassName=DeusExMover2` on
+12_Vandenberg_Cmd, a door across its place's zone of ambient 3 and one of 0,
+the face in the zone of 0 as dark as the original's (0.995 of its frame), the
+other face as it was (0.948); `BreakableGlass8` on
 03_NYC_Airfield, in one zone, drawn alike before and after. A mover's
 polygon takes its texture's own
 flags with its own, as the original's walk takes the surface the brush
@@ -1854,13 +1849,12 @@ surfaces facing within 45 degrees or so that a grid of `MultiDecalLevel`
 squared lines meets (the line and the direction by reading). On a mover's
 face it keeps the mover's rotation and is based on its owner
 (`MoverDecalConsole`: a `BulletHole` on Liberty Island's `DeusExMover10`
-kept and based on the door, at the same pixels in both engines, where the
-build before refused it). It is drawn 0.75 units off its surface along the
+kept and based on the door, at the same pixels in both engines). It is drawn
+0.75 units off its surface along the
 surface's normal, clipped by the planes through the eye and each edge of
 its surface's polygon, so that on screen it fits the polygon's outline
 (`DecalLiftConsole`: the scorch mark where the original's lies, from 37
-degrees above and turned 25 degrees, where the build before's lay 4 to 5
-pixels lower and 2 to 4 left); on a mover's face clipped to the polygon
+degrees above and turned 25 degrees); on a mover's face clipped to the polygon
 whole, as DXEngine draws it. A save's new tracker makes the movers'
 surfaces anew without their decals, as the original's does. By choice, a
 decal the grid lays on a mover's face keeps that mover's rotation, where the
@@ -1915,13 +1909,13 @@ The shared sine table is the original's, its entries rounded to the
 nearest (read: Fire.dll `0x1050106a`): `SineTableConsole`'s
 `Electricity.Xplsn_EMPG`, its eleven WhirlyThing drops drawing no random
 bytes, after 100 steps matches the texture stepped with the table rounded
-at all of the 7,781 texels where the two tables part (`sinecheck.py`),
-where the build before matched the truncated one at all of them; the
-original's frames match neither's 100 steps. A fire's colour table is made as it loads whatever its
+at all of the 7,781 texels where the two tables part (`sinecheck.py`); the
+original's frames match neither's 100 steps. A fire's colour table is made
+as it loads whatever its
 `RenderHeat`, so that one of 0 cools 15 levels a step, as the original's:
 `FireHeatConsole`'s `SparkFX1` burns yellow and `Spark_Electric` and
-`Wepn_EMPG_SFX` blue in both engines, each tile at 0.94 to 1.05 of
-`D3DDrv`'s brightness, where the build before drew them at 0.39 to 0.64. A fire's `SparksLimit` is held to 4 to 8,192 only where more
+`Wepn_EMPG_SFX` blue in both engines, each tile at 0.94 to 1.05 of `D3DDrv`'s
+brightness. A fire's `SparksLimit` is held to 4 to 8,192 only where more
 sparks were saved than it allows, so that one of 0 leaves the fire no
 sparks, its pass going on; a save writes the placed sparks in the order
 the original's leaves them and drops the ones they let go from the fire
@@ -2184,17 +2178,16 @@ from the original's code:
   whole into an edit field, 256 and 8364 in both engines, the original's
   typed by `xdotool`; U+1F600 two characters; and with a Windows build's
   Win32 window under Wine, `wincheck.exe char` typing e acute, the euro sign
-  and U+1F600 as Windows types them: 233, 8364, 55357 and 56832 in both
-  engines, where the build before took the pair as two U+FFFD). An input
+  and U+1F600 as Windows types them: 233, 8364, 55357 and 56832 in
+  both engines). An input
   method's text is typed as it is committed, its composition the input
   method's own to show, as the original leaves an IME to Windows, whose own
   window shows it and whose `WM_CHAR`s bring the result (WinDrv.dll
   `0x1110b6d0`): the SDL3 window takes SDL's committed text alone, and the
   engine's own Wayland window takes it by text-input-v3 (`TypeConsole`
   under `DXCAP_BACKEND=Wayland` and `SDL3-Wayland`, fcitx5 on sway: `nihao `
-  by pinyin typed as 20320 22909 and `nihongo` by Mozc as 26085 26412 35486,
-  where the Wayland window before typed 6 characters, `nihao `, bugs.md
-  WIN.35). The text windows, the
+  by pinyin typed as 20320 22909 and `nihongo` by Mozc as 26085 26412 35486;
+  bugs.md WIN.35). The text windows, the
   canvas, the GC, a computer's screen, a list's cells and a scripted
   texture take and draw text as 16-bit characters, a font's glyph found on
   its page; one past every page is drawn as nothing and takes no room
@@ -2308,8 +2301,7 @@ from the original's code:
   window's background, stretched or tiled, is put on whole units
   as every tile is, as the original's `DrawIconPattern` puts it (read:
   Extension.dll `0x10028770`; `DrugConsole` full screen at 2560x1440: the
-  drugged view's last column brighter than the four before it, where the
-  build before stretched it evenly).
+  drugged view's last column brighter than the four before it).
 - **The windows** tick by real time since their last tick, not the level's,
   and a held button's first repeat counts what of the frame had gone. Each
   window, shown or not, from the root down, its higher siblings first, does
@@ -2440,7 +2432,7 @@ Differs:
   `SetRawBackground` sets both, no texture and white where an argument is
   left out, as the original's (`RawBackArgsConsole` behind the main menu:
   the raw background white with its colour left out and gone with both, in
-  both engines, where the build before kept the green).
+  both engines).
 - **Full screen as the window loses the focus** is kept, by choice, where
   the original leaves it and minimises; SDL3 minimises a real exclusive mode
   alone, never on Wayland nor in a desktop's full screen.
@@ -2472,8 +2464,8 @@ not read while the window is without the focus, nor the mouse's moves, as
 the original's window takes the pointer's moves only while it holds the
 mouse, which it lets go with the focus (`MouseLookConsole` beside
 `tools/dxcap/focusmouse.py`, the focus on another window and the mouse
-moved over the game's window or outside it: no turn on the X11 and SDL3
-windows, where the SDL3 window's turned by each move over it before). As
+moved over the game's window or outside it: no turn on the
+X11 and SDL3 windows). As
 the focus comes back the
 input is reset again and each key and mouse button the window holds down is
 pressed, a side's own code never (by choice: a key's name, [small](#small)),
@@ -2630,9 +2622,8 @@ the move, which the next read scales by 20 over the tick, 1.2 a count with
 the stock `MouseX=Axis aMouseX Speed=6.0`, the axis named in any case
 (`MouseLookConsole`: 23.0 yaw a `MouseX` count and 23.0 pitch a `MouseY`
 count by `tools/dxcap/timelines/mouse-look.txt`, the original 22.8 and 22.7
-a pixel by `tools/dxcap/mouselook.py`'s uinput mouse, at the stock
-sensitivity and field of view; the build before took each move 16 times and
-scaled only `aMouseX` and `aMouseY` by the tick).
+a pixel by `tools/dxcap/mouselook.py`'s uinput mouse, at the stock sensitivity
+and field of view).
 
 `SETRES` of a windowed size the window cannot take is saved as asked and
 asked again at the next start, never the size the window took, as the
@@ -2647,14 +2638,13 @@ original offers every key
 a window that holds the keyboard keeps no key from the console
 (`KeyOrderConsole` beside `tools/dxcap/focusheld.py`, the main menu up and
 Left Shift and X held: both engines' consoles, in their state `Menuing`, log
-the presses; the build before logged none). A release the console takes
+the presses). A release the console takes
 marks its key up and runs no binding. A mouse's move is the root window's
 pointer's while a window holds the mouse, and its `MouseX` and `MouseY`
 axis events then go to the console alone, which sees each first, the root
 window taking what it leaves, so no view turns under a menu (`KeyOrderConsole`
 beside `tools/dxcap/mouselook.py`, full screen, the main menu up: both
-engines' consoles see the mouse's axes as it moves; the build before saw
-none).
+engines' consoles see the mouse's axes as it moves).
 
 ### The pad
 
@@ -2680,9 +2670,9 @@ original's joystick:
   at twice the frame rate, as it does with DXController's own launcher, which holds the game
   to 120 frames a second, the rate its sticks' defaults are set for, where DXEngine has no
   such limit. So the mod's look is its own at any frame rate (`PadModeConsole` with
-  `tools/dxcap/timelines/pad-mode.txt`: the right stick held 3 s turns the view 1,081,145
-  units at `DXCAP_FPS=60`, 1,084,155 at `120` and 1,085,933 at 660; the build before 540,580,
-  1,084,180 and 5,759,140), and the mod's scripts are given the value as it is. DXEngine's
+  `tools/dxcap/timelines/pad-mode.txt`: the right stick held 3 s turns the view 1,081,145 units at
+  `DXCAP_FPS=60`, 1,084,155 at `120` and 1,085,933 at 660), and the mod's scripts are given the
+  value as it is. DXEngine's
   own pad holds its value x 16 for each read, as much a second at any frame rate.
 - A pad's event goes to the console's `KeyEvent` first, then to the root window, then to the
   binding, as the original's every key does
@@ -2756,10 +2746,9 @@ sounds' mix saturated only as the music is added to it, once
 (`MonoSumConsole` with `DXCAP_INI="Galaxy.GalaxyAudioSubsystem:UseStereo=False
 Galaxy.GalaxyAudioSubsystem:UseSurround=True"`, by `sound.py --onsets`: a
 beep seven-eighths right at -8.0 dB in the original and -8.4 in DXEngine,
-two, three and four of them on one tick at -2.6, -1.8 and -1.4 dB and -2.6,
--1.4 and -1.0, where each side held before the fold gave -4.7, -3.3 and
--2.3; one and two behind at -6.9 and -2.3 dB and -7.1 and -2.0, where they
-cancelled to silence; `MusicConsole` with
+two, three and four of them on one tick at -2.6, -1.8 and -1.4 dB and
+-2.6, -1.4 and -1.0; one and two behind at -6.9 and -2.3 dB and -7.1 and
+-2.0; `MusicConsole` with
 `DXCAP_INI=Galaxy.GalaxyAudioSubsystem:UseStereo=False`, both engines: the
 pair after order 0, a tone hard left and one hard right, -19.7 and -19.3 dB
 in each channel in the original, -19.5 and -18.8 in DXEngine; the stock
@@ -2840,9 +2829,9 @@ engines' runs, where the original's own runs are 79.7% alike. Differs:
   both engines, each tenth of a second's level within 0.1 dB over six turns.
 - A stereo sound plays once, by choice, both its channels at the sound's
   pan, as a mono MP3's ring has it, a WAV of 16-bit samples too, after the
-  ring's 4,096 frames of silence (the harness's `CapStereo` 8,180 output frames
-  after its beep, the original's 8,192 at its 22,050 Hz, where DXEngine
-  played it at once); an 8-bit one from its start. The original's plays its
+  ring's 4,096 frames of silence (the harness's `CapStereo` 8,180 output
+  frames after its beep, the original's 8,192 at its 22,050 Hz); an 8-bit one
+  from its start. The original's plays its
   ring's first 32,768 frames over and over, its lip sync with them, until a
   sound on its slot stops it; a beep its speaker plays with each later line
   goes unheard, and the game crashes at its exit, unloading a sound
@@ -2930,31 +2919,25 @@ the output's format, the music rendered at `OutputRate` as Galaxy mixes it.
 `MusicConsole` with `DXCAP_CONFIG="Songs=DXCapture.CapCommands
 SongSeconds=18"` and `tools/dxcap/commands.py`, both engines: T1F's and
 H1F's vibrato from 396 to 491 Hz, H1F's down first, the lows over order 0 at
-the same times within 0.2 s, where T1F stayed at 441 Hz and H1F went from 418
-to 466 Hz, up first; order 1's bursts 80 and 40 ms apart in turn, where they
-came every 80; order 2's notes silent past each cut and back at the next
-row's volume, where the build before held them through. `MusicConsole` with
-the game's stream at 50% (set back to 100% while it was open): over tone A
-past full scale the peak 0.125 of full scale and 0.129 with the next step's
-beep over it, the original's 0.126 and 0.128, where DXEngine's beep passed
-full scale to 0.192.
-`MusicConsole`, both engines: after the jump from the pair to
-the empty order 1 silence in both, where playing the song to it brought
-back tone A at -16.5 dB; tone A on eight channels in phase at full scale in
-35.2% of the samples in the original and 32.0% in DXEngine, the beep over it
--12.7 dB in the original and -12.6 in DXEngine; the pair centred by order 11,
-then after the song's loop the right tone 21.1 dB under in the left channel
-in both, where it stayed centred; from tone A in a row of 2.42 s, the jump to
-tone B's order silent 1.42 s in the original and 1.43 in DXEngine, where B
-followed at once, and the one from B to order 0 2.28 and 2.28,
-`SongSection` the order before each until then, 1
-and 255, in both, where it was the order at once; the pair on the header's
-surround channel and on XB4: the 551.25 Hz tone 4.77 dB louder in the left
-channel than in the right and the 882 Hz one 4.77 dB louder in the right,
-each right side inverted, in both, where each was centred. With
+the same times within 0.2 s; order 1's bursts 80 and 40 ms apart in turn;
+order 2's notes silent past each cut and back at the next row's volume.
+`MusicConsole` with the game's stream at 50% (set back to 100% while it was
+open): over tone A past full scale the peak 0.125 of full scale and 0.129 with
+the next step's beep over it, the original's 0.126 and 0.128. `MusicConsole`,
+both engines: after the jump from the pair to the empty order 1 silence in
+both; tone A on eight channels in phase at full scale in 35.2% of the samples
+in the original and 32.0% in DXEngine, the beep over it -12.7 dB in the
+original and -12.6 in DXEngine; the pair centred by order 11, then after the
+song's loop the right tone 21.1 dB under in the left channel in both; from
+tone A in a row of 2.42 s, the jump to tone B's order silent 1.42 s in the
+original and 1.43 in DXEngine, and the one from B to order 0 2.28 and 2.28,
+`SongSection` the order before each until then, 1 and 255, in both; the pair
+on the header's surround channel and on XB4: the 551.25 Hz tone 4.77 dB louder
+in the left channel than in the right and the 882 Hz one 4.77 dB louder in the
+right, each right side inverted, in both. With
 `DXCAP_CONFIG="Songs=LibertyIsland_Music.LibertyIsland_Music SongSeconds=150"`
 and `sound.py --music --from 138`, LibertyIsland after its loop to order 0:
-its side 0.05 dB from the original's, 3.36 before. A section past the last
+its side 0.05 dB from the original's. A section past the last
 order is refused with Galaxy's log line and the song plays on, by choice,
 where Galaxy's silences the voices all the same and plays on at the next
 order as the row ends, a glitch.
@@ -3348,7 +3331,8 @@ Every other native the scripted runs compare matches the original
   `Normal` worked out as the original's x87 does, in its order -- `VSize`'s
   squares and `Dot`'s products Z's and Y's first, then X's, `Normal`'s X's
   first, `Lerp` (B − A) × Alpha + A -- at its precision in that tick, stored
-  once as a float, `VSize`'s and `Normal`'s sums as a double for the root; a rotator times or over a float each angle by
+  once as a float, `VSize`'s and `Normal`'s sums as a double for the root; a
+  rotator times or over a float each angle by
   `_ftol` of the angle times the float, or times one over it, at that
   precision (`SweepVmConsole`'s mantissas alike in both ticks, `Normal`'s
   apart in two of three at 24 bits from a double's; rot(10, 20,
@@ -3582,8 +3566,7 @@ it. `GarbageConsole` and `DeleteConsole` run both engines. Differs by choice:
   `DeusExLevelInfo` in its object list (DeusEx.dll `0x100120a0`), which a
   level kept so can be: with the menu map's `LevelInfo` held, its browses
   from Liberty Island and UNATCO HQ read the menu's -2 and empty `Current`
-  as for a new mission, where DXEngine's read the level's own
-  (`URLEdgesConsole` with `Short` and `Hold`).
+  as for a new mission (`URLEdgesConsole` with `Short` and `Hold`).
 - **Code is never freed**, where the original's frees a script class nothing
   uses and loads it again when asked for.
 
@@ -3642,14 +3625,13 @@ on. `foreach AllObjects` walks the objects by their slots in an object table
 kept as the original's ([objects and memory](ENGINE.md#objects-and-memory)),
 a destroyed window's and a deleted object's slot let go at once, so it
 finds neither, as the original's (`WindowChurnConsole`: 65 windows found
-after 3,000 made and destroyed in both engines, 3,065 in DXEngine's
-before). A map's collection comes within its load, before its game, its
+after 3,000 made and destroyed in both engines). A map's collection comes
+within its load, before its game, its
 `BeginPlay` and its player's login, as the original's `LoadMap` collects
 ([when](ENGINE.md#objects-and-memory)), so what they make takes the slots it
 freed, the last freed first, as in the original (`LogoConsole` from the menu
 map: the quotes window's ten logos `SpinningLogoWindow0` to `9` in both
-engines, `2`, `1`, `0`, then `3` to `9` in DXEngine's when its collection came
-after the map's start).
+engines).
 
 **`Object.CriticalDelete` 751** (20 call sites). The original frees the
 object at once, whatever still refers to it
@@ -3691,8 +3673,7 @@ console's own enum naming 0xF2 `UnknownF2`). A move
 of a window is no resize, as the original's takes `WM_SIZE` alone: the X11
 window's, as the SDL windows', sets no mode again, a console `LODBIAS` kept
 (a run on Liberty Island, the window moved twice by `xdotool windowmove`:
-its size taken once, at its start, where the build before took it 11 times
-and set the mode again).
+its size taken once, at its start).
 
 ## Small
 
@@ -3833,7 +3814,8 @@ and set the mode again).
   `ramp` seconds held, so that a tap turns the view a little and a hold
   fast, as DXLauncher's d-pad layouts for a device without sticks bind it
   (`JoyPovLeft=Axis aBaseX Speed=-180 Ramp=0.5 RampFrom=0.2`: some 25 to 125
-  degrees a second; `PadShiftConsole` with `pad-shift.txt`). A `Button` naming a property the pawn lacks, or an
+  degrees a second; `PadShiftConsole` with `pad-shift.txt`). A `Button` naming
+  a property the pawn lacks, or an
   `Axis` naming no float of it, is the original's "Bad Button command" or
   "Bad Axis command", logged and left alone, on the press, at each read
   while the key is held and on the release, as the original's input runs
@@ -3883,8 +3865,9 @@ and set the mode again).
   ([the keys](https://github.com/JuggyMcNutty/dx-reverse-info/blob/main/windrv-dll.md#the-keys)):
   none opens in a menu or with the console typing (a Windows build under
   Wine: Alt+Space's X key events to the game's window in play open Windows'
-  window menu, where none opened before; `alt-space.txt`: Alt+Space typed
-  into the console its space, F4 with Alt pressed and nothing closed). By choice: no other character typed with Alt
+  window menu; `alt-space.txt`: Alt+Space typed
+  into the console its space, F4 with Alt pressed and nothing closed). By
+  choice: no other character typed with Alt
   reaches Windows, where the original's Alt+Enter and a letter its game
   leaves do, and Windows beeps; full screen the window has no menu, where
   the original's keeps its own and opens it over the game; Alt+Tab,
@@ -3904,7 +3887,7 @@ and set the mode again).
   the window never left maximized (`PadConsole`, the window maximized from
   outside through the window manager: DXEngine's X11 and SDL3 windows and a
   Windows build's under Wine full screen, the root window at full screen's
-  size, and toggled back at the window's size, where each was maximized; the
+  size, and toggled back at the window's size; the
   original's log the maximize's `WM_SYSCOMMAND` calling `ToggleFullscreen`,
   `AttemptFullscreen`, its OpenGL renderer then failing to start again
   under Wine). On Windows the window takes it before Windows maximizes the
@@ -3937,8 +3920,8 @@ and set the mode again).
   is (`WordOrderConsole`, the original through `D3DDrv`: every word's
   exec function called in both engines but `GetRes`, which neither calls,
   `getres` giving the device's sizes, the window not toggled, the root
-  1280x720 before and after in the original's, 960x720 in DXEngine's, where
-  DXEngine's window had taken the words and gone full screen). No stock
+  1280x720 before and after in the original's, 960x720
+  in DXEngine's). No stock
   exec function shares one.
   The render device's words are taken before the exec functions, as the
   original's device takes them
@@ -3954,11 +3937,12 @@ and set the mode again).
   `BRIGHTNESS`, an engine word, steps the brightness a tenth up, from 0.9
   back to 0, flushes the render device and saves the client's config, and
   sends the player `Brightness level <n>/10`, as the original's client
-  does (`UClient::Exec`, Engine.dll `0x10375966`; `RenderWordsConsole`, the original through `D3DDrv` and DXEngine on
+  does (`UClient::Exec`, Engine.dll `0x10375966`; `RenderWordsConsole`, the
+  original through `D3DDrv` and DXEngine on
   each device: the same answers in both, the planks before the view losing
   their detail under the bias and getting it back after full screen and
-  back, the brightness 0.6, 0.7, 0.8; where the build before took none of
-  the words). On Vulkan the bias is held within the GPU's
+  back, the brightness 0.6, 0.7, 0.8). On Vulkan the bias
+  is held within the GPU's
   `maxSamplerLodBias`, which no sampler may pass; on GL ES, whose scene
   shader holds it, within 16 either way, and one that is no number left out.
 - **The window's least size** is the original's 640x480 as it is dragged
@@ -3967,7 +3951,7 @@ and set the mode again).
   where the desktop draws the frame, the window's own area, by choice
   (`maximize.py --size 320x240` beside a run: DXEngine's X11, SDL3 and SDL2
   windows held at 640x480, its Windows build under Wine at 632x446 as the
-  original's, where they went to 320x240). A size the window is given in
+  original's). A size the window is given in
   a window, a drag of its frame or the window manager's, is the client's
   windowed size, its width made even -- one more where it is odd, the
   window sized to it --, saved to the ini at once with the client's config,
@@ -3979,8 +3963,7 @@ and set the mode again).
   (`WindowSizeConsole` beside `maximize.py --size 1001x701`: the
   original's window and DXEngine's X11, SDL3 and SDL2 windows each at
   1002x701 after the drag and after the way back from full screen, and
-  1002x701 in the ini after a kill, where DXEngine's went back to
-  1280x720). A size of nothing, a
+  1002x701 in the ini after a kill). A size of nothing, a
   window minimized, is not kept, as the original's.
 - **The mouse held in play** by the Win32 window, as the original's viewport
   holds it while its window has the focus
@@ -3990,20 +3973,20 @@ and set the mode again).
   full screen; let go and put back where it was as the focus goes, and taken
   again as it comes back (`wincheck.exe clip` beside `WheelConsole` in play
   on Liberty Island, a Windows build's Win32 window under Wine: the clip the
-  client rectangle, (4, 30) to (1284, 750), and the capture the window's in
-  both engines, where the build before left the whole screen and captured
-  nothing). While the window's menu is open (Alt+Space) the window takes no
+  client rectangle, (4, 30) to (1284, 750), and the capture the
+  window's in both engines). While the window's menu is open
+  (Alt+Space) the window takes no
   mouse move, as the original's, so the view does not turn by the moves made
   in it as it closes (by reading: WinDrv.dll `0x1110b626`, `0x1110b70c`,
   `0x1110b351`). A wheel message of no delta presses nothing, as the
   original's (`wincheck.exe wheel` of 0 and then of 120 beside
-  `WheelConsole`: nothing, then `MouseW` 120 and `MouseWheelUp`, in both
-  engines, where the build before pressed `MouseWheelUp` for each). The
+  `WheelConsole`: nothing, then `MouseW` 120 and
+  `MouseWheelUp`, in both engines). The
   screen saver and the display's power-down are refused in a window and full
   screen, each logged as the original's logs it, `Received SC_SCREENSAVE` and
   `Received SC_MONITORPOWER` (`wincheck.exe syscmd`: the lines in both
-  engines' logs, by the Win32 window and by SDL3's on Windows, none in the
-  build before's). By choice, the Win32 window keeps the display on while it
+  engines' logs, by the Win32 window and by SDL3's on Windows). By choice, the
+  Win32 window keeps the display on while it
   is open, as SDL3's does, and takes a mouse button's release while its menu
   is open, where the original's drops it. The windowed sizes Screen
   Resolution offers are those of the display the window is on, by that
@@ -4136,14 +4119,13 @@ acceleration points out of; a step's hit is its new floor, a ceiling a
 wall (`SpiderConsole` on UNATCO HQ: the climber up the wall
 stopped by the ceiling at 714.30, its floor the wall's, the one let go
 falling and walking off at 21.7 a second, the walker taking the wall it
-met, each alike in both engines to a hundredth but the walk-off's speed,
-where none moved before). `PickWallAdjust`, which no
+met, each alike in both engines to a hundredth but the walk-off's speed).
+`PickWallAdjust`, which no
 stock script calls, is the original's (`0x103c4150`): a jump, or a step
 aside, up or down that becomes the `Destination`, each tested against the
 world and movers (`PickWallConsole` on UNATCO HQ with `Reach=1500`: a
 walker before a tall face refused, a flier sent over it to the same
-`Destination` and refused under it, in both engines, where DXEngine's
-walker had jumped).
+`Destination` and refused under it, in both engines).
 
 The renderer's words are the original's (`URender::Exec`, Render.dll
 `0x10b147b0`): `STAT` toggles its panels a word in their order, `stat fps`
@@ -4198,7 +4180,7 @@ it is flushed (`ViewWordsConsole` shot 7 on Liberty Island: the panels' lines an
 in both engines, `ZONE`'s and `OCCLUSION`'s level counts alike, 18 zones and
 53,872 nodes; `NetStatsJoinConsole` against the original's server: `NET`'s
 panel and the log's header and lines a period as the original's client draws
-and logs them against DXEngine's; the build before drew the FPS line alone).
+and logs them against DXEngine's).
 By choice, the software device draws D3DDrv's line of its own figures and
 its stages, where SoftDrv's says "No stats available". By choice, `STAT
 RENDER` toggles a panel of DXEngine's own at the screen's right, where the
@@ -4226,7 +4208,8 @@ both engines); `GTIME`'s
 line to the log; `MEM`, whose allocator dump the game's build leaves out;
 `OBJ MARK` and `MARKCHECK` to the log, each object marked by its flag as the
 original's `RF_Marked` and listed in the object table's order, `OBJ
-CLASSES`'s tree and `OBJ LIST`'s tables, of DXEngine's own objects; `CRACKURL`'s parts of a URL, its `String`
+CLASSES`'s tree and `OBJ LIST`'s tables, of DXEngine's own objects;
+`CRACKURL`'s parts of a URL, its `String`
 line too, where the original's faults there, and "BAD URL"; a server's or
 client's `SOCKETS`; the viewport's `SHOWALL`, `SHOWACTORS`, `HIDEACTORS`,
 `INJECT` and `REPORT`, the report into the clipboard; a dedicated server's
@@ -4237,8 +4220,8 @@ the frame as the original's render takes them while the player's
 no sprite, mesh or render iterator drawn, no moving light lighting the world
 or its fog, no mover filed again, the movers filed drawn where they were,
 the level's own polygons as ever (`ViewWordsConsole` on Liberty Island: the
-statue, the bottles and the bin gone from the frame in both engines, the
-build before drawing them). The words that list the original's own tables
+statue, the bottles and the bin gone from the frame in both engines). The
+words that list the original's own tables
 list DXEngine's counterparts, in the original's forms (`EngineWordsConsole`
 from the menu map: every word answered in the original's form, `OBJ HASH`'s
 whole line alike): `CONFIGHASH` the config files DXEngine holds,
@@ -4320,8 +4303,8 @@ alike in both engines; `NoneConsole` and `DestroyConsole` alike). Nor does a
 server's first bunch of such an actor carry a tag, which Deus Ex
 replicates, so a client runs the `PostNetBeginPlay` of none whose values
 are its class's but for its place (`ViewsServer`'s marker, dedicated, with
-`ViewsJoinConsole`: no arrival on either engine's client of DXEngine's
-server, as on DXEngine's of the original's, where both ran it before).
+`ViewsJoinConsole`: no arrival on either engine's client of DXEngine's server,
+as on DXEngine's of the original's).
 
 ## The command line
 
@@ -4384,8 +4367,8 @@ What DXEngine does with each:
   file cut short within its header is fatal in both, as the original's
   reader stops there (`LocalMapConsole` with `tools/dxcap/badpackage.py`'s
   files: `BadMap.dx` starting on `Dx.Dx`, `?loadgame=9` on `DX.dx`, each
-  logged alike, and the file cut at 40 bytes fatal, in both engines, where
-  DXEngine's start had ended at once). The original's start then fails
+  logged alike, and the file cut at 40 bytes fatal, in both engines). The
+  original's start then fails
   in `DeusExRootWindow.InitWindow`, `GlobalSetProperty` critical, a crash
   DXEngine does not copy. The start
   empties `Current`, as the original's first browse does from the Entry
@@ -4719,7 +4702,8 @@ A mod with none gets the original's loader and natives:
   mips and adds DXT1 ones of 1,024 a side, which DXEngine draws, where the
   original's OpenGL and D3D devices drew the stock ones (GMDX's Liberty
   Island, `ModStartConsole` on its DXLauncher profile: the pier's planks
-  sharp and brown in DXEngine's, grey and soft in the original's); a format past those, which no Deus Ex
+  sharp and brown in DXEngine's, grey and soft in the original's); a format
+  past those, which no Deus Ex
   package has (a UT 469 one), is drawn white, with a line in the log. By
   choice, the original crashing there: `D3DDrv` draws P8, RGBA7 and DXT1
   alone, and any other format, `RGB16`, `RGB8` and `RGBA8` too, stops the
@@ -4807,9 +4791,9 @@ A mod with none gets the original's loader and natives:
   with black, a compressed one not: on every device a texture whose top
   mip is short of its bytes draws white, and on the GPU devices a short
   mip below it draws black, none read past (`ShortMipConsole` in an
-  AddressSanitizer build on GL and GL ES, S3TC on and hidden: the short
-  top mip white, the short lower one black, where the build before read
-  past both), and a texture past GL's largest size draws white, as on the
+  AddressSanitizer build on GL and GL ES, S3TC on and hidden: the short top
+  mip white, the short lower one black), and a texture past GL's largest size
+  draws white, as on the
   Vulkan device; a map whose surfaces or nodes point outside
   its arrays -- a
   node's links, zones, surface, render bound, vertices and their points, and
@@ -4823,7 +4807,8 @@ A mod with none gets the original's loader and natives:
   whose bits are not its size's is none, every stock texture's size a power
   of two and its `UBits` its width's; a fire's `SparksLimit` past 1,048,576
   is held there, where
-  the original's makes room for any; a scripted texture drawn from outside its source wraps, and one drawn with a
+  the original's makes room for any; a scripted texture drawn from outside its
+  source wraps, and one drawn with a
   size of 0 or a float that is no number draws nothing; an animation chain
   that never comes back ends at 2,048 textures; a struct property with no
   struct or a dynamic array with no inner is refused; an import whose outers never
@@ -4884,8 +4869,7 @@ A mod with none gets the original's loader and natives:
   Windows, and opened again before any `Close` stays so, no error logged and
   no `Opened`, as the original's under Wine (Deus Ex Randomizer's Crowd
   Control link, which opens every 6 s to a client that is not there: nothing
-  logged in either, where DXEngine's logged an error, an `Opened` and a
-  `Closed` each time; bugs.md NET.52).
+  logged in either; bugs.md NET.52).
 - **`ScriptedTexture.ReplaceTexture`**, which no stock script calls, takes
   a texture of the scripted texture's USize and VSize, steps it to now, as
   the original's Update does, and copies its current frame's top mip over
@@ -4957,8 +4941,8 @@ A mod with none gets the original's loader and natives:
   ([configuration](https://github.com/JuggyMcNutty/dx-reverse-info/blob/main/core-dll.md#configuration)),
   and every ini at a clean exit: a setting changed in play outlives a crash
   or a kill (`IniFlushConsole` with `DXCAP_KILL=1`: `CacheSizeMegs=7`, `Name=DXFlushName`
-  and `MouseSensitivity=3.75` in the inis after the kill in both engines,
-  where DXEngine's kept none). A run begun with no engine ini puts the client's and the
+  and `MouseSensitivity=3.75` in the inis after the kill in both engines). A
+  run begun with no engine ini puts the client's and the
   devices' settings into the system ini before its first write, as at the
   exit. The original rewrites each file
   whole, CR LF, comments gone (`ConfigConsole`: a class's own
@@ -5055,8 +5039,8 @@ one pass, and not panned with the surface, at its own scale
 the macro texture of the surface's texture's current frame, or of the
 Matrix cheat's Sprite, as it is, as `Render.dll` hands it over
 (`LightConsole` with `Macro` and `Matrix`, the world map drawn in the light
-icon, which has none: no macro texture in either engine, at 1.001 of
-D3DDrv's frame, where an empty one was passed, 1.62).
+icon, which has none: no macro texture in either engine, at
+1.001 of D3DDrv's frame).
 `LightConsole` with `Macro`, Liberty Island's `Spotlight0` on a world map
 given itself as its macro texture, has the GL and Vulkan devices' frames at
 1.00 of `D3DDrv`'s (`NoDetail`): in blocks of 16 pixels inside the map's
@@ -5065,12 +5049,11 @@ D3D11 device draws it as the Vulkan device does, and its detail textures in
 `D3DDrv`'s three bands, its blends clamped at 1 in ten-bit buffers, a mover's
 surfaces a step in the depth and the frame at the render scale, under Wine
 through DXVK against the Vulkan device on Linux: `DetailConsole` (`detail.py`'s
-bands within 0.0002 of the Vulkan device's at every height, none failed, where
-the build before failed 11; its first shot within a level of the Vulkan
-device's, where 64% of the pixels lay up to 11 levels off), `DrugConsole` with
+bands within 0.0002 of the Vulkan device's at every height, none failed; its
+first shot within a level of the Vulkan device's), `DrugConsole` with
 `HudWindows` (the HUD over `DrunkFX` within a level of the Vulkan device's),
 `ShortMipConsole` (a 2x2 DXT1 texture over a blue 1x1 mip drawn red from its
-top level, as on Vulkan, where the build before blended in the blue),
+top level, as on Vulkan),
 `ProveConsole` with `RenderScale` 0.5 (a shot of 640x360 at a window of
 1280x720); the mover's depth step and the fallback swap chain by reading.
 
@@ -5156,8 +5139,7 @@ joining and playing, listen and dedicated servers, replication with the
 original's native lists, a simulated proxy's `Physics`, `Acceleration` and
 `bBounce` in its first bunch alone whatever its `bSimFall` (`SimFallServer`:
 each engine's server's change of a `CapSimFall`'s `Physics` every 2 s sent
-the other's client never, its first bunch's alone, where a DXEngine server
-before the fix sent every change), what each client
+the other's client never, its first bunch's alone), what each client
 is sent picked from where its view is and, every other tick, from where it
 will be 0.9 s or 0.4 s on, short of the world past the nodes that do not
 block sight (read: Engine.dll `0x10362f04`, `0x103a37d8`), a struct's
@@ -5198,9 +5180,9 @@ tween rate and last frame each the 16-bit number sent times the double
 0.0001, 0.0002, 0.001 and 0.0001, rounded once to a float, and a mover's
 alpha and rate the number times the double 0.01 (`UnpackServeConsole`
 with `UnpackJoinConsole`: each value of the first two stages the original
-client's to the bit, an original server's to DXEngine's client and
-DXEngine's server's to the original's, where DXEngine's client was a float
-step off each; the third stage's alike in all). The rate it asks of a server is 20,000 where the ini holds the
+client's to the bit, an original server's to DXEngine's client and DXEngine's
+server's to the original's; the third stage's alike in all). The rate it asks
+of a server is 20,000 where the ini holds the
 game's stock 2,600 or none, by choice: set at the start as a `SET` sets it,
 the ini, `Engine.Player`'s defaults and the viewport, so a mod's player that
 sets its net speed from it once in asks the same (MTL's `MTLPlayer`); a net
@@ -5248,7 +5230,8 @@ client: the connection closed, the client back on Entry by
   looked up on a thread, the game going on; the socket reads each datagram
   waiting, of up to 576 bytes, a longer one or any failure but nothing
   waiting, a reset among them, ending the tick's reading, the run's first
-  logged (read: IpDrv.dll `0x1070a440`); a pawn's `GETPING` and `GETLOSS` ask its own player, as the original's:
+  logged (read: IpDrv.dll `0x1070a440`); a pawn's `GETPING` and `GETLOSS` ask
+  its own player, as the original's:
   on a server a remote player's connection answers its lag of the last
   second in ms -- the mean of its acks' round trips less half the
   connection's last frame time on the machine's clock, 9999 s until the
@@ -5257,8 +5240,8 @@ client: the connection closed, the client back on Entry by
   clock's whole count since the machine started, so the first second's lag
   is below 0 on a machine up more than twice 9999 s (read: Engine.dll
   `0x10403240`, `0x10404dc6`, `0x10404bb8`, `0x104015f8`; `AlertServer`,
-  each engine the server: ` 9999000` as the player joins, then below 0,
-  where the build before answered ` 1000`, then some ` 500000`) -- and its
+  each engine the server: ` 9999000` as the player joins,
+  then below 0) -- and its
   incoming packet loss in percent, each after a blank, which the player's
   replication info takes for the scoreboard's ping and a server's GameSpy
   answers, and a local player's viewport `0` and no `GETLOSS`
@@ -5268,8 +5251,7 @@ client: the connection closed, the client back on Entry by
   `bBadConnectionAlert`, which no stock script reads, by the original's test
   (read: `0x10404e1c`): off from the player's first half second in the game
   on a machine up more than twice 9999 s, in both engines (`AlertServer`,
-  each engine the server, the machine up 12 hours; the build before had it
-  on for the first second).
+  each engine the server, the machine up 12 hours).
 - **Connections that wait for a player**: a server's connection whose client
   has not answered the challenge goes after 30 s with nothing from it, and
   a new source is let go while 256 connections have no player yet, or 32 of
@@ -5389,8 +5371,7 @@ As in the original:
   (`EntryConsole`: markers spawned into Entry from Liberty Island, as the
   game's server lists spawn their links there, and moved, alike in both
   engines). A level's LevelInfo is in its own zone, in no leaf and zone 0,
-  wherever it stands, as the original's `SetActorZone` puts it, where
-  DXEngine found it by its place (Entry's in zone 1, leaf 4).
+  wherever it stands, as the original's `SetActorZone` puts it.
 - A client replicates its own player's pawn to the server each tick, before
   its packets go (`ULevel::TickNetClient`): the values the script classes'
   statements send from a client, and of the engine classes' native lists
@@ -5673,8 +5654,8 @@ player's words run the game's exec functions of their names, `DxWho`'s
 executor None and the player, the remote player's `SAY` its own, and
 `KEYNAME` and the colour depths answer nothing, alike in both engines; the
 joining player's root window's three loops over the key names,
-`ConditionalBindMultiplayerKeys`' among them, run `KeyName` 767 times on
-each engine's server, none on the build before's). A dedicated server says an actor's `SAY` to
+`ConditionalBindMultiplayerKeys`' among them, run `KeyName` 767 times on each
+engine's server). A dedicated server says an actor's `SAY` to
 every player with a beep, and answers `GETCURRENTTICKRATE`, the frames it
 last counted in a second, and `GETMAXTICKRATE` (`WordsServer`: `CapHearer`
 hears the say, beep True, and the rates some 20, in both engines). A
@@ -5686,8 +5667,8 @@ ignored, so an operator can `say`, `servertravel` and `exit`, on Windows
 from a pipe or a file the engine is given ([running
 it](ENGINE.md#running-it); `TypedServer` fed `SAY`, a word nothing takes,
 `GETMAXTICKRATE`, `SERVERTRAVEL` and `EXIT`: the say heard with its beep,
-"Unrecognized command", "20.000000", the next map's start and "Closing by
-request" in its log, none of them in the build before's).
+"Unrecognized command", "20.000000", the next map's start and "Closing
+by request" in its log).
 By choice, PlayerPawn's clipboard natives on a dedicated server, which has
 no window, hold the text in the engine, a copy pasted back, where the
 original's reach the system's clipboard; an object
@@ -5716,8 +5697,7 @@ on Liberty Island, each engine playing the other's file: the player's place
 and view each half second the recording's, an autonomous proxy
 `DeusExPlayer`, the Entry level at the end, alike; `tools/dxcap/demdump.py`:
 the two files' 44 `USES`, `WELCOME`, `DYNAMICRATE` and `STATICRATE` lines the
-same, 714 and 716 actor channels opened; the build before, "Demo playback
-failed").
+same, 714 and 716 actor channels opened).
 Where the original's ends the game, DXEngine's goes on, logged: a spectator
 class not to be had -- the stock ini's `UnrealShare.UnrealSpectator`, which
 Deus Ex has not, for any third person's view, a server's demo's among them:

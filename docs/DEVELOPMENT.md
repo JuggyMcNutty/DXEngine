@@ -41,6 +41,7 @@ tools/dxcap.sh dxe <console> <map> [<secs>]   # DXEngine, straight into <map> or
 tools/dxcap.sh original <console> [<secs>]    # the original, from its menu map (or DXCAP_START's URL)
 tools/dxcap.sh live <address> [<secs>]        # DXEngine on a live server (below)
 tools/dxcap.sh dedicated <original|dxe> <actor> <map> [<secs>]  # either engine as a dedicated server
+tools/dxcap/vfb.sh <file of runs>             # several runs in a row on an Xvfb of their own (the display, below)
 ```
 
 A run stops after `<secs>`, 120 by default. `prove` fails on an unclean exit or a missing or
@@ -53,20 +54,21 @@ are gone.
   the original's launcher then opens its first-run wizard), 333networks' master server for the
   Join Internet screen (the game names GameSpy's, which is closed), no uplink, `OpenGLDrv` for
   the original and `D3DDrv` for DXEngine, whose device is the settings file's, never a game
-  ini's `SoftDrv` ([which device draws](ENGINE.md#rendering)). Both engines take the game's
+  ini's `SoftDrv` ([which device draws](ENGINE.md#which-device-draws)). Both engines take the game's
   settings from it; the game's inis are never written.
 - **`Settings.json`.** DXEngine's device and its settings
   ([the keys](ENGINE.md#settings-and-environment)) come from
   `~/.config/DXEngine/Settings.json` (a Windows build's, the prefix's `%LOCALAPPDATA%\DXEngine`),
   an input of every dxe run that no run's ini changes, or from the file `DXCAP_SETTINGS` names.
-  Without one DXEngine runs on Vulkan with 4x MSAA and its shots gamma-corrected, which
-  `shots.py` would correct again: give a run one. `tools/dxcap` has one for each device a run
-  compares, each without MSAA or vsync: `perf-settings.json` (GL), `gles-settings.json` (the GL
-  device on an ES context, as the Smart Pro draws), `vulkan-settings.json`,
-  `software-settings.json`, and Mesa's CPU drivers' (`CPUDriver`), `lavapipe-settings.json` and
-  `llvmpipe-settings.json`; and two on Vulkan with the pad read (`Gamepad.Enabled`):
-  `pad-settings.json`, DXEngine's own pad, and `dxcontroller-settings.json`, the pad's
-  DXController mode ([the pad](ENGINE.md#the-pads-dxcontroller-mode)).
+  - Without one DXEngine runs on Vulkan with 4x MSAA and its shots gamma-corrected, which
+    `shots.py` would correct again: give a run one.
+  - `tools/dxcap` has one for each device a run compares, each without MSAA or vsync:
+    `perf-settings.json` (GL), `gles-settings.json` (the GL device on an ES context, as the
+    Smart Pro draws), `vulkan-settings.json`, `software-settings.json`, and Mesa's CPU drivers'
+    (`CPUDriver`), `lavapipe-settings.json` and `llvmpipe-settings.json`.
+  - Two more are on Vulkan with the pad read (`Gamepad.Enabled`): `pad-settings.json`,
+    DXEngine's own pad, and `dxcontroller-settings.json`, the pad's DXController mode
+    ([the pad](ENGINE.md#the-pads-dxcontroller-mode)).
 - **Results.** A run's log (`engine.log` or `DeusEx.log`), shots and recording land in
   `build/dxcap/runs/<engine>-<console>-<date>-<time>/`.
 
@@ -90,7 +92,6 @@ are gone.
 | `DXCAP_STDIN=<script>` | what the script prints, as it runs, a dxe run's standard input, a background job's `/dev/null` otherwise: a dedicated server's typed lines (`TypedServer` with `tools/dxcap/typedlines.sh`) |
 | `DXCAP_INI_CASE=1` | the run's `INI=` and `USERINI=` with their names in capitals, the files on disk as they are: on the original's command line, and on DXEngine's by `--cmdline` ([the command line](NATIVES.md#the-command-line)) |
 | `DXCAP_READONLY=1` | the run's two inis read-only once made, every write bit off (`chmod a-w`), so that the original's open for writing is refused under Wine as on Windows: their SHA-256 sums before and after the run in its `readonly-before.txt` and `readonly-after.txt`, the same when neither was written (`ReadOnlyConsole`); the owner's write bit back after the run |
-| `IniFlushConsole` | both | with `DXCAP_KILL=1`, from wherever the run starts: the player's `Name` changed by `UpdateURL`, which saves nothing, then `set Engine CacheSizeMegs 7` and the player's `MouseSensitivity` 3.75 saved, then nothing until the run is killed | `DXFLUSH:` | `CacheSizeMegs`, the user ini's `[DefaultPlayer]` `Name` and `MouseSensitivity` in the run's `ini-after.ini` and `userini-after.ini`, both engines, run for 12 s (bugs.md ENG.27) |
 | `DXCAP_KILL=1` | an original run ended at its time limit by a kill, not `taskkill`'s close, so the run shows what the game wrote before any exit (a dxe run is always killed at its limit); either run's two inis, as it left them, in its `ini-after.ini` and `userini-after.ini`. A killed original run has no log: the game writes it only as it exits |
 | `DXCAP_MISSION_MAP=<map>` | the map a run's console travels to, its `TargetMap` (`MissionConsole`'s, `StaticConsole`'s, `WadeConsole`'s, `ScreenConsole`'s, `PerfConsole`'s and `PerfTurnConsole`'s, `FarConsole`'s, `EndgameConsole`'s, `VisibleConsole`'s, `MoverConsole`'s, `MoverLightConsole`'s, `GlowConsole`'s, `FogConsole`'s, `LightConsole`'s, `GlassConsole`'s, `DebrisConsole`'s, `FlushConsole`'s, `WallConsole`'s, `MirrorConsole`'s, `BackFaceConsole`'s, `DoorConsole`'s, `OpeningConsole`'s, `PanConsole`'s, `MatrixConsole`'s, `IntroDoorConsole`'s, `LiftReachConsole`'s, `LadderConsole`'s, `LineEdgeConsole`'s, `NothingMoveConsole`'s, `ClientOnlyConsole`'s, `SpiderConsole`'s, `PickWallConsole`'s, `MoverDecalConsole`'s, `EncroachMoverConsole`'s, `EventRingConsole`'s, `PostScaleConsole`'s, `MirrorMoverConsole`'s, `DoorHideConsole`'s, `DecalLiftConsole`'s, `DecalSeenConsole`'s, `ProxyWallConsole`'s, `HashOrderConsole`'s, `FiledPlaneConsole`'s, `LightTreeConsole`'s, `EventEdgesConsole`'s, `FogTintConsole`'s, `LightPickConsole`'s, `NearProxyConsole`'s): an original run starts at its menu map, a dxe run at the map it is given |
 | `DXCAP_START=<url>` | an original run started there, not at its menu map: its command line's first word, with `-hax0r` ([running the original](#running-the-original)); `?loadgame=9` for `StartConsole`, and for `CensusConsole` with `Load=False` |
@@ -170,6 +171,7 @@ launcher's part, which DXEngine leaves to the launchers.
 | `FullscreenConsole` | dxe | the window full screen and back by `togglefullscreen`, a shot in each with the root's size: the device's frame at each size | `DXFULL:` | `shots.py` |
 | `EndFullscreenConsole` | both | the console's `endfullscreen`, then `togglefullscreen`, then `endfullscreen` again: the root's size before each and after the last | `DXENDFULL:` | each engine's `EndFullscreen` and `AttemptFullscreen` lines in order and the window back at its size, the root's sizes each engine's (DXEngine's 4:3), in a 1280x720 window, the original with `DXCAP_RENDERER=D3D`, with `DXCAP_INI="WinDrv.WindowsClient:FullscreenViewportX=2560 WinDrv.WindowsClient:FullscreenViewportY=1440"`, full screen at the display's size (bugs.md WIN.17) |
 | `WindowSizeConsole` | both | every second from 2 s the client's `WindowedViewportX` and `Y` (`GET` of `ini:Engine.Engine.ViewportManager`), the viewport's size (`getcurrentres`) and the root's; `togglefullscreen` at 26 s and back at 30 s; no exit of its own | `DXWINSIZE:` | beside `tools/dxcap/maximize.py --size 1001x701` (an odd width; DXEngine's `' - DXEngine$' 8 6`, the original's `'^Deus Ex$' 20 6`): the lines from a run without `DXCAP_KILL` (the original's log), and `WindowedViewportX` and `Y` in the `ini-after.ini` of a run with it, run for 36 s, both engines; DXEngine's X11, SDL3 and SDL2 windows (`DXCAP_BACKEND`) (bugs.md WIN.18) |
+| `IniFlushConsole` | both | with `DXCAP_KILL=1`, from wherever the run starts: the player's `Name` changed by `UpdateURL`, which saves nothing, then `set Engine CacheSizeMegs 7` and the player's `MouseSensitivity` 3.75 saved, then nothing until the run is killed | `DXFLUSH:` | `CacheSizeMegs`, the user ini's `[DefaultPlayer]` `Name` and `MouseSensitivity` in the run's `ini-after.ini` and `userini-after.ini`, both engines, run for 12 s (bugs.md ENG.27) |
 | `WordOrderConsole` | both | exec functions of the console's own named as the window's words (`ToggleFullscreen`, `EndFullscreen`, `GetCurrentRes`, `GetCurrentColorDepth`, `GetColorDepths`, `GetCurrentRenderDevice`, `SetRes`, `GetRes`), each word asked through `ConsoleCommand`: what each gives, each exec function's call, the root's size before and after | `DXWORDS:` | every line, the original with `DXCAP_RENDERER=D3D` (bugs.md WIN.19) |
 | `RenderWordsConsole` | both | the render device's words (`GETDETAILTEXTURES`, `TOGGLEDETAILTEXTURES` twice, `SHOWPOOLS`, `LODBIAS 2`), each one's answer; marked shots before the bias, under it, and after full screen and back; `BRIGHTNESS` twice, the client's `Brightness` after each; `FLUSH`, the level's action at the five ticks after it and at the map's first five | `DXRWORDS:` | the lines diffed, the original with `DXCAP_RENDERER=D3D`, `DXCAP_START` on the island and `DXCAP_PRECACHE=1`; each shot's detail over the planks before the view, DXEngine on each device: the bias losing it, the toggle giving it back (bugs.md REN.43, REN.44) |
 | `HeldConsole` | both | what a pawn holds | `DXHELD:` |  |
@@ -210,7 +212,7 @@ launcher's part, which DXEngine leaves to the launchers.
 | `LoginConsole` | both | on Liberty Island, the first personal computer's login screen opened as the player opens it, a name and a password put in its fields as typing puts them, the window tree; two marked shots | `DXLOGIN:` | each field's first letter, its lit pixels, and its frame's outline, at `DXCAP_WINDOW=1280x960` (the original with `DXCAP_RENDERER=D3D`) |
 | `ShipOpsConsole` | both | `09_EmailMenu_ShipOps`, the email list whose comment is never closed, read by a parser of the console's own three times and once more after six controls (three email lists, one ending after its last tag with its first paragraph never started, a datacube with a closed comment, and two texts with a tag straight after a text), on the run's first map, on `Via` and on 09_NYC_Ship: each token's tag, place, text and email fields, what the call that gives false leaves, the original's copy's address; the ship's computer logged in to as ShipOps `Rounds` times (3) and as root once, its email screen's rows, header and text, a marked shot each; with `Provoke`, two reads straight after two strings were freed, the first holding a `<B>` at its character 97 | `DXSHIPOPS:` | the lines diffed, ShipOps's place aside (the original's is where the memory past its copy holds a NUL); `dxe ShipOpsConsole 09_NYC_Ship`, at `DXCAP_WINDOW=1280x960` |
 | `TextTagConsole` | both | five texts of the console's own, each given to a stock text's object (`15_Datacube21`) by its `SetText` and read by a parser of the console's own on the run's first map: G and F names with their `=` first, after a word or missing, an L, GOAL names, two NOTEs never closed; DC, C and /C colours, a /C with numbers, a DC with its `=` after a word; FILE fields with no `=` and with it after a word, an EMAIL's after a word: each token's tag, text, `GetName` at a NOTE, G, F or L token, `GetColor`, the parser's `lastName`, `lastColor` and `defaultColor`, and the fields at a FILE or EMAIL; with `Provoke`, `GetName` asked at a text token, where the original fails an assertion | `DXTEXTTAG:` | the lines diffed; with `Provoke`, the original's Critical Error |
-| `ListConsole` | both | the Load Game screen with two saves of the run's own, one named 50 characters long and one with a `|c` colour code, shot and the saves removed | `DXLIST:` | the list: the long name cut at its column, the code shown as typed, the fields' insets, the focus row's outline |
+| `ListConsole` | both | the Load Game screen with two saves of the run's own, one named 50 characters long and one with a `\|c` colour code, shot and the saves removed | `DXLIST:` | the list: the long name cut at its column, the code shown as typed, the fields' insets, the focus row's outline |
 | `MatrixConsole` | both | the player's Sprite set as the Matrix cheat sets it, a Fire sprite spawned ahead, shot; with `TargetMap`, on that map, its surfaces in the Sprite too | `DXMATRIX:` | the sprite drawn as the viewer's Sprite texture; `shots.py` against the original's shot 1 |
 | `WalkConsole` | both | RadiusActors, VisibleActors, ZoneActors, ChildActors and BasedActors over the run's own markers, each loop's body spawning one more in reach (`CapLoopMark`) | `DXWALK:` | every line |
 | `NudgeConsole` | both | the script's `Move`: a crate 50 units over the floor moved 100 down, no move, 100 down from half a unit over the floor, 60 up: each answer and the crate's height over the floor after it | `DXNUDGE:` | every line |
@@ -545,16 +547,15 @@ launcher's part, which DXEngine leaves to the launchers.
 | `OwnerCallServer`, `OwnerCallJoinConsole` | either | a dedicated server's actor spawning a `CapOwnerCaller` owned by the joined player's pawn and calling 20 times each of its two server-to-client functions, one guarded by `bNetOwner`, one not; the client logging each that runs there | `DXNET6:` | where each call ran, on each engine's server |
 | `HeldTweenConsole` | both | `HeldConsole`'s run, then the assault gun put into a tween of `Shoot`, begun again each tick so every frame is within it, and a third marked shot; the gun's `AnimSequence`, `AnimFrame`, `Mesh` and `ThirdPersonMesh` logged at it | `DXHELD:` | shot 2: the gun in the hand as in shot 1 (bugs.md REN.75) |
 
-- `SaveConsole`, `LoadConsole`, `SaveEdgeConsole`, `StartConsole`, `LoadingConsole`,
-  `MoverConsole`, `SleepConsole`, `CensusConsole` and `LocalMapConsole`'s broken slot use the
-  game's own `Save\Save0009` and `Save\Current`, and `QuickLoadConsole` and `DeleteSaveConsole`
-  its `Save\QuickSave`: delete them after, as the launchers' UI tests continue the newest save
-  they find there. A save the
-  original made, copied into `Save0009`, loads in both engines when it is a hub save
-  (`bCheatsEnabled`); with a quick save there the original never finishes its run.
+- `SaveConsole`, `LoadConsole`, `SaveEdgeConsole`, `StartConsole`, `LoadingConsole`, `MoverConsole`,
+  `SleepConsole`, `CensusConsole` and `LocalMapConsole`'s broken slot use the game's own
+  `Save\Save0009` and `Save\Current`, and `QuickLoadConsole` and `DeleteSaveConsole` its
+  `Save\QuickSave`: delete them after, as the launchers' UI tests continue the newest save they find
+  there. A save the original made, copied into `Save0009`, loads in both engines when it is a hub
+  save (`bCheatsEnabled`); with a quick save there the original never finishes its run.
   `CensusConsole`'s save is Liberty Island's start, saved in the original without cheats
-  (`SaveConsole` with `Fresh`, run on the original): the player is under fire there, so a
-  load's census 5 s in differs from run to run.
+  (`SaveConsole` with `Fresh`, run on the original): the player is under fire there, so a load's
+  census 5 s in differs from run to run.
 - `ConfigConsole` writes `DXCapConfig.ini` into the game's `System` folder, the original's into
   its view (through the view's link when the file is there), DXEngine's with `DXCAP_USERDIR` into
   that folder: delete it after; `IniEdgeConsole`'s `DXCapEdge.ini` and `ExecFileConsole`'s
@@ -572,13 +573,16 @@ launcher's part, which DXEngine leaves to the launchers.
 ### Timelines
 
 A dxe run does what `DXCAP_TIMELINE`'s file says, in [the live mode's format](#live-servers),
-beside its console's own script; with `-` for its console it keeps the stock one. Keys reach the
-game as the window's do, so a timeline drives the UI, which no console can; `keydown` and `keyup`
-go through the window itself (`DXCAP_BACKEND=SDL3`'s or `SDL2`'s), its naming of keys with them,
-and `pad` and `padaxis` through its own virtual pad, the one pad such a run sees (the harness sets
-`SDL_GAMECONTROLLER_IGNORE_DEVICES_EXCEPT` to its ids). The original takes no timeline, and the
-desktop's Xwayland passes over the pointer moves XTEST sends, so what a timeline's mouse and keys
-do is checked on DXEngine alone.
+beside its console's own script; with `-` for its console it keeps the stock one.
+
+- **Keys reach the game as the window's do**, so a timeline drives the UI, which no console can.
+- **`keydown` and `keyup`** go through the window itself (`DXCAP_BACKEND=SDL3`'s or `SDL2`'s),
+  its naming of keys with them.
+- **`pad` and `padaxis`** go through the window's own virtual pad, the one pad such a run sees
+  (the harness sets `SDL_GAMECONTROLLER_IGNORE_DEVICES_EXCEPT` to its ids).
+- **What a timeline's mouse and keys do is checked on DXEngine alone**: the original takes no
+  timeline, and the desktop's Xwayland passes over the pointer moves XTEST sends.
+
 `tools/dxcap/timelines` has the map loads that show what a session keeps of the levels it
 left, both from Liberty Island, ten loads of each map 25 s apart, then an exit:
 
@@ -587,63 +591,88 @@ left, both from Liberty Island, ten loads of each map 25 s apart, then an exit:
 | `reload-fresh.txt` | the island and Battery Park | crosses a mission: `Current` emptied, the map from `Maps` |
 | `reload-current.txt` | the island and UNATCO HQ | stays in mission 1: the map left saved into `Current`, the next one from there |
 
-and twenty-one more: `collections.txt`, the collections a player meets, each timed -- the console's
-`obj garbage` on the island, then Battery Park and the island loaded in turn, `obj garbage` after
-each load -- `keys.txt`, a key of each kind the SDL windows name, the keypad with Num Lock on and
-off, B with Alt held and its character, and typing keys under each layout family, on the stock
-console with `DXCAP_BACKEND=SDL3` ([a key's name](NATIVES.md#small)), `alt-space.txt`, Alt+Space
-typed into the console, Alt+F4 in play, then Alt+Space in play, its keys the window's own
-events, which open no Windows window menu (X key events sent to a Wine window do), on the stock
-console with `DXCAP_BACKEND=SDL3`, `bad-keys.txt`, a `Button` and an
-`Axis` the pawn lacks pressed on the stock console (`DXCAP_USERINI` binding them), and, each one
-console's input, `loot-drags.txt` (`LootConsole`), `stray-release.txt` (`KeypadConsole`),
-`scroll.txt` (`ScrollConsole`), `clicks.txt` (`ClickConsole`), `pad.txt` (`PadConsole`),
-`pad-mode.txt` (`PadModeConsole`), `pad-shift.txt` (`PadShiftConsole`),
-`maximize-back.txt` (`PadConsole`: the console's `togglefullscreen` at 30 s, beside
-`tools/dxcap/maximize.py :0 ' - DXEngine$' 20 12`, which asks the window manager to maximize the
-game's window at 20 s and logs its state and size; `'^Deus Ex$'` the original's; with
-`--size 320x240` it asks that size, a drag of the frame, and logs the least size the window gives
-the window manager too),
-`type.txt` (`TypeConsole`), `note-keys.txt` (`MultiEditConsole`), `bind-keys.txt` (`BindConsole`), `held-keys.txt`
-(`KeysConsole`), `resize-drags.txt` (`ResizeConsole`), `axis-keys.txt` (`PadConsole`: two keys
-on one axis, a key bound in lower case, Enter with Alt held), `mouse-look.txt`
-(`MouseLookConsole`: the mouse's raw motion right, left, down and up), `pointer-edge.txt`
-(`PointerEdgeConsole`: the same four moves, each in one go), `held-azerty.txt`
-(`FocusLossConsole`: the key at Q's place held under the AZERTY family), `esc-menu.txt`
-(`FrameOrderConsole`: Esc in play) and `wheel.txt`
-(`WheelConsole`: three notches).
-
 ```sh
 DXCAP_MEMLOG=1 DXCAP_TIMELINE=tools/dxcap/timelines/reload-fresh.txt \
     tools/dxcap.sh dxe - 01_NYC_UNATCOIsland 580
 ```
 
+And those for the stock console:
+
+| Timeline | What it does |
+|---|---|
+| `collections.txt` | The collections a player meets, each timed: the console's `obj garbage` on the island, then Battery Park and the island loaded in turn, `obj garbage` after each load. |
+| `keys.txt` | A key of each kind the SDL windows name, the keypad with Num Lock on and off, B with Alt held and its character, and typing keys under each layout family, with `DXCAP_BACKEND=SDL3` ([a key's name](NATIVES.md#small)). |
+| `alt-space.txt` | Alt+Space typed into the console, Alt+F4 in play, then Alt+Space in play, with `DXCAP_BACKEND=SDL3`. Its keys are the window's own events, which open no Windows window menu (X key events sent to a Wine window do). |
+| `bad-keys.txt` | A `Button` and an `Axis` the pawn lacks pressed (`DXCAP_USERINI` binding them). |
+
+The rest are each one console's input:
+
+| Timeline | Console | What it holds |
+|---|---|---|
+| `loot-drags.txt` | `LootConsole` | |
+| `stray-release.txt` | `KeypadConsole` | |
+| `scroll.txt` | `ScrollConsole` | |
+| `clicks.txt` | `ClickConsole` | |
+| `pad.txt` | `PadConsole` | |
+| `pad-mode.txt` | `PadModeConsole` | |
+| `pad-shift.txt` | `PadShiftConsole` | |
+| `maximize-back.txt` | `PadConsole` | the console's `togglefullscreen` at 30 s, beside `tools/dxcap/maximize.py` (below) |
+| `type.txt` | `TypeConsole` | |
+| `note-keys.txt` | `MultiEditConsole` | |
+| `bind-keys.txt` | `BindConsole` | |
+| `held-keys.txt` | `KeysConsole` | |
+| `resize-drags.txt` | `ResizeConsole` | |
+| `axis-keys.txt` | `PadConsole` | two keys on one axis, a key bound in lower case, Enter with Alt held |
+| `mouse-look.txt` | `MouseLookConsole` | the mouse's raw motion right, left, down and up |
+| `pointer-edge.txt` | `PointerEdgeConsole` | the same four moves, each in one go |
+| `held-azerty.txt` | `FocusLossConsole` | the key at Q's place held under the AZERTY family |
+| `esc-menu.txt` | `FrameOrderConsole` | Esc in play |
+| `wheel.txt` | `WheelConsole` | three notches |
+
+`tools/dxcap/maximize.py :0 ' - DXEngine$' 20 12` asks the window manager to maximize the
+game's window at 20 s and logs its state and size; `'^Deus Ex$'` is the original's. With
+`--size 320x240` it asks that size, a drag of the frame, and logs the least size the window
+gives the window manager too.
+
 ### Net tests
 
-One engine on each side, on this machine. Start the server (`original ServeConsole 300` in the
-background, or `dxe ServeConsole DX.dx 300`: the default 120 s would end it before its own 290),
-wait until its game port is bound (`ss -uln | grep :7790`; an original server answers some 13 s
-after it starts), then run the client (`dxe JoinConsole DX.dx`, or `original JoinConsole`).
-Never start a second server before the first has exited: it cannot bind the port ("Net: cannot
-listen" in its log), and the client joins the old one. To read what passes between them, start
-the server with `DXCAP_PORT=7792`, wait for that port, start `tools/dxcap/netrelay.py` (it
-listens on 7790 and forwards to `127.0.0.1:7792`), then the client: each second a row each way
--- packets, bytes, acks, bunches by channel and reliability -- and with `--log <file>` a line
-for every datagram, each bunch's header decoded. `tools/dxcap/netdrop.py`, in the relay's
-place (`--drop-marker <text> --drop-secs <s>`), takes the server's bunch whose data holds the
-text out of each datagram alone for those seconds, from the first that holds it, and hides the
-client's acks of those datagrams, so that the server sends the bunch again once they are over.
-`tools/dxcap/bunchfirst.py` sends a server a first packet no stock client sends -- an actor
-channel's opening bunch, then the control channel's `HELLO` -- and decodes what comes back.
-The server's game is the package's
-`CapDeathMatch`, without the game's check that a joining player's console is the stock one.
-`tools/dxcap/netquery.py` asks a server's LAN beacon and GameSpy query answerer (at
-127.0.0.1, or the address it is given), and `tools/dxcap/fakemaster.py` acts as a master on
-UDP 27900 (`DXCAP_UPLINK=127.0.0.1:27900`): the same questions for either engine.
-`tools/dxcap/handshakeserver.py` answers a join on UDP 7790 as no stock server does, for
-`HandshakeConsole`: with `UPGRADE`, with values past blanks and a `FAILURE` past tabs,
-with a package of a GUID of its choosing, logging the words the client asks for its file by,
-with `USES` lines without end and no `WELCOME`, or with a `WELCOME` whose map is a path.
+One engine on each side, on this machine:
+
+1. Start the server: `original ServeConsole 300` in the background, or
+   `dxe ServeConsole DX.dx 300` (the default 120 s would end it before its own 290).
+2. Wait until its game port is bound (`ss -uln | grep :7790`; an original server answers some
+   13 s after it starts).
+3. Run the client: `dxe JoinConsole DX.dx`, or `original JoinConsole`.
+
+- **Never start a second server before the first has exited**: it cannot bind the port ("Net:
+  cannot listen" in its log), and the client joins the old one.
+- **The server's game** is the package's `CapDeathMatch`, without the game's check that a
+  joining player's console is the stock one.
+
+The tools that stand in for one side, or between the two:
+
+- **`tools/dxcap/netrelay.py`** reads what passes between them. Start the server with
+  `DXCAP_PORT=7792`, wait for that port, start the relay (it listens on 7790 and forwards to
+  `127.0.0.1:7792`), then the client. Each second it gives a row each way (packets, bytes, acks,
+  bunches by channel and reliability), and with `--log <file>` a line for every datagram, each
+  bunch's header decoded.
+- **`tools/dxcap/netdrop.py`**, in the relay's place (`--drop-marker <text> --drop-secs <s>`),
+  takes the server's bunch whose data holds the text out of each datagram alone for those
+  seconds, from the first that holds it, and hides the client's acks of those datagrams, so that
+  the server sends the bunch again once they are over.
+- **`tools/dxcap/bunchfirst.py`** sends a server a first packet no stock client sends (an actor
+  channel's opening bunch, then the control channel's `HELLO`) and decodes what comes back.
+- **`tools/dxcap/netquery.py`** asks a server's LAN beacon and GameSpy query answerer (at
+  127.0.0.1, or the address it is given), and **`tools/dxcap/fakemaster.py`** acts as a master
+  on UDP 27900 (`DXCAP_UPLINK=127.0.0.1:27900`): the same questions for either engine.
+- **`tools/dxcap/handshakeserver.py`** answers a join on UDP 7790 as no stock server does, for
+  `HandshakeConsole`:
+  - with `UPGRADE`;
+  - with values past blanks and a `FAILURE` past tabs;
+  - with a package of a GUID of its choosing, logging the words the client asks for its file
+    by;
+  - with `USES` lines without end and no `WELCOME`;
+  - with a `WELCOME` whose map is a path.
 
 ### Live servers
 
@@ -651,32 +680,39 @@ Every server's game disconnects a player whose console is not the stock one
 (`Invalid Console class, disconnecting`;
 [the check](https://github.com/JuggyMcNutty/dx-reverse-info/blob/main/network.md#deus-exs-additions)).
 So `live <address> [<secs>]` keeps the stock console, and the engine drives the run from a
-timeline (`--timeline=<file>`, `DXEngine/Timeline.h`). Each line is
-`<clock> <seconds> <action>`: the clock `start` (from the engine's start) or `game` (seconds of
-the net game); the action `press <key>` or `release <key>` as the key in the window (a mouse
-button pressed where the pointer is, a press of `MouseWheelUp` or `MouseWheelDown` a notch of the
-wheel), `keydown <name>` or `keyup <name>` a key of the keyboard by the window system's name for
-it (SDL's scancode names, under SDL2 and SDL3: `Left Shift`, `Keypad *`, `Menu`; the X11 window
-takes none), put among the window's own events with the modifiers the timeline holds and its
-Num Lock and Caps Lock, which its presses of them toggle (Num Lock on and Caps Lock off at the
-start), and each key and character the window gives the game logged (`DXKEY:`), `keylayout
-<family>` the layout's family the keys stand in for as the SDL windows name them (`QWERTY`,
-`QWERTZ`, `AZERTY`, `Dvorak`, `Swedish`; alone, the system's again), `pad <button> down` or `up`
-and `padaxis <axis> <value>` the SDL window's virtual pad
-(`A` to `DpadRight`, `LeftX` to `RightTrigger`: a stick -1 to 1, a trigger 0 to 1), its keys
-logged so too, `pointer <x> <y>` the pointer moved there in the root window's coordinates,
-`mouse <dx> <dy>` the mouse moved by that many counts in play, as the window sends its raw
-motion (right and down positive),
-`chars <text>` text typed as the window sends it (UTF-8, every character in one go), or a
-console command (`shot`, `exit`, ...). The timeline is `DXCAP_TIMELINE`'s file, or `JoinConsole`'s
-walk: stand 5 s, walk forward 5 s (`W`), stand, shots at the stops, out at 25 s. Each second of
-the game the player's place and every other pawn's are logged (`DXLIVE:`), and each correction the
-server sends the player (`ClientAdjustPosition`), how far it moved it; a run dropped to the menu
-exits. A join downloads what DXEngine lacks into the game's `Cache`. Which servers are up, and how
-full: `https://master.333networks.com/json/deusex`. Pick an empty server. Most run a mod (MTL,
-ANNA and others) whose player class replaces the stock moves and corrections, its names hidden:
-for the stock game's, serve the original here as for the [net tests](#net-tests)
-(`original ServeConsole 300`, its port bound) and run `live 127.0.0.1:7790`.
+timeline (`--timeline=<file>`, `DXEngine/Timeline.h`).
+
+Each line of a timeline is `<clock> <seconds> <action>`. The clock is `start` (from the
+engine's start) or `game` (seconds of the net game). The actions:
+
+| Action | What it does |
+|---|---|
+| `press <key>` or `release <key>` | The key in the window: a mouse button pressed where the pointer is, a press of `MouseWheelUp` or `MouseWheelDown` a notch of the wheel. |
+| `keydown <name>` or `keyup <name>` | A key of the keyboard by the window system's name for it (below). |
+| `keylayout <family>` | The layout's family the keys stand in for as the SDL windows name them (`QWERTY`, `QWERTZ`, `AZERTY`, `Dvorak`, `Swedish`; alone, the system's again). |
+| `pad <button> down` or `up`, `padaxis <axis> <value>` | The SDL window's virtual pad (`A` to `DpadRight`, `LeftX` to `RightTrigger`: a stick -1 to 1, a trigger 0 to 1), its keys logged so too. |
+| `pointer <x> <y>` | The pointer moved there in the root window's coordinates. |
+| `mouse <dx> <dy>` | The mouse moved by that many counts in play, as the window sends its raw motion (right and down positive). |
+| `chars <text>` | Text typed as the window sends it (UTF-8, every character in one go). |
+| a console command (`shot`, `exit`, ...) | That command. |
+
+- **`keydown` and `keyup`** take SDL's scancode names, under SDL2 and SDL3: `Left Shift`,
+  `Keypad *`, `Menu`; the X11 window takes none. The key is put among the window's own events
+  with the modifiers the timeline holds and its Num Lock and Caps Lock, which its presses of
+  them toggle (Num Lock on and Caps Lock off at the start). Each key and character the window
+  gives the game is logged (`DXKEY:`).
+- **The timeline** is `DXCAP_TIMELINE`'s file, or `JoinConsole`'s walk: stand 5 s, walk forward
+  5 s (`W`), stand, shots at the stops, out at 25 s.
+- **What a run logs**: each second of the game the player's place and every other pawn's
+  (`DXLIVE:`), and each correction the server sends the player (`ClientAdjustPosition`), how far
+  it moved it. A run dropped to the menu exits.
+- **A join downloads** what DXEngine lacks into the game's `Cache`.
+- **Which servers are up, and how full**: `https://master.333networks.com/json/deusex`. Pick an
+  empty server.
+- **Most run a mod** (MTL, ANNA and others) whose player class replaces the stock moves and
+  corrections, its names hidden. For the stock game's, serve the original here as for the
+  [net tests](#net-tests) (`original ServeConsole 300`, its port bound) and run
+  `live 127.0.0.1:7790`.
 
 ### Shots
 
@@ -717,11 +753,12 @@ for the stock game's, serve the original here as for the [net tests](#net-tests)
   `grab.py` reads DXEngine's window too, by its name, `Deus Ex (v1112fm) - DXEngine`; at a render
   scale under 1 the mark's blocks are scaled with the frame, and the shot numbers it reads from
   them are wrong.
-- A renderer that fails to start falls back to `SoftDrv` without a word, its frames passing for
-  the renderer's: the script then fails on the log's `Bound to SoftDrv`; and so for a dxe run
-  whose GPU device does not start, on its log's `the software device draws in its place`, or
+- **A renderer that did not start.** The original's renderer that fails to start falls back to
+  `SoftDrv` without a word, its frames passing for the renderer's: the script then fails on the
+  log's `Bound to SoftDrv`. So for a dxe run whose GPU device does not start: the script fails
+  on its log's `the software device draws in its place`, or
   `The GL device draws in the Vulkan device's place` where the GL device drew for it
-  ([which device draws](ENGINE.md#rendering)).
+  ([which device draws](ENGINE.md#which-device-draws)).
 - **The same view.** Two runs' shots compare only from one view: one window size (`DXCAP_WINDOW`)
   and, for `LightConsole`, one `View`, whose distance its `chosen` line logs; a dxe run against
   an original run of another `View` is off by however much the frame differs.
@@ -746,19 +783,16 @@ for the stock game's, serve the original here as for the [net tests](#net-tests)
 
 ### Scripted runs of a mod
 
-`tools/dxcap/mods.sh` runs a mod in both engines as DXLauncher plays it: each of
-`reference/mods`' (The Zodiac, Hotel Carone, GMDX, Deus Ex Randomizer,
-Transcended, HX) made a profile of DXLauncher's in `build/dxcap/mods-home` (`import`),
-both engines given that profile's inis (`DXCAP_SOURCE_INI`), the original the mod's own
-DLLs beside its exe (`DXCAP_MOD_DLLS`) and the Randomizer's run the harness's package
-compiled against its `DeusEx.u` (`rando`, `DXCAP_PACKAGE_DIR`); `side <console>` runs
-each under a console class, `IntroConsole` for its menu's flyby and `ModStartConsole`
-for a new game's first map, at 4:3 and 60 frames a second, its shots' pairs in
-`build/mods-side/<console>`. `hxfix` builds HXFix (`reference/mods/deus-ex-coop-main`)
-with HX's `HCC.exe` and lays out HX's folder with it as HXFix's installer does, a profile
-of it; `coop` hosts HX's co-op from that profile with HXFix's game and joins it from a
-second DXEngine on Xvfb, or with `original` from the original's `HX.exe` under Wine (its
-game folder `build/hxfix`'s), the client's join and HXFix's package logged.
+`tools/dxcap/mods.sh` runs a mod in both engines as DXLauncher plays it. The mods are those of
+`reference/mods`: The Zodiac, Hotel Carone, GMDX, Deus Ex Randomizer, Transcended, HX.
+
+| Word | What it does |
+|---|---|
+| `import` | Makes each mod a profile of DXLauncher's in `build/dxcap/mods-home`. Both engines are given that profile's inis (`DXCAP_SOURCE_INI`), the original the mod's own DLLs beside its exe (`DXCAP_MOD_DLLS`). |
+| `rando` | Gives the Randomizer's run the harness's package compiled against its `DeusEx.u` (`DXCAP_PACKAGE_DIR`). |
+| `side <console>` | Runs each under a console class, `IntroConsole` for its menu's flyby and `ModStartConsole` for a new game's first map, at 4:3 and 60 frames a second, its shots' pairs in `build/mods-side/<console>`. |
+| `hxfix` | Builds HXFix (`reference/mods/deus-ex-coop-main`) with HX's `HCC.exe` and lays out HX's folder with it as HXFix's installer does, a profile of it. |
+| `coop` | Hosts HX's co-op from that profile with HXFix's game and joins it from a second DXEngine on Xvfb, or with `original` from the original's `HX.exe` under Wine (its game folder `build/hxfix`'s), the client's join and HXFix's package logged. |
 
 ### Running the original
 
@@ -812,28 +846,41 @@ game folder `build/hxfix`'s), the client's join and HXFix's package logged.
 
 `DXCAP_ENGINE` naming a Windows build's `DXEngine.exe` (Port Ex Machina's
 `scripts/dx.sh build windows-x86_64 engine`) runs it as the original runs, under the Proton
-build's own `wine` in `build/dxcap/prefix`, its files by Wine's names for them (`Z:\...`), the
-run's ini's `Paths=` too. Its window draws through Wine's X11 driver, its silence is OpenAL
-Soft's null driver (`ALSOFT_DRIVERS`), the run collects the shots in its `--userdir`
-(`DXCAP_SETTINGS`'s), and DXVK's `d3d11` and `dxgi` (`DXCAP_DXVK`) are copied into the prefix
-and taken by `WINEDLLOVERRIDES`. `wine` starts it through `start.exe`, which passes on its exit
-code but, killed at the run's time, leaves the engine running: the run finds the engine's own
-process, which `DXCAP_MEMLOG` logs and the run's end kills.
-`DXCAP_RECORD` and `DXCAP_PERF` are for Linux builds. `tools/dxcap/wincheck.c`, built with
-the port's llvm-mingw (its header has the line), runs in the same prefix beside a run in play:
-`wincheck.exe clip <title part>` gives the pointer's clip, the window's client rectangle and
-the window thread's capture, `wincheck.exe syscmd <title part> screensave|monitorpower` sends
-the window that command (bugs.md WIN.32, WIN.33), `wincheck.exe wheel <title part> <delta>`
-posts it a wheel message of that delta and `wincheck.exe char <title part> <hex>` a typed
-character, one past U+FFFF as its surrogate pair (bugs.md WIN.35, WIN.36).
+build's own `wine` in `build/dxcap/prefix`.
+
+- **Its files** go by Wine's names for them (`Z:\...`), the run's ini's `Paths=` too.
+- **Its window** draws through Wine's X11 driver.
+- **Its silence** is OpenAL Soft's null driver (`ALSOFT_DRIVERS`).
+- **Its shots**: the run collects them in its `--userdir` (`DXCAP_SETTINGS`'s).
+- **DXVK**: its `d3d11` and `dxgi` (`DXCAP_DXVK`) are copied into the prefix and taken by
+  `WINEDLLOVERRIDES`.
+- **Its process**: `wine` starts it through `start.exe`, which passes on its exit code but,
+  killed at the run's time, leaves the engine running. The run finds the engine's own process,
+  which `DXCAP_MEMLOG` logs and the run's end kills.
+- **For Linux builds alone**: `DXCAP_RECORD` and `DXCAP_PERF`.
+
+`tools/dxcap/wincheck.c`, built with the port's llvm-mingw (its header has the line), runs in
+the same prefix beside a run in play:
+
+- `wincheck.exe clip <title part>` gives the pointer's clip, the window's client rectangle and
+  the window thread's capture;
+- `wincheck.exe syscmd <title part> screensave|monitorpower` sends the window that command
+  (bugs.md WIN.32, WIN.33);
+- `wincheck.exe wheel <title part> <delta>` posts it a wheel message of that delta;
+- `wincheck.exe char <title part> <hex>` posts it a typed character, one past U+FFFF as its
+  surrogate pair (bugs.md WIN.35, WIN.36).
+
 `tools/dxcap/prefclick.c`, built the same way, walks and edits the original's property windows
 beside a run that opens one, as uinput keys and X clicks do not reach them under Wine: the
 Advanced Options of `PREFERENCES` (`PrefsConsole`) and, `PREFCLICK_TITLE` naming its caption,
-an inspector of `EDITACTOR` (`EditActorConsole`). It lists the window's children and each
-editor's choices, opens a row and everything under it, each leaf's editor logged, types into a
-row's edit box with Enter or without, sends the tree a key and clicks a button by its text
-(bugs.md D.81, WIN.38); its header has every command. It picks no combo's item, which under
-Wine it cannot ([the command line](NATIVES.md#the-command-line), `PREFERENCES`).
+an inspector of `EDITACTOR` (`EditActorConsole`).
+
+- It lists the window's children and each editor's choices, opens a row and everything under
+  it, each leaf's editor logged, types into a row's edit box with Enter or without, sends the
+  tree a key and clicks a button by its text (bugs.md D.81, WIN.38). Its header has every
+  command.
+- It picks no combo's item, which under Wine it cannot
+  ([the command line](NATIVES.md#the-command-line), `PREFERENCES`).
 
 ### The display
 
@@ -976,7 +1023,7 @@ Its speed against Mesa's CPU drivers, each through `PerfConsole`
 ([the packages](https://github.com/JuggyMcNutty/port-ex-machina/blob/main/docs/DEVELOPMENT.md#dependencies);
 `lavapipe-settings.json`) and the GL device on llvmpipe
 (`llvmpipe-settings.json`), each with `CPUDriver`, without which a CPU driver alone gives way to
-the software device ([which device draws](ENGINE.md#rendering)).
+the software device ([which device draws](ENGINE.md#which-device-draws)).
 
 ### The device chain
 
@@ -1030,9 +1077,9 @@ the engine: [the profiling hooks](ENGINE.md#the-profiling-hooks); on the desktop
   consoles number their marks from 0, so a shot left there would shift the run's numbers. Move
   them away.
 - **A dxe run straight into a mission map leaves `Save/Current` as earlier runs left it**: only
-  travel to another mission, a new game or a `?restart` URL empties it, and a save's load fills
-  it with that save's maps. A run that returns to a map within its
-  mission takes that map from there; a timeline that first crosses a mission starts it empty.
+  travel to another mission, a new game or a `?restart` URL empties it, and a save's load fills it
+  with that save's maps. A run that returns to a map within its mission takes that map from there; a
+  timeline that first crosses a mission starts it empty.
 - **An unattended run sees no NPC react to the player.** Liberty Island starts the player 7,000
   to 20,000 units from every NSF, and no NPC reacts to a player it cannot see. `AIConsole`,
   `MoveConsole` and `ReachConsole` watch the AI's own work (states, routes, the reachability
