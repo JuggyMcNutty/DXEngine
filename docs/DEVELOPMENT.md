@@ -719,7 +719,8 @@ for the stock game's, serve the original here as for the [net tests](#net-tests)
   them are wrong.
 - A renderer that fails to start falls back to `SoftDrv` without a word, its frames passing for
   the renderer's: the script then fails on the log's `Bound to SoftDrv`; and so for a dxe run
-  whose GPU device does not start, on its log's `the software device draws in its place`
+  whose GPU device does not start, on its log's `the software device draws in its place`, or
+  `The GL device draws in the Vulkan device's place` where the GL device drew for it
   ([which device draws](ENGINE.md#rendering)).
 - **The same view.** Two runs' shots compare only from one view: one window size (`DXCAP_WINDOW`)
   and, for `LightConsole`, one `View`, whose distance its `chosen` line logs; a dxe run against
@@ -966,6 +967,42 @@ Its speed against Mesa's CPU drivers, each through `PerfConsole`
 `lavapipe-settings.json`) and the GL device on llvmpipe
 (`llvmpipe-settings.json`), each with `CPUDriver`, without which a CPU driver alone gives way to
 the software device ([which device draws](ENGINE.md#rendering)).
+
+### The device chain
+
+`tools/dxcap/devicechain.sh` proves which device draws where the one chosen does not start
+([which device draws](ENGINE.md#rendering)), on an Xvfb of its own, which has no GPU: Mesa's CPU
+drivers are all there is, and each GPU device counts one as not starting unless `CPUDriver` asks
+for it. Its cases, each but the first a `ProveConsole` run on Liberty Island whose log is read
+and whose two shots must hold a picture:
+
+| Case | Settings | What must come out |
+|---|---|---|
+| `table` | none: `tools/dxcap/devicechain_check.cpp`, `RenderDeviceChain.h` built apart from the engine | the chain for each device chosen and each platform's GL, and what starting it logs and returns with each device made to start or not; a throw of the log's own, the caller's, nothing started after it |
+| `chain` | Vulkan, no `CPUDriver` | the Vulkan device does not start, nor the GL device in its place, and the software device draws |
+| `gl` | Vulkan, `CPUDriver`, Vulkan's drivers hidden (`VK_DRIVER_FILES`) | the GL device draws in the Vulkan device's place, the software device not made |
+| `vulkan` | Vulkan, `CPUDriver` | the Vulkan device draws, nothing tried in its place |
+| `named` | OpenGL, no `CPUDriver` | the software device in the GL device's place, the Vulkan device not tried |
+| `software` | Software | the software device alone, with its own settings and not `WindowedRenderDevice`'s |
+| `noddraw` | `chain`'s, full screen in the ini (`DXCAP_FULLSCREEN`) and `-noddraw` (`DXCAP_FLAGS`) | the software device, drawing in a GPU device's place, in a window |
+| `noddraw-gl` | `gl`'s, so | the GL device, not being the software device, full screen |
+| `nohard` | `vulkan`'s, and `-nohard` (`DXCAP_FLAGS`) | the software device alone, with `WindowedRenderDevice`'s settings, the Vulkan device not tried |
+
+```
+tools/dxcap/devicechain.sh [<case>...]
+DXCAP_BACKEND=SDL3 tools/dxcap/devicechain.sh chain gl
+```
+
+`DXCAP_BACKEND` gives the runs another window ([the variables](#scripted-runs-of-both-engines)),
+`DXCAP_ENGINE` another build, windows-x86_64's under Wine among them. An x86 PC's GL is desktop
+OpenGL; the GL ES device in Vulkan's place is an ARM build's, which the `table` checks where it
+is built for one and a handheld runs. A build that is never run where it is made, Android's or
+the Xbox 360's, proves the GL it draws by as the check compiles, its builder naming it (`GLES`,
+`OpenGL`, or `NoGL` where the engine has no GL device), a `static_assert` refusing another's:
+
+```
+<the build's compiler and flags> -fsyntax-only -I DXEngine -DDEVICECHAIN_GL=NoGL tools/dxcap/devicechain_check.cpp
+```
 
 ## Gotchas
 

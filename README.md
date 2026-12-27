@@ -143,7 +143,8 @@ build/DXEngine /path/to/deusex
 ```
 
 It draws with Vulkan unless its settings name another device or the game's ini names `SoftDrv`,
-and on the CPU, with its software device, where no GPU device starts
+with OpenGL, or OpenGL ES on an ARM device, where Vulkan does not start, and on the CPU, with its
+software device, where no GPU device starts
 ([which device draws](docs/ENGINE.md#rendering)). Where to go next:
 
 - [Running it](docs/ENGINE.md#running-it): the rest of the command line -- the log on

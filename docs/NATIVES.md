@@ -1090,9 +1090,9 @@ device's). It draws where the original's software renderer does
 ([choosing the render device](https://github.com/JuggyMcNutty/dx-reverse-info/blob/main/windrv-dll.md#choosing-the-render-device)):
 with `-nohard`; where the game's ini names it
 (`GameRenderDevice=SoftDrv.SoftwareRenderDevice`, the recreated launcher's
-Software Rendering) and `Settings.json` names no device; and where the GPU
-device does not start, as the original's `WindowedRenderDevice` takes
-`GameRenderDevice`'s place, the error logged
+Software Rendering) and `Settings.json` names no device; and where no GPU
+device starts, as the original's `WindowedRenderDevice` takes
+`GameRenderDevice`'s place, each error logged
 ([which device draws](ENGINE.md#rendering)). In the `WindowedRenderDevice`'s
 place -- with `-nohard`, and for a GPU device that did not start -- it draws
 with that class's settings, its section's, SoftDrv's in the game's ini, as
@@ -1104,6 +1104,11 @@ engine's own left to `GameRenderDevice`'s device. Differs by choice:
 - **Detail Textures under `-nohard`**: the Display menu's checkbox, which
   sets `GameRenderDevice`'s, reaches the software device in use, where the
   original's reaches `D3DDrv`'s class, changing nothing on screen.
+- **A GL device before it**: where the Vulkan device does not start, the
+  platform's GL device is tried in its place and the software device after
+  that one, where the original goes from its `GameRenderDevice` straight to
+  `WindowedRenderDevice`: a GPU with no Vulkan driver draws the game still
+  (the owner's, 2026-12-26).
 - **Vsync** only through SDL's renderer: X11's and Win32's presents do not
   wait for it, and the engine's own Wayland window (a dev build's) copies
   the frame into its buffer and commits nothing of itself: untried with the

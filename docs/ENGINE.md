@@ -791,11 +791,24 @@ the original's; else the `Type` `Settings.json` names; else the device the game'
 (`GameRenderDevice`): the software device for `SoftDrv.SoftwareRenderDevice`, the Vulkan device
 for any other. A GPU device that does not start -- no driver, none it can use, or one that
 cannot make the first frame's scene buffers, pipelines or swapchain, which each GPU device makes
-at its start -- gives way to the software device, the window made again for it, full screen as
-the settings have it but with
-`-noddraw` ([the command line](NATIVES.md#the-command-line)), and the error in the log
-(`Engine::CreateGameWindow`), as the original's `WindowedRenderDevice` takes
-`GameRenderDevice`'s place ([the software device](NATIVES.md#the-software-device)). A GPU device
+at its start -- gives way to the next in its chain, the window made again for each
+(`RenderDeviceChain.h`, `Engine::CreateGameWindow`; the owner's, 2026-12-26). After the Vulkan
+device comes the platform's GL device, so that a GPU with no Vulkan driver, or none the engine
+can use, draws the game still: the GL ES device on Android and ARM Linux, a handheld's driver
+having no desktop GL, the GL device on a PC, Linux's or Windows', none on the Xbox 360. Last comes
+the software device, which a GL device or D3D11 chosen has alone after it, full screen as the
+settings have it but with
+`-noddraw` ([the command line](NATIVES.md#the-command-line)), as the original's
+`WindowedRenderDevice` takes `GameRenderDevice`'s place
+([the software device](NATIVES.md#the-software-device)). The settings keep the device they
+name, tried again at the next start: on an R36H, whose Vulkan makes no surface under KMSDRM,
+under a tenth of a second of it
+([verified](https://github.com/JuggyMcNutty/dxlauncher/blob/portmaster/ports/portmaster/README.md#verified)).
+The log has each device that did not start with its error
+and what is tried in its place, `The GL ES device draws in the Vulkan device's place` where one
+starts there, and where none does one line with every device and its error that ends
+`the software device draws in its place`, the line the launchers show
+([the check](DEVELOPMENT.md#the-device-chain)). A GPU device
 that finds only a CPU driver, Mesa's lavapipe, llvmpipe or softpipe or Microsoft's Basic Render
 Driver under the D3D11 device, counts as not starting, the
 software device being the faster on the CPU

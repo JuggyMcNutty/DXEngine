@@ -57,6 +57,7 @@
 #include "LauncherLine.h"
 #include "ServerConsole.h"
 #include "OriginalCommandLine.h"
+#include "RenderDeviceChain.h"
 #include "UE1GameDatabase.h"
 #include "Packages/Engine/Subsystems/UDXEngineNetworkDevice.h"
 #include "Packages/Extension/UPlayerPawnExt.h"
@@ -6748,38 +6749,36 @@ RenderDeviceType Engine::ChooseRenderDevice()
 
 std::unique_ptr<GameWindow> Engine::CreateGameWindow(RenderDeviceType type)
 {
-	if (type != RenderDeviceType::Software)
+	// The device chosen, and where it does not start, those after it in its
+	// chain, the software device the last (RenderDeviceChain.h): the window
+	// is made again for each
+	std::unique_ptr<GameWindow> made;
+	auto start = [&](RenderDeviceType device)
 	{
-		const char* name = type == RenderDeviceType::D3D11 ? "D3D11" : type == RenderDeviceType::OpenGL ? "GL" : type == RenderDeviceType::GLES ? "GL ES" : "Vulkan";
+		if (device == RenderDeviceType::Software)
+		{
+			// The software device in the original's WindowedRenderDevice's
+			// place -- with -nohard, or for a GPU device that did not start
+			// --, which draws with its own class's settings, SoftDrv's in
+			// the game's ini: no coronas, no shiny surfaces (WinDrv.dll
+			// 0x111079a3, 0x111079c2; bugs.md ENG.31)
+			if (type != RenderDeviceType::Software || OriginalCommandLine::Get().Param("nohard"))
+			{
+				renderdev->TakeWindowedRenderDevice();
+				LogMessage("The software device with WindowedRenderDevice's settings, " + renderdev->WindowedRenderDeviceClass() + "'s");
+			}
+		}
 #ifndef WIN32
 		// Mesa's CPU driver for GL, llvmpipe, chosen before GL is loaded
-		if (LauncherSettings::Get().RenderDevice.CPUDriver && (type == RenderDeviceType::OpenGL || type == RenderDeviceType::GLES))
+		else if (LauncherSettings::Get().RenderDevice.CPUDriver && (device == RenderDeviceType::OpenGL || device == RenderDeviceType::GLES))
 			setenv("LIBGL_ALWAYS_SOFTWARE", "1", 1);
 #endif
-		try
-		{
-			return GameWindow::Create(this, type);
-		}
-		catch (const std::exception& e)
-		{
-			// The error's first line, without the stack Exception::Throw adds
-			std::string error = e.what();
-			error = error.substr(0, error.find('\n'));
-			LogMessage(std::string("The ") + name + " device did not start (" + error + "): the software device draws in its place");
-			chosenRenderDevice = RenderDeviceType::Software;
-		}
-	}
-	// The software device in the original's WindowedRenderDevice's place --
-	// with -nohard, or for a GPU device that did not start --, which draws
-	// with its own class's settings, SoftDrv's in the game's ini: no
-	// coronas, no shiny surfaces (WinDrv.dll 0x111079a3, 0x111079c2;
-	// bugs.md ENG.31)
-	if (type != RenderDeviceType::Software || OriginalCommandLine::Get().Param("nohard"))
-	{
-		renderdev->TakeWindowedRenderDevice();
-		LogMessage("The software device with WindowedRenderDevice's settings, " + renderdev->WindowedRenderDeviceClass() + "'s");
-	}
-	return GameWindow::Create(this, RenderDeviceType::Software);
+		made = GameWindow::Create(this, device);
+	};
+	// The device that draws: -noddraw's window is the software device's
+	// wherever it draws (ApplyNoDDraw)
+	chosenRenderDevice = StartRenderDevice(RenderDeviceChain(type, ThisPlatformGL()), start, [](const std::string& line) { LogMessage(line); });
+	return made;
 }
 
 void Engine::OpenWindow()
