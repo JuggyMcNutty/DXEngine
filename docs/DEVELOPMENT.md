@@ -44,6 +44,15 @@ tools/dxcap.sh dedicated <original|dxe> <actor> <map> [<secs>]  # either engine 
 tools/dxcap/vfb.sh <file of runs>             # several runs in a row on an Xvfb of their own (the display, below)
 ```
 
+**Where a run draws.** Scripted runs open no window on the desktop (the owner's, 2026-12-27):
+
+- they draw on an Xvfb of their own. `tools/dxcap/vfb.sh` gives one to runs of
+  `tools/dxcap.sh`; `tools/dxcap/devicechain.sh` and `tools/dxcap/mods.sh coop` start their
+  own;
+- `tools/dxcap.sh` run by itself draws on the display `DXCAP_DISPLAY` names, else on the
+  desktop's. A run there is for what an Xvfb cannot give, and the owner's to allow
+  ([the display](#the-display)).
+
 A run stops after `<secs>`, 120 by default. `prove` fails on an unclean exit or a missing or
 nearly black shot, and lists the log's errors and `Unimplemented` lines. `setup` links the
 game's files into `build/dxcap` by absolute path, and after a move `compile` does not notice they
@@ -790,7 +799,7 @@ engine's start) or `game` (seconds of the net game). The actions:
 |---|---|
 | `import` | Makes each mod a profile of DXLauncher's in `build/dxcap/mods-home`. Both engines are given that profile's inis (`DXCAP_SOURCE_INI`), the original the mod's own DLLs beside its exe (`DXCAP_MOD_DLLS`). |
 | `rando` | Gives the Randomizer's run the harness's package compiled against its `DeusEx.u` (`DXCAP_PACKAGE_DIR`). |
-| `side <console>` | Runs each under a console class, `IntroConsole` for its menu's flyby and `ModStartConsole` for a new game's first map, at 4:3 and 60 frames a second, its shots' pairs in `build/mods-side/<console>`. |
+| `side <console>` | Runs each under a console class, `IntroConsole` for its menu's flyby and `ModStartConsole` for a new game's first map, at 4:3 and 60 frames a second, its shots' pairs in `build/mods-side/<console>`. It draws where `tools/dxcap.sh` does: the desktop's display unless `DXCAP_DISPLAY` names another ([the display](#the-display)). |
 | `hxfix` | Builds HXFix (`reference/mods/deus-ex-coop-main`) with HX's `HCC.exe` and lays out HX's folder with it as HXFix's installer does, a profile of it. |
 | `coop` | Hosts HX's co-op from that profile with HXFix's game and joins it from a second DXEngine on Xvfb, or with `original` from the original's `HX.exe` under Wine (its game folder `build/hxfix`'s), the client's join and HXFix's package logged. |
 
@@ -884,6 +893,10 @@ an inspector of `EDITACTOR` (`EditActorConsole`).
 
 ### The display
 
+Scripted runs open no window on the desktop (the owner's, 2026-12-27). They draw on a display
+of their own, the table's first row; the desktop's, its second, is for what an Xvfb cannot
+give, and a run there is the owner's to allow.
+
 A run draws on the X display `DXCAP_DISPLAY` names, else the desktop's (`$DISPLAY`, Xwayland),
 each engine in a 1280x720 window (`DXCAP_WINDOW` another size): the original through Wine's X11
 driver, DXEngine through its window's X11 backend (`DXE_DISPLAY_BACKEND=X11`,
@@ -895,7 +908,7 @@ displays do not.
 | Display | What draws | What it is for |
 |---|---|---|
 | One of the runs' own: `tools/dxcap/vfb.sh <file of runs>` starts an Xvfb and runs each line's `tools/dxcap.sh` on it, one after another (its header has the file's form) | Mesa's CPU drivers, an Xvfb having no GPU: the original's `OpenGLDrv` on llvmpipe, its `D3DDrv` through Wine's; DXEngine with `lavapipe-settings.json`, `llvmpipe-settings.json` or `software-settings.json` | Either engine's log lines and shots, and both engines' pictures set against each other. No window opens on the desktop. |
-| The desktop's | The GPU | The GPU's own picture and its frame rate ([measuring both engines](#measuring-both-engines)), and the Wayland backends. Windows come and go on the desktop while a run lasts. |
+| The desktop's | The GPU | The GPU's own picture and its frame rate ([measuring both engines](#measuring-both-engines)), and the Wayland backends. Windows come and go on the desktop while a run lasts, so each such run is the owner's to allow. |
 
 With the eye held at one spot (`FarConsole`'s `SpotX`, `SpotY` and `SpotZ`), two runs of one
 build differ only where something moves with the level's time. A change that should leave the
@@ -919,7 +932,8 @@ tools/calcvel/build.sh <scratchpad>/calcvel
 ### Measuring both engines
 
 `PerfConsole` times either engine's frames the same way, and `DXCAP_PERF=1` samples its main
-thread meanwhile. Both draw through OpenGL with no vsync, at 1280x720, DXEngine without MSAA:
+thread meanwhile. Both draw through OpenGL with no vsync, at 1280x720, DXEngine without MSAA,
+on the desktop's display, a frame rate being the GPU's ([the display](#the-display)):
 
 ```sh
 DXCAP_NOVSYNC=1 DXCAP_PERF=1 tools/dxcap.sh original PerfConsole 150
@@ -948,13 +962,13 @@ tools/perf/frame-report.py <original run> <dxe run>
 
 ### Crashes
 
-An original run that crashes shows a "Critical Error" dialog on the desktop and hangs
+An original run that crashes shows a "Critical Error" dialog on the run's display and hangs
 until the harness kills it, its log cut short: the game writes the log only as it exits.
 Dismissed, the dialog lets the game log the error and the calls under it, and exit. A dxe run
 that crashes leaves a core, which systemd keeps.
 
 ```sh
-# The original's dialog, dismissed
+# The original's dialog, dismissed (on an Xvfb, DISPLAY=<the run's display> before each)
 xdotool search --name 'Critical Error'    # its <window>
 xdotool windowfocus --sync <window>
 xdotool key Return
