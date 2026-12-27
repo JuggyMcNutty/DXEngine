@@ -36,10 +36,12 @@
 # on the desktop's, where the game's first window fails with BadWindow.
 # DXCAP_PREFIX and DXCAP_PROTON (default "Proton-CachyOS Latest") pick another
 # prefix and the Proton under ~/.local/share/Steam/compatibilitytools.d.
-# Both engines draw on the desktop's X display, Xwayland ($DISPLAY, or
-# DXCAP_DISPLAY), each in a 1280x720 window (DXCAP_WINDOW=<w>x<h> another
-# size), DXEngine through its window's X11 backend: one X server and the GPU
-# for both. DXCAP_FULLSCREEN=1 runs both full screen at that size, the
+# A run draws on the X display DXCAP_DISPLAY names, else the desktop's
+# ($DISPLAY, Xwayland), each engine in a 1280x720 window (DXCAP_WINDOW=<w>x<h>
+# another size), DXEngine through its window's X11 backend: one X server and
+# one renderer for the runs that compare. tools/dxcap/vfb.sh runs several on an
+# Xvfb of their own, Mesa's CPU drivers drawing for both engines and no window
+# on the desktop. DXCAP_FULLSCREEN=1 runs both full screen at that size, the
 # display's own: nothing switches the display, and the original's grabber
 # reads the whole frame. DXCAP_RENDERER=D3D draws the original through D3DDrv, the game's
 # own renderer, instead of OpenGLDrv: the same picture, gamma ramp and all,
@@ -1132,10 +1134,14 @@ run_dxe() {
     collect "$dir" "$before" "$own"
     printf '%s\n' "$rc" > "$dir/exit"
     say "dxe: $dir (exit $rc)"
-    # A GPU device that does not start gives way to the software device:
-    # its frames would pass for the GPU device's.
+    # A GPU device that does not start gives way to the next in its chain,
+    # the GL device after Vulkan's and the software device the last: its
+    # frames would pass for the device's asked for.
     if grep -a -q "the software device draws in its place" "$dir/engine.log" 2>/dev/null; then
         die "the engine fell back to the software device (its device did not start): $dir/engine.log"
+    fi
+    if grep -a -q "device draws in the .* device's place" "$dir/engine.log" 2>/dev/null; then
+        die "the engine drew with another device than the one asked for (which did not start): $dir/engine.log"
     fi
     printf '%s\n' "$dir"
 }

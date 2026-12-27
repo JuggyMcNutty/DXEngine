@@ -424,8 +424,10 @@ public:
 	// the software device for SoftDrv's, the Vulkan device for any other
 	RenderDeviceType ChooseRenderDevice();
 	RenderDeviceType chosenRenderDevice = RenderDeviceType::Vulkan;
-	// The window for it; where its GPU device does not start, the software
-	// device's, the error logged
+	// The window for it; where its GPU device does not start, the window of
+	// the next that does in its chain (RenderDeviceChain.h: after Vulkan the
+	// platform's GL, the software device last), each error logged, and
+	// chosenRenderDevice the device that draws
 	std::unique_ptr<GameWindow> CreateGameWindow(RenderDeviceType type);
 
 	bool Key(char16_t key);
