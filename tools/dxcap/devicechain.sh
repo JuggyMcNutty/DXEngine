@@ -12,7 +12,8 @@
 #
 #   table    tools/dxcap/devicechain_check.cpp: the chain for each device
 #            chosen, what starting it logs and returns, a throw of the
-#            log's own among it
+#            log's own at each of its lines and a start's throw that is no
+#            std::exception among it
 #   chain    Vulkan chosen, no CPU driver asked for: the Vulkan device does
 #            not start, nor the GL device in its place, and the software
 #            device draws

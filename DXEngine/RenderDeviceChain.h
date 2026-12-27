@@ -66,13 +66,14 @@ inline std::vector<RenderDeviceType> RenderDeviceChain(RenderDeviceType chosen, 
 	return chain;
 }
 
-// Starts the chain's devices in order, `start` throwing for one that does
-// not, until one starts, and returns it. Each that does not is logged with
-// its error and what follows it, the line of the last GPU device's naming
-// every one that did not start, each with its error: the launchers show that
-// line alone. A GPU device that starts in another's place is said to draw
-// there. The last device's error is the caller's, and so is a throw of
-// `log`'s, which is no device's: nothing is started after it.
+// Starts the chain's devices in order, `start` throwing a std::exception for
+// one that does not, until one starts, and returns it. Each that does not is
+// logged with its error and what follows it, the line of the last GPU
+// device's naming every one that did not start, each with its error: the
+// launchers show that line alone. A GPU device that starts in another's place
+// is said to draw there. The last device's error is the caller's, and so are
+// a throw of `start`'s that is no std::exception and a throw of `log`'s,
+// neither of them a device's not starting: nothing is started after either.
 inline RenderDeviceType StartRenderDevice(const std::vector<RenderDeviceType>& chain, const std::function<void(RenderDeviceType)>& start, const std::function<void(const std::string&)>& log)
 {
 	std::string failed;

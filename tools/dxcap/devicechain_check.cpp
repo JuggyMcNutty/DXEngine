@@ -204,30 +204,13 @@ int main()
 
 	// The log's own throw is no device's: a GL device that has started is
 	// not taken for one that did not, nothing is started after it, and the
-	// throw is the caller's
+	// throw is the caller's, the line before it logged
 	{
-		std::string tried, end;
-		auto start = [&](RenderDeviceType type)
-		{
-			tried += (tried.empty() ? "" : " > ") + std::string(RenderDeviceName(type));
-			if (type == T::Vulkan)
-				throw std::runtime_error("no Vulkan here");
-		};
-		auto log = [](const std::string& line)
-		{
-			if (line.find("device's place") != std::string::npos)
-				throw std::runtime_error("the log is full");
-		};
-		try
-		{
-			end = std::string("returned ") + RenderDeviceName(StartRenderDevice(RenderDeviceChain(T::Vulkan, G::OpenGL), start, log));
-		}
-		catch (const std::exception& e)
-		{
-			end = std::string("thrown: ") + e.what();
-		}
-		Same("the log throws once the GL device has started: tried", tried, "Vulkan > GL");
-		Same("the log throws once the GL device has started: the end", end, "thrown: the log is full");
+		Started t = StartLogThrows(T::Vulkan, G::OpenGL, { T::Vulkan }, "device's place");
+		Same("the log throws once the GL device has started: tried", t.tried, "Vulkan > GL");
+		Same("the log throws once the GL device has started: the end", t.drew, "thrown: the log is full");
+		Same("the log throws once the GL device has started: log", t.log,
+			"The Vulkan device did not start (no Vulkan here): the GL device is tried in its place\n");
 	}
 
 	// And so at the log's two other lines, of a device that did not start:
