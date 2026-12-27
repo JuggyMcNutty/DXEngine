@@ -837,14 +837,24 @@ Wine it cannot ([the command line](NATIVES.md#the-command-line), `PREFERENCES`).
 
 ### The display
 
-Both engines draw on the desktop's X display, Xwayland (`$DISPLAY`; `DXCAP_DISPLAY` names
-another), each in a 1280x720 window (`DXCAP_WINDOW` another size): the original through Wine's X11
+A run draws on the X display `DXCAP_DISPLAY` names, else the desktop's (`$DISPLAY`, Xwayland),
+each engine in a 1280x720 window (`DXCAP_WINDOW` another size): the original through Wine's X11
 driver, DXEngine through its window's X11 backend (`DXE_DISPLAY_BACKEND=X11`,
 `WAYLAND_DISPLAY` unset, `SDL_VIDEODRIVER=x11`), but under `DXCAP_BACKEND=Wayland`, in its own
 Wayland window on the desktop's compositor, and under `SDL3-Wayland` in its SDL3 window
-there. One X server and the GPU serve both, so their
-runs compare; no run uses a hidden display, as runs on different displays do not compare. The
-development machine is given over to it: windows come and go on its desktop.
+there. Runs compare when one X server and one renderer drew them all; runs on different
+displays do not.
+
+| Display | What draws | What it is for |
+|---|---|---|
+| One of the runs' own: `tools/dxcap/vfb.sh <file of runs>` starts an Xvfb and runs each line's `tools/dxcap.sh` on it, one after another (its header has the file's form) | Mesa's CPU drivers, an Xvfb having no GPU: the original's `OpenGLDrv` on llvmpipe, its `D3DDrv` through Wine's; DXEngine with `lavapipe-settings.json`, `llvmpipe-settings.json` or `software-settings.json` | Either engine's log lines and shots, and both engines' pictures set against each other. No window opens on the desktop. |
+| The desktop's | The GPU | The GPU's own picture and its frame rate ([measuring both engines](#measuring-both-engines)), and the Wayland backends. Windows come and go on the desktop while a run lasts. |
+
+With the eye held at one spot (`FarConsole`'s `SpotX`, `SpotY` and `SpotZ`), two runs of one
+build differ only where something moves with the level's time. A change that should leave the
+picture alone is proven on an Xvfb: the build before it and the changed one each run twice on
+each device, and the two builds differ (`shots.py --levels`) by no more than one build's own
+runs do.
 
 ### The original's code run natively
 
