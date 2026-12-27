@@ -2,10 +2,11 @@
 
 Deus Ex's engine on the Xbox 360: the branch `xbox360` of
 [DXEngine](https://github.com/JuggyMcNutty/DXEngine), a hard fork of
-[Surreal Engine](https://github.com/dpjudas/SurrealEngine), with the console's own code. It is a
-title of its own, `DXEngine.xex`, for an RGH or JTAG console on its retail kernel, cross-built
-from a PC by the toolchain of [xsdk](https://github.com/xenosworks/xsdk). It draws with Vulkan
-at 720p, on [vulkan4xenon](https://github.com/xenosworks/vulkan4xenon).
+[Surreal Engine](https://github.com/dpjudas/SurrealEngine), with the console's own code.
+
+It is a title of its own, `DXEngine.xex`, for an RGH or JTAG console on its retail kernel,
+cross-built from a PC by the toolchain of [xsdk](https://github.com/xenosworks/xsdk). It draws
+with Vulkan at 720p, on [vulkan4xenon](https://github.com/xenosworks/vulkan4xenon).
 
 <p align="center">
   <img src="docs/screenshots/xbox360-liberty-island.jpg" width="100%"
@@ -38,7 +39,8 @@ what is not:
   and some of the passes over the actors on workers, the engine's thread with a core to itself;
   each giving the picture the desktop's engine gives.
 - **The pad**, through SDL3, in DXController's mode when the game has it; XAM's keyboard, the
-  console's own, for a save's name, a login or a new game's name.
+  console's own, for a save's name, and for a login or a new game's name where DXController's
+  own keyboard does not take them.
 - **The sound** through SDL3.
 - **Saves that cross**: a save made on the console loads on a PC, and a PC's on the console.
 - **A dedicated server**, with a screen of its own on the TV: the map, the console's address,
@@ -71,12 +73,19 @@ To play, take
 [`DX-xbox360.zip`](https://github.com/JuggyMcNutty/port-ex-machina/releases/latest/download/DX-xbox360.zip),
 DXLauncher and the engine together, and install it as
 [its README](https://github.com/JuggyMcNutty/dxlauncher/blob/xbox360/README.md#download)
-says. The engine alone, `DXEngine-xbox360.zip`, is in
+says.
+
+The engine alone, `DXEngine-xbox360.zip`, is in
 [this repository's releases](https://github.com/JuggyMcNutty/DXEngine/releases), tagged
-`xbox360-<date>-<sha8>`: its `DXEngine` folder copied to the console, as `Hdd:\Apps\DXEngine`,
-the game in a `Game` folder made in it, and `DXEngine.xex` started from the dashboard. GitHub's
-CI builds it on a pull request into this branch and when Port Ex Machina's pins take a commit of
-it ([CI](https://github.com/JuggyMcNutty/port-ex-machina/blob/main/docs/DEVELOPMENT.md#ci)).
+`xbox360-<date>-<sha8>`:
+
+1. copy its `DXEngine` folder to the console, as `Hdd:\Apps\DXEngine`;
+2. make a `Game` folder in it and put the game there;
+3. start `DXEngine.xex` from the dashboard.
+
+GitHub's CI builds it on a pull request into this branch and when Port Ex Machina's pins take a
+commit of it
+([CI](https://github.com/JuggyMcNutty/port-ex-machina/blob/main/docs/DEVELOPMENT.md#ci)).
 
 ## Building and running
 
@@ -94,18 +103,26 @@ scripts/dx.sh run    xbox360          # start the engine there, its log here
 The build is CMake's with the port's initial cache,
 [`ports/xbox360/engine.cmake`](https://github.com/JuggyMcNutty/dxlauncher/blob/xbox360/ports/xbox360/engine.cmake)
 on DXLauncher's `xbox360` branch: xsdk's toolchain file, SDL3 alone (SDL-xenon), the sound
-through it (`DXE_AUDIO_SDL3`), no X11, Wayland or SDL2. It leaves `DXEngine.xex`, packed by
-xsdk's `elf2xex` under a title ID of its own, beside `DXEngine.pk3`, its resources, and
-`DXEngine.version`, what `--version` prints. What it needs, how the console is reached over xbdm
-and the scripted runs on it:
+through it (`DXE_AUDIO_SDL3`), no X11, Wayland or SDL2. It leaves three files side by side:
+
+| File | What it is |
+|---|---|
+| `DXEngine.xex` | the title, packed by xsdk's `elf2xex` under a title ID of its own |
+| `DXEngine.pk3` | its resources |
+| `DXEngine.version` | what `--version` prints |
+
+What it needs, how the console is reached over xbdm and the scripted runs on it:
 [the port](https://github.com/JuggyMcNutty/dxlauncher/blob/xbox360/ports/xbox360/README.md#build-and-run).
 
-A title starts with no command line: the engine takes its words from the title that started it,
-else from `DXEngine.args` beside it, one a line, as the desktop's command line
-([running it](docs/ENGINE.md#running-it)). The engine alone ships one with `--no-launcher` and
-the game's folder, `game:\Game`; `--server` and `--url=<map>` there make it a dedicated server.
-A word `--env=NAME=VALUE`, the console's alone, sets a variable of the environment, for the
-development switches ([the Xbox 360](docs/ENGINE.md#running-on-our-devices)).
+A title starts with no command line. The engine takes its words from the title that started
+it, else from `DXEngine.args` beside it, one a line, as the desktop's command line
+([running it](docs/ENGINE.md#running-it)):
+
+- the engine alone ships a `DXEngine.args` with `--no-launcher` and the game's folder,
+  `game:\Game`;
+- `--server` and `--url=<map>` there make it a dedicated server;
+- a word `--env=NAME=VALUE`, the console's alone, sets a variable of the environment, for the
+  development switches ([the Xbox 360](docs/ENGINE.md#the-xbox-360)).
 
 ## The branch
 
@@ -115,8 +132,7 @@ serves every port goes on `main` first
 Its code:
 
 - `DXEngine/Xbox360/`: the device's thread, XAM's keyboard, the server's screen, the start's
-  screen and the
-  Vulkan device's trace;
+  screen and the Vulkan device's trace;
 - the build's `XSDK` arm in `CMakeLists.txt` (`-mstrict-align`, the title packed) and
   `cmake/xbox360_version.cmake`;
 - the console's parts elsewhere, each under `__XSDK__`: the engine's thread and the hand-back
@@ -130,7 +146,7 @@ A change for speed that gives other results than the original's goes on
 
 | Doc | Read it for |
 |---|---|
-| [`docs/ENGINE.md`](docs/ENGINE.md) | how the engine is kept, run and profiled; [the Xbox 360's code](docs/ENGINE.md#running-on-our-devices) among the devices |
+| [`docs/ENGINE.md`](docs/ENGINE.md) | how the engine is kept, run and profiled; [the Xbox 360's code](docs/ENGINE.md#the-xbox-360) among the devices |
 | [`docs/NATIVES.md`](docs/NATIVES.md) | where it differs from the original, feature by feature |
 | [`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md) | working on it: scripted runs of both engines, debugging a crash, proving a change |
 | [`docs/PackageFormat.md`](docs/PackageFormat.md) | the package files' format, as the engine reads and writes them |
