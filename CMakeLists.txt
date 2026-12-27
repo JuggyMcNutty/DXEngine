@@ -105,6 +105,7 @@ set(DXCOMMON_SOURCES
 	DXEngine/NativesAudit.h
 	DXEngine/OriginalCommandLine.cpp
 	DXEngine/OriginalCommandLine.h
+	DXEngine/RenderDeviceChain.h
 	DXEngine/ServerConsole.cpp
 	DXEngine/ServerConsole.h
 	DXEngine/GameWindow.cpp

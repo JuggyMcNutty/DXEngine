@@ -23,21 +23,22 @@ Made with AI assistance.
 - **Modern renderers.** Vulkan by default, OpenGL, and OpenGL ES 3.1 for handhelds, with
   multisampling and a render scale for slower GPUs; on the CPU alone, on every core, where the GPU
   has no driver.
-- **Gamepads.** Through SDL3 or SDL2, mapped to the game's own joystick bindings in `User.ini`,
-  its menus included.
+- **Gamepads.** Through SDL3 or SDL2: mapped to the game's own joystick bindings in `User.ini`,
+  its menus included, or read as dsgls's DXController mod takes a pad
+  ([the mode](docs/ENGINE.md#the-pads-dxcontroller-mode)).
 - **Linux and Windows.** Linux on x86_64 and aarch64, glibc 2.28 or newer, so any current
   distribution; Windows 10 (1903) or newer on x86_64.
 - **From the desktop to the handheld.** The game plays on a PC and, through one PortMaster
   package for its aarch64 handhelds, on the TrimUI Smart Pro, with a PowerVR GPU, and the R36H,
   with a Mali.
-- **Android.** An arm64 device of Android 11 or newer plays it, a handheld with its pad or a
-  phone by an on-screen pad: the app's own code is the branch
-  [`android`](https://github.com/JuggyMcNutty/DXEngine/tree/android/DXEngine/Android), which
-  merges `main` as `xbox360` does
+- **Android.** An arm64 device of Android 11 or newer plays it: a handheld with its pad, or a
+  phone by an on-screen pad. The app's own code is the branch
+  [`android`](https://github.com/JuggyMcNutty/DXEngine/tree/android/DXEngine/Android)
   ([running on our devices](https://github.com/JuggyMcNutty/DXEngine/blob/android/docs/ENGINE.md#running-on-our-devices)).
-- **The Xbox 360.** An RGH or JTAG console plays it at 720p on Vulkan: the console's own code is
-  the branch [`xbox360`](https://github.com/JuggyMcNutty/DXEngine/tree/xbox360/DXEngine/Xbox360), which merges
-  `main` ([a port's branch](docs/ENGINE.md#how-it-is-kept)).
+- **The Xbox 360.** An RGH or JTAG console plays it at 720p on Vulkan. The console's own code is
+  the branch
+  [`xbox360`](https://github.com/JuggyMcNutty/DXEngine/tree/xbox360/DXEngine/Xbox360).
+  Each of the two branches merges `main` ([a port's branch](docs/ENGINE.md#how-it-is-kept)).
 - **Made for a launcher.**
   [DXLauncher](https://github.com/JuggyMcNutty/dxlauncher/blob/linux-x86_64/README.md)
   keeps the player's settings and saves in profiles and starts the engine; the engine runs on
@@ -84,19 +85,29 @@ Each is the engine's own shot of the game, on Vulkan with 4× multisampling.
 
 To play, take your platform's app from
 [Port Ex Machina's releases](https://github.com/JuggyMcNutty/port-ex-machina/releases):
-DXLauncher and the engine together. This repository's
-[releases](https://github.com/JuggyMcNutty/DXEngine/releases) have the engine alone, for Linux,
-Windows and the Xbox 360; Android's and PortMaster's handhelds' ship only in their apps
-(`DX-android.apk`, `DX-portmaster.zip`). GitHub's CI builds both, on a pull request here and
-when Port Ex Machina's pins take a commit
+DXLauncher and the engine together.
+
+This repository's [releases](https://github.com/JuggyMcNutty/DXEngine/releases) have the engine
+alone:
+
+- for Linux, Windows and the Xbox 360;
+- not for Android or PortMaster's handhelds, whose engines ship only in their apps
+  (`DX-android.apk`, `DX-portmaster.zip`).
+
+GitHub's CI builds both kinds of release, on a pull request here and when Port Ex Machina's pins
+take a commit
 ([CI](https://github.com/JuggyMcNutty/port-ex-machina/blob/main/docs/DEVELOPMENT.md#ci)).
 
 ## Building and running
 
-Linux builds are made and tested on Linux, Windows' cross-built by llvm-mingw and tested
-under Proton's wine, Android's cross-built by the NDK from the `android` branch and run on the
-device, and the Xbox 360's cross-built by xsdk's toolchain from the `xbox360` branch and run on
-the console.
+Where each build is made and run:
+
+| Build | Made | Run |
+|---|---|---|
+| Linux | on Linux | tested on Linux |
+| Windows | cross-built by llvm-mingw | tested under Proton's wine |
+| Android | cross-built by the NDK, from the `android` branch | on the device |
+| The Xbox 360 | cross-built by xsdk's toolchain, from the `xbox360` branch | on the console |
 
 ### The easy way: Port Ex Machina
 
@@ -126,13 +137,14 @@ cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
 cmake --build build --target DXEngine -j"$(nproc)"
 ```
 
-Its SDL window is SDL3's when SDL3 is found, else SDL2's: either has the engine's gamepad
-support, which its X11 and Wayland windows lack, and is the window when `DXE_DISPLAY_BACKEND`
-names it ([the gamepad](docs/ENGINE.md#running-on-our-devices)). The build leaves two files
-in `build/` that go together:
+The build leaves two files in `build/` that go together:
 
 - `DXEngine`, the engine;
 - `DXEngine.pk3`, its resources (the UI's fonts among them), found beside the executable.
+
+Its SDL window is SDL3's when SDL3 is found, else SDL2's. Either has the engine's gamepad
+support, which its X11 and Wayland windows lack, and is the window when `DXE_DISPLAY_BACKEND`
+names it ([the gamepad](docs/ENGINE.md#running-on-our-devices)).
 
 ### Running it
 
@@ -142,9 +154,13 @@ Give it the game's folder, or start it from the game's `System` folder:
 build/DXEngine /path/to/deusex
 ```
 
-It draws with Vulkan unless its settings name another device or the game's ini names `SoftDrv`,
-and on the CPU, with its software device, where no GPU device starts
-([which device draws](docs/ENGINE.md#rendering)). Where to go next:
+Which device draws ([in full](docs/ENGINE.md#which-device-draws)):
+
+1. Vulkan, unless its settings name another device or the game's ini names `SoftDrv`.
+2. OpenGL, or OpenGL ES on an ARM device, where Vulkan does not start.
+3. The software device, on the CPU, where no GPU device starts.
+
+Where to go next:
 
 - [Running it](docs/ENGINE.md#running-it): the rest of the command line -- the log on
   stderr, a map to start on, a dedicated server, the inis.
@@ -161,6 +177,8 @@ The build's own switches:
 | `ENABLE_SDL3` | `ON`; on Windows `OFF` | The SDL3 backend: when SDL3 is found, it is built in place of SDL2's. |
 | `ENABLE_X11`, `ENABLE_WAYLAND` | `ON` | The desktop's window backends; off for a device with neither. |
 | `DXE_SDL2_BORDERLESS_FULLSCREEN` | `OFF` | SDL2's fullscreen as a borderless window, for a vendor SDL2 that deadlocks in `SDL_SetWindowFullscreen`. |
+| `DXE_BUNDLE_OPENAL` | `OFF` | OpenAL Soft built from `Thirdparty/openal-soft` and shipped beside the engine (above). A Windows build does so whatever the switch. |
+| `DXE_AUDIO_SDL3` | `OFF` | The sound out through SDL3's audio, not OpenAL Soft: for a build with no OpenAL, as Android's and the Xbox 360's. |
 | `ZIPDIR_EXECUTABLE` | unset | A host-built `zipdir` to pack `DXEngine.pk3` with when cross-compiling. |
 
 - **A port's build** is an initial cache (`cmake -C`), `ports/<id>/engine.cmake` on the port's
@@ -180,7 +198,7 @@ The build's own switches:
 - **The software device** (`Settings.json`'s `"Type": "Software"`) is built on every platform,
   drawing on the CPU into its window's bitmap on every core: DXLauncher's Software renderer, and
   the device that draws where no GPU device starts
-  ([the software device](docs/ENGINE.md#rendering)).
+  ([the software device](docs/ENGINE.md#the-software-device)).
 
 ## Status
 
