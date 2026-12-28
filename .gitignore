@@ -6,3 +6,4 @@
 *.internal
 /*.sln
 __pycache__/
+# A line for CI's pull-request run alone (a pull request into xbox360, never run before): never merged.
