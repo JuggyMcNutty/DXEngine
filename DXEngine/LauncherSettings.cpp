@@ -134,6 +134,13 @@ LauncherSettings::LauncherSettings()
 
 		const JsonValue& perf = settings["Performance"];
 		ReadFloat(perf, "Performance", "RenderScale", Performance.RenderScale);
+		std::string stats = ReadChoice(perf, "Performance", "Stats");
+		if (stats == "FPS")
+			Performance.Stats = decltype(Performance.Stats)::FPS;
+		else if (stats == "Frame")
+			Performance.Stats = decltype(Performance.Stats)::Frame;
+		else if (stats == "Full")
+			Performance.Stats = decltype(Performance.Stats)::Full;
 	}
 	catch (const std::exception& e)
 	{

@@ -540,6 +540,7 @@ The other blocks:
 | Key | What it does |
 |---|---|
 | `Performance.RenderScale` | The scene drawn at this fraction of the window's size (0.25 to 1; default 1) and scaled up to it, by the Vulkan, GL and software devices ([how](#settings-the-launcher-exposes)). |
+| `Performance.Stats` | The STAT panels shown from the start: `Off` (default); `FPS`, STAT FPS's line; `Frame`, STAT GLOBAL's too; `Full`, STAT HARDWARE's as well. The console's `stat` toggles each after. |
 | `Gamepad` | The pad: `Enabled`, `DeadZone`, `LookSensitivityX` and `LookSensitivityY`, `InvertY`, `CursorSpeed`, and `DXController` ([the controller](https://github.com/JuggyMcNutty/dxlauncher/blob/linux-x86_64/docs/LAUNCHER.md#the-controller)). |
 
 - **`Gamepad.DXController`** is the pad as the DXController mod's scripts take it. Of the other
