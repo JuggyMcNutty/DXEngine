@@ -6,3 +6,4 @@
 *.internal
 /*.sln
 __pycache__/
+# A line for CI's pull-request run alone (port-ex-machina's docs/bugs.md, X.27): never merged.
