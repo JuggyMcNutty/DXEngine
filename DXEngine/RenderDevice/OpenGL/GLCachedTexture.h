@@ -13,6 +13,9 @@ public:
 	int RealtimeChangeCount = 0;
 	// Colour 0 cleared in it, as the draw that made it was masked
 	bool Masked = false;
+	// The device's queue of draws it was last in (GLRenderDevice::QueueSerial):
+	// while that queue waits, a change of its image draws the queue first
+	uint64_t QueuedIn = 0;
 
 	float UScale = 0.0f;
 	float VScale = 0.0f;

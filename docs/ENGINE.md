@@ -1504,9 +1504,15 @@ Its parts:
 - **`centroid` in both stages**: the vertex shader writes the texture's coordinate at a covered
   sample (`centroid`), as the fragment shader reads it. Before GLSL 4.30 the two stages must
   agree, or a strict driver refuses the link.
-- **The vertices** stream through CPU staging arrays, each flush uploading the range written
-  since the last one (`glBufferSubData`): mapping the buffers' unused tails on every flush
-  costs most of the GE8300's frame. Its persistent mapping (`GL_EXT_buffer_storage`, which
+- **A frame's draws wait in a queue**, their vertices and indices in CPU staging arrays, each
+  draw with its scene node: the node's constants, viewport and a mirror's clip. The queue is
+  drawn, the vertices, the indices and every node's constants uploaded once
+  (`glBufferData`, a node's constants bound as a range of the one buffer), at the frame's
+  end, a depth clear, the bloom, a read-back, the texture cache's flush, full arrays, and
+  before a texture changes that a queued draw uses. A scene node comes hundreds of times a
+  frame, and an upload and a draw at each is slow on a handheld's driver.
+  Mapping the buffers' unused tails on every flush costs most of the GE8300's frame. Its
+  persistent mapping (`GL_EXT_buffer_storage`, which
   Port Ex Machina's `tools/probes/probe-gles-sampler.c` finds working) the device does not use.
 - **BC1** without `EXT_texture_compression_s3tc` and RGBA32F (the lightmaps) without
   `OES_texture_float_linear` are decoded to RGBA8 on the CPU, and BGRA8 goes up as RGBA8, red
