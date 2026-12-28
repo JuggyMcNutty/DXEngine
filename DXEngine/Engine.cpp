@@ -414,6 +414,14 @@ void Engine::Run()
 		}
 		audiodev->InitDevice();
 		render = std::make_unique<RenderSubsystem>(window->GetRenderDevice());
+		// The panels Settings.json asks for from the start (Performance.Stats)
+		{
+			auto level = LauncherSettings::Get().Performance.Stats;
+			typedef decltype(level) Level;
+			render->StatPanels[RenderSubsystem::StatFps] = level != Level::Off;
+			render->StatPanels[RenderSubsystem::StatGlobal] = level == Level::Frame || level == Level::Full;
+			render->StatPanels[RenderSubsystem::StatHardware] = level == Level::Full;
+		}
 
 		if (!client->StartupFullscreen)
 			viewport->bWindowsMouseAvailable() = true;

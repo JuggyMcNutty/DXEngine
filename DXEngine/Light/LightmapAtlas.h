@@ -17,9 +17,11 @@ class LightmapAtlas
 public:
 	enum { PageSize = 1024, Border = 4 };
 
-	// A page's texels: four floats (a port may hold them otherwise, the
-	// Xbox 360's 8-bit, LightmapAtlas.cpp's PageTexel)
-	static constexpr TextureFormat PageFormat = TextureFormat::RGBA32_F;
+	// A page's texels: 8-bit BGRA. A map's channels are the original's bytes,
+	// 0 to 127 (LightmapBuilder), so nothing is lost by it, and a page is
+	// 4 MiB, in memory and on the GPU, where four floats a texel made it 16
+	static constexpr TextureFormat PageFormat = TextureFormat::BGRA8;
+	static constexpr size_t PageTexelBytes = 4;
 
 	// Where a map's first texel lies in its page; no page for one too large
 	struct Place

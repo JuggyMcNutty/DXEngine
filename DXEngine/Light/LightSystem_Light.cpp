@@ -333,9 +333,9 @@ TextureInfo LightSystem::GetLightmap(UModel* model, int lightmapIndex, const Coo
 			lmtexture->Mip.Height = Builder.Height();
 			// Its place in a shared page found now, at its first build: a map
 			// with a page is built into the scratch map and written there,
-			// its own texels not kept, the page holding them (four floats a
-			// texel, some 16 MB of a level's maps; on the Xbox 360 the title's
-			// memory ran out as Liberty Island was explored, bugs.md ENG.62).
+			// its own texels not kept, the page holding them (kept as four
+			// floats a texel, the Xbox 360's title ran out of memory as Liberty
+			// Island was explored, bugs.md ENG.62).
 			// One too large for a page keeps its own, which are drawn.
 			lmtexture->AtlasPlace = Atlas.Allocate(lmtexture->Mip.Width, lmtexture->Mip.Height);
 			if (lmtexture->AtlasPlace.Page < 0)
@@ -546,10 +546,10 @@ void LightSystem::CountMaps(int& items, size_t& fresh, size_t& stale) const
 			return;
 		items++;
 		// A map with a place in a page keeps no texels of its own: those it
-		// holds there, four floats each
+		// holds there
 		size_t bytes = texture->Mip.Data.size() + texture->StaticLightColors.size();
 		if (texture->AtlasPlace.Page >= 0)
-			bytes += (size_t)texture->Mip.Width * texture->Mip.Height * sizeof(vec4);
+			bytes += (size_t)texture->Mip.Width * texture->Mip.Height * LightmapAtlas::PageTexelBytes;
 		if (texture->AskedFrame == FrameCounter)
 			fresh += bytes;
 		else

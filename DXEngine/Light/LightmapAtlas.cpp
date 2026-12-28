@@ -3,15 +3,57 @@
 #include "LightmapAtlas.h"
 #include "LightEffect.h"
 #include "Math/vec.h"
+#include "WholeFloats.h"
+#include <algorithm>
+#include <cstring>
 
-// A page's texel as LightmapAtlas::PageFormat holds it, made from a map's
-// four floats: a texel itself, a row's run of them
-typedef vec4 PageTexel;
-static inline const vec4& ToPage(const vec4& c) { return c; }
+// A page's texel as LightmapAtlas::PageFormat holds it, the bytes B, G, R, A,
+// made from a map's four floats by the RGBA32_F decoders' clamp, scale and
+// rounding (the devices' for a GPU that filters no floats): a map's floats
+// are whole numbers over 255 (LightSystem::GetLightmap), so its bytes are exact
+typedef uint32_t PageTexel;
+static_assert(sizeof(PageTexel) == LightmapAtlas::PageTexelBytes);
+static inline float PageClamp(float v)
+{
+	return v < 0.0f ? 0.0f : (v > 1.0f ? 1.0f : v);
+}
+static inline uint8_t PageByte(float v)
+{
+	return (uint8_t)(PageClamp(v) * 255.0f + 0.5f);
+}
+static inline PageTexel ToPage(const vec4& c)
+{
+	const uint8_t bytes[4] = { PageByte(c.z), PageByte(c.y), PageByte(c.x), PageByte(c.w) };
+	PageTexel texel;
+	std::memcpy(&texel, bytes, sizeof(texel));
+	return texel;
+}
+
+// A run of a row's texels into the page: their channels' casts, four a
+// texel, stored eight texels at a time before any is read back
+// (CastsStored), the same bytes as ToPage's; read back each at once, they
+// make the Xbox 360's core wait on memory at every channel
 static void ToPageRow(PageTexel* line, const vec4* src, int count)
 {
-	for (int x = 0; x < count; x++)
-		line[x] = src[x];
+	for (int x = 0; x < count; x += 8)
+	{
+		int run = std::min(8, count - x);
+		int32_t whole[32];
+		for (int k = 0; k < run; k++)
+		{
+			const vec4& c = src[x + k];
+			whole[4 * k + 0] = (int32_t)(PageClamp(c.z) * 255.0f + 0.5f);
+			whole[4 * k + 1] = (int32_t)(PageClamp(c.y) * 255.0f + 0.5f);
+			whole[4 * k + 2] = (int32_t)(PageClamp(c.x) * 255.0f + 0.5f);
+			whole[4 * k + 3] = (int32_t)(PageClamp(c.w) * 255.0f + 0.5f);
+		}
+		CastsStored();
+		for (int k = 0; k < run; k++)
+		{
+			const uint8_t bytes[4] = { (uint8_t)whole[4 * k], (uint8_t)whole[4 * k + 1], (uint8_t)whole[4 * k + 2], (uint8_t)whole[4 * k + 3] };
+			std::memcpy(&line[x + k], bytes, sizeof(PageTexel));
+		}
+	}
 }
 
 LightmapAtlas::Place LightmapAtlas::Allocate(int width, int height)
