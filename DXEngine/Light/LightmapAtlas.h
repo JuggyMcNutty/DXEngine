@@ -17,18 +17,11 @@ class LightmapAtlas
 public:
 	enum { PageSize = 1024, Border = 4 };
 
-	// A page's texels: four floats; on the Xbox 360 8-bit BGRA, as its Vulkan
-	// device uploads them anyway -- vulkan4xenon samples no four floats, so
-	// the RGBA32_F decoder made them 8-bit at each upload -- a quarter of the
-	// memory, 4 MiB a page where it was 16, the title's memory short (bugs.md
-	// ENG.62)
-#ifdef __XSDK__
+	// A page's texels: 8-bit BGRA. A map's channels are the original's bytes,
+	// 0 to 127 (LightmapBuilder), so nothing is lost by it, and a page is
+	// 4 MiB, in memory and on the GPU, where four floats a texel made it 16
 	static constexpr TextureFormat PageFormat = TextureFormat::BGRA8;
-#else
-	// A page's texels: four floats (a port may hold them otherwise, the
-	// Xbox 360's 8-bit, LightmapAtlas.cpp's PageTexel)
-	static constexpr TextureFormat PageFormat = TextureFormat::RGBA32_F;
-#endif
+	static constexpr size_t PageTexelBytes = 4;
 
 	// Where a map's first texel lies in its page; no page for one too large
 	struct Place

@@ -29,6 +29,7 @@ void GLTextureManager::UpdateTextureRect(TextureInfo* info, int x, int y, int w,
 	GLCachedTexture* tex = GetFromCache(info->CacheID);
 	if (tex)
 	{
+		renderer->DrawQueuedWith(tex);
 		CacheStats.Upload(tex->Stat, *info, false, [&] { renderer->Uploads->UploadTextureRect(tex, *info, x, y, w, h, tex->Masked); });
 		info->bRealtimeChanged = 0;
 	}
@@ -57,6 +58,7 @@ GLCachedTexture* GLTextureManager::GetTexture(TextureInfo* info, bool masked)
 		info->bRealtimeChanged = 0;
 		if (tex)
 		{
+			renderer->DrawQueuedWith(tex);
 			if (info->UpdateWidth > 0)
 			{
 				CacheStats.Upload(tex->Stat, *info, false, [&] { renderer->Uploads->UploadTextureRect(tex, *info, info->UpdateX, info->UpdateY, info->UpdateWidth, info->UpdateHeight, tex->Masked); });

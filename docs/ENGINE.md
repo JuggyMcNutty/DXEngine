@@ -543,6 +543,7 @@ The other blocks:
 | Key | What it does |
 |---|---|
 | `Performance.RenderScale` | The scene drawn at this fraction of the window's size (0.25 to 1; default 1) and scaled up to it, by the Vulkan, GL and software devices ([how](#settings-the-launcher-exposes)). |
+| `Performance.Stats` | The STAT panels shown from the start: `Off` (default); `FPS`, STAT FPS's line; `Frame`, STAT GLOBAL's too; `Full`, STAT HARDWARE's as well. The console's `stat` toggles each after. |
 | `Gamepad` | The pad: `Enabled`, `DeadZone`, `LookSensitivityX` and `LookSensitivityY`, `InvertY`, `CursorSpeed`, and `DXController` ([the controller](https://github.com/JuggyMcNutty/dxlauncher/blob/linux-x86_64/docs/LAUNCHER.md#the-controller)). |
 
 - **`Gamepad.DXController`** is the pad as the DXController mod's scripts take it. Of the other
@@ -729,11 +730,8 @@ starts from `v4x_vkGetInstanceProcAddr`.
   where a wall with a light map alone takes 8 and 2 ([measured](#single-changes-measured)).
 - **A detail texture's bands** are those the surface's nearest corner reaches, the view's depth
   across a polygon being least at a corner.
-- **Light-map pages** are 8-bit, B, G, R and A (`LightmapAtlas::PageFormat`), as the device
-  uploads them, vulkan4xenon sampling no four floats: each texel clamped, scaled and rounded as
-  the device's decoder makes it at each upload, a page 4 MiB where four floats take 16. A row's
-  casts go to the bytes stored eight texels at a time before any is read back (`ToPageRow`,
-  `CastsStored`), where each read at once waits on its store.
+- **A light-map page's row** has its casts to bytes stored eight texels at a time before any is
+  read back (`ToPageRow`, `CastsStored`), where each read at once waits on its store.
 - **The display** has its one mode, the game full screen on it. `TOGGLEFULLSCREEN` and
   `ENDFULLSCREEN` log as the original's and change nothing, vulkan4xenon making a swapchain of
   the display's size alone (`RenderWordsConsole` on the console: both toggles logged, the
@@ -1475,7 +1473,9 @@ an animating light's stamp among it, as a pass through the actors one by one tak
   its edges. A surface's points lie between its map's first and last texel centres, where the
   bilinear filter takes the edge texel, as `D3DDrv`'s does though it wraps; the border gives the
   anisotropic filter the same past them.
-- A map too large for a page is drawn on its own.
+- A page's texels are 8-bit BGRA, 4 MiB a page: a map's channels are whole numbers of 0 to
+  127, a 255th each, which a byte holds exactly.
+- A map too large for a page is drawn on its own, in four floats a texel, as the fog maps are.
 - The surface is given the page at the map's place (its pan moved by it), which the devices
   draw as any texture. A map's change is sent as a part of its page.
 - A map with a page keeps no texels of its own: each build is written into one scratch map,
@@ -1598,7 +1598,7 @@ What the Vulkan device does of its own.
   `shaderClipDistance` the mirror's frames take scene pipelines of their own that discard what
   lies behind the plane, and no other draw has a discard.
 - **Textures**: it decodes on the CPU what the GPU cannot sample or filter (BC1, RGB8,
-  RGBA32F), and converts the lightmaps for upload in NEON on ARM. A mip bigger than its 64 MB
+  RGBA32F), and converts the fog maps for upload in NEON on ARM. A mip bigger than its 64 MB
   staging buffer goes up in bands of rows.
 - **Its shots** copy the ten bits out and make them bytes as the GL device's `ReadPixels`
   does. A blit to BGRA8 would round them to the nearest byte, the drugged frame 1% dark.
@@ -1692,11 +1692,17 @@ Its parts:
 - **`centroid` in both stages**: the vertex shader writes the texture's coordinate at a covered
   sample (`centroid`), as the fragment shader reads it. Before GLSL 4.30 the two stages must
   agree, or a strict driver refuses the link.
-- **The vertices** stream through CPU staging arrays, each flush uploading the range written
-  since the last one (`glBufferSubData`): mapping the buffers' unused tails on every flush
-  costs most of the GE8300's frame. Its persistent mapping (`GL_EXT_buffer_storage`, which
+- **A frame's draws wait in a queue**, their vertices and indices in CPU staging arrays, each
+  draw with its scene node: the node's constants, viewport and a mirror's clip. The queue is
+  drawn, the vertices, the indices and every node's constants uploaded once
+  (`glBufferData`, a node's constants bound as a range of the one buffer), at the frame's
+  end, a depth clear, the bloom, a read-back, the texture cache's flush, full arrays, and
+  before a texture changes that a queued draw uses. A scene node comes hundreds of times a
+  frame, and an upload and a draw at each is slow on a handheld's driver.
+  Mapping the buffers' unused tails on every flush costs most of the GE8300's frame. Its
+  persistent mapping (`GL_EXT_buffer_storage`, which
   Port Ex Machina's `tools/probes/probe-gles-sampler.c` finds working) the device does not use.
-- **BC1** without `EXT_texture_compression_s3tc` and RGBA32F (the lightmaps) without
+- **BC1** without `EXT_texture_compression_s3tc` and RGBA32F (the fog maps) without
   `OES_texture_float_linear` are decoded to RGBA8 on the CPU, and BGRA8 goes up as RGBA8, red
   and blue swapped, ES taking no BGRA upload.
 - **A texture's levels** are those of its mip count (`GL_TEXTURE_MAX_LEVEL`), each its own

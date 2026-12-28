@@ -137,7 +137,7 @@ Its code:
   `cmake/xbox360_version.cmake`;
 - the console's parts elsewhere, each under `__XSDK__`: the engine's thread and the hand-back
   (`MainGame.cpp`), the log written from a thread of its own, the Vulkan device's formats,
-  shaders and buffers for vulkan4xenon, the light maps' 8-bit pages, the sockets' limits.
+  shaders and buffers for vulkan4xenon, the sockets' limits.
 
 A change for speed that gives other results than the original's goes on
 `experimental-performance`, branched from this one, never offered.

@@ -186,13 +186,15 @@ public:
 		ScenePipelineState LinePipeline[2];
 	} ScenePass;
 
-	static const int SceneVertexBufferSize = 16 * 1024;
-	static const int SceneIndexBufferSize = 32 * 1024;
+	// What the staging arrays hold: a frame's draws, most frames
+	static const int SceneVertexBufferSize = 64 * 1024;
+	static const int SceneIndexBufferSize = 128 * 1024;
 
 	struct DrawBatchEntry
 	{
 		size_t SceneIndexStart = 0;
 		size_t SceneIndexEnd = 0;
+		size_t Node = 0; // its scene node, in QueuedNodes
 		ScenePipelineState* Pipeline = nullptr;
 		GLCachedTexture* Tex = nullptr;
 		GLCachedTexture* Lightmap = nullptr;
@@ -205,6 +207,28 @@ public:
 	} Batch;
 	std::vector<DrawBatchEntry> QueuedBatches;
 	GLCachedTexture* nulltex = nullptr;
+
+	// What a scene node sets for the draws that follow it (SetSceneNode,
+	// EndFlash): the scene's constants, the viewport and a mirror's clip.
+	// The queued draws' nodes, in order, the last the one being drawn into;
+	// their constants go up side by side in the one constant buffer, each at
+	// a multiple of ConstantStride, and a draw binds its node's range.
+	struct SceneNodeState
+	{
+		GLScenePushConstants Constants = {};
+		GLViewport Viewport = {};
+		bool ClipDistance = false;
+		bool ClipDiscard = false;
+	};
+	std::vector<SceneNodeState> QueuedNodes;
+	std::vector<uint8_t> StagingConstants;
+	size_t ConstantStride = sizeof(GLScenePushConstants); // rounded up to GL_UNIFORM_BUFFER_OFFSET_ALIGNMENT (CreateScenePass)
+	static const size_t NoNode = ~(size_t)0;
+	// The queue's number, from 1, a new one after each time it is drawn
+	uint64_t QueueSerial = 1;
+	// Before a texture's image changes: the queue drawn if a draw in it uses
+	// the texture, so that draw has the image it was queued with
+	void DrawQueuedWith(const GLCachedTexture* tex);
 
 	// The state the scene's draws last set (DrawEntry), so that a draw sets
 	// only what differs from the one before -- some 750 draws a frame, most
@@ -223,12 +247,21 @@ public:
 		float BlendConstants[4] = {};
 		GLDepthStencilState* DepthStencil = nullptr;
 		float DepthBias = 0.0f;
+		size_t Node = NoNode; // the node whose constants and clip are set
+		GLViewport Viewport = {};
 	} DrawState;
 	void ForgetDrawState() { DrawState.Valid = false; }
 	void ForgetBoundTexture() { DrawState.Textures[0] = ~0u; }
 
-	// The draw code writes into CPU staging arrays; every flush uploads the
-	// range written since the last one (glBufferSubData) and draws it.
+	// The draw code writes into CPU staging arrays and queues its draws, each
+	// with its scene node, until something must see them drawn (DrawBatches):
+	// the frame's end, a depth clear, the bloom, a read-back, a queued
+	// texture about to change, the texture cache's flush, or the arrays
+	// full. Then the vertices, the indices and the nodes' constants go up
+	// once, each buffer's store made anew with its data (glBufferData: the
+	// draws before keep theirs), and the queue is drawn. A scene node comes
+	// hundreds of times a frame, one for each mesh; an upload and a draw at
+	// each was most of a frame on a handheld's driver (Mali's, PowerVR's).
 	// Mapping the buffers instead costs a glMapBufferRange/glUnmapBuffer of
 	// their whole unused tails at every flush (GL cannot unmap partially):
 	// most of a frame on a driver without glBufferStorage (the GE8300's).
@@ -239,8 +272,6 @@ public:
 
 	uint32_t* SceneIndexes = nullptr;
 	size_t SceneIndexPos = 0;
-	size_t UploadedVertexPos = 0;
-	size_t UploadedIndexPos = 0;
 
 	struct
 	{
@@ -344,8 +375,9 @@ private:
 	void SetDescriptorSet(uint32_t polyflags, const ComplexSurfaceInfo& info);
 
 	void AddDrawBatch();
-	void DrawBatches(bool nextBuffer = false);
+	void DrawBatches();
 	void DrawEntry(const DrawBatchEntry& entry);
+	void PushSceneNode(bool clipDistance, bool clipDiscard);
 
 	struct VertexReserveInfo
 	{
@@ -366,7 +398,7 @@ private:
 			if (vcount > (size_t)SceneVertexBufferSize || icount > (size_t)SceneIndexBufferSize)
 				return { nullptr, nullptr, 0 };
 
-			DrawBatches(true);
+			DrawBatches();
 		}
 
 		return { SceneVertices + GLSceneVertexPos, SceneIndexes + SceneIndexPos, (uint32_t)GLSceneVertexPos };
@@ -396,8 +428,7 @@ private:
 	GLPresentPushConstants GetGLPresentPushConstants();
 
 	bool VerticesMapped() const { return SceneVertices && SceneIndexes; }
-	void MapVertices(bool nextBuffer);
-	void UnmapVertices();
+	void ResetVertices();
 
 	void SetViewport(const GLViewport& viewport);
 	void SetClipDistance(bool on);
@@ -437,9 +468,9 @@ private:
 	bool SamplerAnisotropy = true; // EXT_texture_filter_anisotropic; off where absent
 	bool SamplerMirrorClampEdge = true; // GL_MIRROR_CLAMP_TO_EDGE; probed (absent on the GE8300)
 	bool ClipDistance = true; // gl_ClipDistance: desktop GL's own; ES's with EXT_clip_cull_distance
-	bool ClipDistanceOn = false; // GL_CLIP_DISTANCE0: on in a mirror's frame
+	bool ClipDistanceOn = false; // GL_CLIP_DISTANCE0: on for a mirror's frame's draws
 	bool ClipDiscard = false; // no clip distances (ES without EXT_clip_cull_distance): a mirror's frame drawn by the clip twins
-	bool ClipDiscardOn = false; // a mirror's frame being drawn with ClipDiscard
+	bool ClipDiscardOn = false; // a mirror's frame's draws being drawn with ClipDiscard
 	bool SceneRGB10A2Failed = false; // a framebuffer with RGB10_A2 came up incomplete: RGBA8 from then on
 	bool ActiveHdr = false;
 

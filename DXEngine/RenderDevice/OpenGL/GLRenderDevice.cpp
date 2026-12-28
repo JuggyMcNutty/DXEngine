@@ -252,21 +252,13 @@ void GLRenderDevice::Exit()
 
 	LogMessage("GLDrv: exit called");
 
-	// Teardown must not throw: the engine closes the window -- and with it
-	// the GL context -- before the device is destroyed, so if a frame was
-	// still mapped when the game ended (the intro level ends mid-frame),
-	// the unmap runs with no context and fails. Forget the mappings and
-	// carry on; Exit() is also called from the destructor, where a throw
-	// aborts the process.
-	try
-	{
-		UnmapVertices();
-	}
-	catch (...)
-	{
-		SceneVertices = nullptr;
-		SceneIndexes = nullptr;
-	}
+	// The engine closes the window -- and with it the GL context -- before
+	// the device is destroyed, and a frame may still be queued when the game
+	// ends (the intro level ends mid-frame): what is queued is let go, no
+	// GL call made for it
+	QueuedBatches.clear();
+	SceneVertices = nullptr;
+	SceneIndexes = nullptr;
 
 	Uploads.reset();
 	Textures.reset();
@@ -762,6 +754,11 @@ void GLRenderDevice::CreateScenePass()
 	ScenePass.VertexBuffer = CreateBuffer(GL_ARRAY_BUFFER, GL_STREAM_DRAW, nullptr, SceneVertexBufferSize * sizeof(GLSceneVertex), "ScenePass.VertexBuffer");
 	ScenePass.IndexBuffer = CreateBuffer(GL_ELEMENT_ARRAY_BUFFER, GL_STREAM_DRAW, nullptr, SceneIndexBufferSize * sizeof(uint32_t), "ScenePass.IndexBuffer");
 	ScenePass.ConstantBuffer = CreateBuffer(GL_UNIFORM_BUFFER, GL_STREAM_DRAW, nullptr, sizeof(GLScenePushConstants), "ScenePass.ConstantBuffer");
+	// A node's constants begin where a range of the buffer may be bound
+	GLint alignment = 1;
+	glGetIntegerv(GL_UNIFORM_BUFFER_OFFSET_ALIGNMENT, &alignment);
+	alignment = std::max(alignment, 1);
+	ConstantStride = (sizeof(GLScenePushConstants) + (size_t)alignment - 1) / (size_t)alignment * (size_t)alignment;
 
 	ScenePass.InputLayout = std::make_shared<GLInputLayout>();
 	glBindVertexArray(ScenePass.InputLayout->Handle);
@@ -1063,6 +1060,9 @@ void GLRenderDevice::TakeBloom()
 	DrawBatches();
 	SetClipDistance(false);
 	ClipDiscardOn = false;
+	// The draws after it too, until the next scene node
+	QueuedNodes.back().ClipDistance = false;
+	QueuedNodes.back().ClipDiscard = false;
 
 	glBindFramebuffer(GL_READ_FRAMEBUFFER, SceneBuffers.Framebuffer->Handle);
 	glBindFramebuffer(GL_DRAW_FRAMEBUFFER, SceneBuffers.PPFramebuffer[0]->Handle);
@@ -1079,8 +1079,7 @@ void GLRenderDevice::TakeBloom()
 	GLBuffer* cbs[1] = { ScenePass.ConstantBuffer.get() };
 	SetUniformBuffers(0, 1, cbs);
 	SetRasterizerState(ScenePass.RasterizerState[SceneBuffers.Multisample > 1].get());
-	SetViewport(SceneViewport);
-	ForgetDrawState();
+	ForgetDrawState(); // the next draw sets its node's viewport again
 }
 
 // The bloom RunBloomPass left in the first level, added into the target, the
@@ -1270,7 +1269,8 @@ void GLRenderDevice::Flush(bool AllowPrecache)
 		PrecacheOnFlip = 1;
 }
 
-void GLRenderDevice::MapVertices(bool nextBuffer)
+// The staging arrays from their start, nothing queued from them
+void GLRenderDevice::ResetVertices()
 {
 	if (StagingVertices.empty())
 	{
@@ -1278,32 +1278,14 @@ void GLRenderDevice::MapVertices(bool nextBuffer)
 		StagingIndexes.resize(SceneIndexBufferSize);
 	}
 
-	if (nextBuffer)
-	{
-		// Orphan both stores: the previous frame's draws keep their copy
-		// alive while the new frame writes from the start of fresh ones.
-		glBindBuffer(GL_ARRAY_BUFFER, ScenePass.VertexBuffer->Handle);
-		glBufferData(GL_ARRAY_BUFFER, SceneVertexBufferSize * sizeof(GLSceneVertex), nullptr, GL_STREAM_DRAW);
-		glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, ScenePass.IndexBuffer->Handle);
-		glBufferData(GL_ELEMENT_ARRAY_BUFFER, SceneIndexBufferSize * sizeof(uint32_t), nullptr, GL_STREAM_DRAW);
-		// The batch starts with them: a start left past 0 queued a batch
-		// ending before it, a negative count for glDrawElements
-		GLSceneVertexPos = 0;
-		SceneIndexPos = 0;
-		Batch.SceneIndexStart = 0;
-		UploadedVertexPos = 0;
-		UploadedIndexPos = 0;
-		Stats.BuffersUsed++;
-	}
+	// The batch starts with them: a start left past 0 queued a batch
+	// ending before it, a negative count for glDrawElements
+	GLSceneVertexPos = 0;
+	SceneIndexPos = 0;
+	Batch.SceneIndexStart = 0;
 
 	SceneVertices = StagingVertices.data();
 	SceneIndexes = StagingIndexes.data();
-}
-
-void GLRenderDevice::UnmapVertices()
-{
-	// The staging arrays replaced the mapped buffers; the upload of what was
-	// written happens per flush in DrawBatches.
 }
 
 void GLRenderDevice::SetLODBias(float bias)
@@ -1447,7 +1429,14 @@ void GLRenderDevice::Lock(vec4 InFlashScale, vec4 InFlashFog, vec4 ScreenClear)
 	SetUniformBuffers(0, 1, cbs);
 	SetRasterizerState(ScenePass.RasterizerState[SceneBuffers.Multisample > 1].get());
 
-	MapVertices(true);
+	// The queue begins empty, at a node of the whole scene with no clip, the
+	// constants the last frame left: the frame's first scene node sets its
+	// own before anything is drawn
+	QueuedBatches.clear();
+	QueuedNodes.clear();
+	SceneViewport = viewport;
+	PushSceneNode(false, false);
+	ResetVertices();
 
 	IsLocked = true;
 	ForgetDrawState();
@@ -1488,13 +1477,8 @@ void GLRenderDevice::Unlock(bool Blit)
 		return;
 
 	DrawBatches();
-	UnmapVertices();
 
 	LogFrameGLErrors("Drawing failed");
-
-	Batch.SceneIndexStart = 0;
-	GLSceneVertexPos = 0;
-	SceneIndexPos = 0;
 
 	SetClipDistance(false);
 	ClipDiscardOn = false;
@@ -2032,7 +2016,8 @@ void GLRenderDevice::ClearZ()
 
 void GLRenderDevice::ReadPixels(TextureColor* Pixels)
 {
-	UnmapVertices();
+	if (IsLocked)
+		DrawBatches(); // what is read is the frame as drawn so far
 	SetClipDistance(false);
 
 	if (GammaCorrectScreenshots)
@@ -2137,9 +2122,6 @@ void GLRenderDevice::ReadPixels(TextureColor* Pixels)
 
 	glBindFramebuffer(GL_FRAMEBUFFER, 0);
 	ForgetDrawState();
-
-	if (IsLocked)
-		MapVertices(false);
 }
 
 void GLRenderDevice::EndFlash()
@@ -2148,7 +2130,7 @@ void GLRenderDevice::EndFlash()
 		return;
 	if (FlashScale != vec4(0.5f, 0.5f, 0.5f, 0.0f) || FlashFog != vec4(0.0f, 0.0f, 0.0f, 0.0f))
 	{
-		DrawBatches();
+		AddDrawBatch();
 
 		vec4 color(FlashFog.x, FlashFog.y, FlashFog.z, 1.0f - std::min(FlashScale.x * 2.0f, 1.0f));
 		vec2 zero2(0.0f);
@@ -2157,7 +2139,8 @@ void GLRenderDevice::EndFlash()
 		SceneConstants.ObjectToView = mat4::identity();
 		SceneConstants.NearClip = vec4(0.0f, 0.0f, 0.0f, 0.0f);
 
-		SetBufferData(GL_UNIFORM_BUFFER, GL_STREAM_DRAW, ScenePass.ConstantBuffer.get(), &SceneConstants, sizeof(GLScenePushConstants));
+		// A node of its own, the viewport and the clip the current one's
+		PushSceneNode(QueuedNodes.back().ClipDistance, QueuedNodes.back().ClipDiscard);
 
 		SetPipeline(PF_Highlighted);
 		SetDescriptorSet(0);
@@ -2190,7 +2173,7 @@ void GLRenderDevice::EndFlash()
 			UseVertices(4, 6);
 		}
 
-		DrawBatches();
+		AddDrawBatch();
 		if (CurrentFrame)
 			SetSceneNode(CurrentFrame);
 	}
@@ -2198,7 +2181,7 @@ void GLRenderDevice::EndFlash()
 
 void GLRenderDevice::SetSceneNode(SceneNode* Frame)
 {
-	DrawBatches();
+	AddDrawBatch(); // what was queued so far keeps the node before
 
 	CurrentFrame = Frame;
 	Aspect = Frame->FY / Frame->FX;
@@ -2216,7 +2199,6 @@ void GLRenderDevice::SetSceneNode(SceneNode* Frame)
 	SceneViewport.Height = (float)Frame->Y;
 	SceneViewport.MinDepth = 0.1f;
 	SceneViewport.MaxDepth = 1.0f;
-	SetViewport(SceneViewport);
 
 	SceneConstants.ObjectToProjection = PolygonShift(Frame) * mat4::frustum(-RProjZ, RProjZ, -Aspect * RProjZ, Aspect * RProjZ, 1.0f, 32768.0f, handedness::left, clipzrange::negative_positive_w);
 
@@ -2230,13 +2212,44 @@ void GLRenderDevice::SetSceneNode(SceneNode* Frame)
 	// A mirror's frame is clipped at the mirror's plane, its NearClip, as
 	// the Vulkan device clips it -- by a clip distance, or without one by the
 	// programs' clip twins; any other frame keeps the default, the clip off,
-	// so the main frame is drawn as before. The draws queued before are
-	// drawn above, with the last frame's.
+	// so the main frame is drawn as before. The draws queued before keep
+	// the last frame's, their node's.
 	bool mirror = Frame->NearClip != vec4(0.0f, 0.0f, 1.0f, -1.0f);
-	SetClipDistance(ClipDistance && mirror);
-	ClipDiscardOn = ClipDiscard && mirror;
+	PushSceneNode(ClipDistance && mirror, ClipDiscard && mirror);
+}
 
-	SetBufferData(GL_UNIFORM_BUFFER, GL_STREAM_DRAW, ScenePass.ConstantBuffer.get(), &SceneConstants, sizeof(GLScenePushConstants));
+// SceneConstants, SceneViewport and the clip given, the node of the draws
+// from here on. The node before it is written over where no draw took it (a
+// mesh that drew nothing), and kept where the new one is the same.
+void GLRenderDevice::PushSceneNode(bool clipDistance, bool clipDiscard)
+{
+	SceneNodeState node;
+	node.Constants = SceneConstants;
+	node.Viewport = SceneViewport;
+	node.ClipDistance = clipDistance;
+	node.ClipDiscard = clipDiscard;
+
+	if (!QueuedNodes.empty())
+	{
+		size_t last = QueuedNodes.size() - 1;
+		bool taken = !QueuedBatches.empty() && QueuedBatches.back().Node == last;
+		if (!taken)
+		{
+			QueuedNodes[last] = node;
+			Batch.Node = last;
+			return;
+		}
+		const SceneNodeState& before = QueuedNodes[last];
+		if (before.ClipDistance == clipDistance && before.ClipDiscard == clipDiscard &&
+			std::memcmp(&before.Constants, &node.Constants, sizeof(GLScenePushConstants)) == 0 &&
+			std::memcmp(&before.Viewport, &node.Viewport, sizeof(GLViewport)) == 0)
+		{
+			Batch.Node = last;
+			return;
+		}
+	}
+	QueuedNodes.push_back(node);
+	Batch.Node = QueuedNodes.size() - 1;
 }
 
 // The post-process passes and the present write no clip distance, which an
@@ -2359,6 +2372,8 @@ void GLRenderDevice::PrecacheTexture(TextureInfo& Info, uint32_t PolyFlags)
 
 void GLRenderDevice::ClearTextureCache()
 {
+	if (IsLocked)
+		DrawBatches(); // the queued draws name the cache's textures
 	Textures->ClearCache();
 	ForgetDrawState();
 }
@@ -2378,41 +2393,65 @@ void GLRenderDevice::AddDrawBatch()
 	if (Batch.SceneIndexStart != SceneIndexPos)
 	{
 		Batch.SceneIndexEnd = SceneIndexPos;
+		Batch.Tex->QueuedIn = QueueSerial;
+		Batch.Lightmap->QueuedIn = QueueSerial;
+		Batch.Macrotex->QueuedIn = QueueSerial;
+		Batch.Detailtex->QueuedIn = QueueSerial;
 		QueuedBatches.push_back(Batch);
 		Batch.SceneIndexStart = SceneIndexPos;
 	}
 }
 
-void GLRenderDevice::DrawBatches(bool nextBuffer)
+void GLRenderDevice::DrawQueuedWith(const GLCachedTexture* tex)
+{
+	if (!IsLocked)
+		return;
+	bool open = Batch.SceneIndexStart != SceneIndexPos &&
+		(Batch.Tex == tex || Batch.Lightmap == tex || Batch.Macrotex == tex || Batch.Detailtex == tex);
+	if (open || tex->QueuedIn == QueueSerial)
+		DrawBatches();
+}
+
+void GLRenderDevice::DrawBatches()
 {
 	if (Exited)
 		return; // a frame may still be in flight when the engine tears us down (the intro ends mid-frame)
 
-	// Nothing queued and nothing written since the last flush: nothing to
-	// upload or draw. SetSceneNode flushes per BSP node, hundreds a frame.
-	if (!nextBuffer && QueuedBatches.empty() && Batch.SceneIndexStart == SceneIndexPos)
-		return;
-
 	AddDrawBatch();
 
-	// Upload what the draw code wrote since the last flush, then draw it.
-	if (GLSceneVertexPos > UploadedVertexPos || SceneIndexPos > UploadedIndexPos)
+	if (QueuedBatches.empty())
 	{
-		glBindBuffer(GL_ARRAY_BUFFER, ScenePass.VertexBuffer->Handle);
-		glBufferSubData(GL_ARRAY_BUFFER, UploadedVertexPos * sizeof(GLSceneVertex), (GLSceneVertexPos - UploadedVertexPos) * sizeof(GLSceneVertex), StagingVertices.data() + UploadedVertexPos);
-		glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, ScenePass.IndexBuffer->Handle);
-		glBufferSubData(GL_ELEMENT_ARRAY_BUFFER, UploadedIndexPos * sizeof(uint32_t), (SceneIndexPos - UploadedIndexPos) * sizeof(uint32_t), StagingIndexes.data() + UploadedIndexPos);
-		UploadedVertexPos = GLSceneVertexPos;
-		UploadedIndexPos = SceneIndexPos;
+		// Nothing to upload or draw; what the arrays hold no draw names
+		ResetVertices();
+		return;
 	}
 
+	// What the draw code wrote since the queue was last drawn, and the
+	// nodes' constants, each into a store of its own
+	glBindBuffer(GL_ARRAY_BUFFER, ScenePass.VertexBuffer->Handle);
+	glBufferData(GL_ARRAY_BUFFER, GLSceneVertexPos * sizeof(GLSceneVertex), StagingVertices.data(), GL_STREAM_DRAW);
+	glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, ScenePass.IndexBuffer->Handle);
+	glBufferData(GL_ELEMENT_ARRAY_BUFFER, SceneIndexPos * sizeof(uint32_t), StagingIndexes.data(), GL_STREAM_DRAW);
+	StagingConstants.resize(QueuedNodes.size() * ConstantStride);
+	for (size_t i = 0; i < QueuedNodes.size(); i++)
+		std::memcpy(StagingConstants.data() + i * ConstantStride, &QueuedNodes[i].Constants, sizeof(GLScenePushConstants));
+	glBindBuffer(GL_UNIFORM_BUFFER, ScenePass.ConstantBuffer->Handle);
+	glBufferData(GL_UNIFORM_BUFFER, StagingConstants.size(), StagingConstants.data(), GL_STREAM_DRAW);
+	Stats.BuffersUsed++;
+
+	DrawState.Node = NoNode; // the constants are in a new store
 	for (const DrawBatchEntry& entry : QueuedBatches)
 		DrawEntry(entry);
 	QueuedBatches.clear();
+	QueueSerial++;
 
-	MapVertices(nextBuffer);
+	// The node being drawn into goes on, the first of the next queue
+	QueuedNodes.front() = QueuedNodes.back();
+	QueuedNodes.resize(1);
+	Batch.Node = 0;
+	DrawState.Node = NoNode;
 
-	Batch.SceneIndexStart = SceneIndexPos;
+	ResetVertices();
 }
 
 void GLRenderDevice::DrawEntry(const DrawBatchEntry& entry)
@@ -2435,15 +2474,28 @@ void GLRenderDevice::DrawEntry(const DrawBatchEntry& entry)
 		ScenePass.Samplers[entry.DetailtexSamplerMode].get()
 	};
 
-	if (SceneViewport.MinDepth != entry.Pipeline->MinDepth || SceneViewport.MaxDepth != entry.Pipeline->MaxDepth)
-	{
-		SceneViewport.MinDepth = entry.Pipeline->MinDepth;
-		SceneViewport.MaxDepth = entry.Pipeline->MaxDepth;
-		SetViewport(SceneViewport);
-	}
-
 	// Only the state that differs from the last draw's (DrawState)
 	bool all = !DrawState.Valid;
+
+	// Its node's constants and clip, and the node's viewport at the
+	// pipeline's depths
+	const SceneNodeState& node = QueuedNodes[entry.Node];
+	if (all || DrawState.Node != entry.Node)
+	{
+		glBindBufferRange(GL_UNIFORM_BUFFER, 0, ScenePass.ConstantBuffer->Handle, (GLintptr)(entry.Node * ConstantStride), sizeof(GLScenePushConstants));
+		SetClipDistance(node.ClipDistance);
+		ClipDiscardOn = node.ClipDiscard;
+		DrawState.Node = entry.Node;
+	}
+	GLViewport viewport = node.Viewport;
+	viewport.MinDepth = entry.Pipeline->MinDepth;
+	viewport.MaxDepth = entry.Pipeline->MaxDepth;
+	if (all || std::memcmp(&DrawState.Viewport, &viewport, sizeof(GLViewport)) != 0)
+	{
+		SetViewport(viewport);
+		DrawState.Viewport = viewport;
+	}
+
 	GLuint program = entry.Pipeline->ShaderProgram->Handle;
 	if (ClipDiscardOn)
 		program = entry.Pipeline->ShaderProgram == ScenePass.ShaderProgramAlphaTest.get() ? ScenePass.ClipShaderProgramAlphaTest->Handle : ScenePass.ClipShaderProgram->Handle;

@@ -82,6 +82,10 @@ public:
 	struct
 	{
 		float RenderScale = 1.0f; // the scene's size as a fraction of the window's (RenderDevice::GetRenderScale)
+		// The STAT panels shown from the start, each level the one before
+		// and more: FPS, STAT FPS's line; Frame, STAT GLOBAL's too; Full,
+		// STAT HARDWARE's as well (Engine::RendererExec toggles each after)
+		enum class StatsLevel { Off, FPS, Frame, Full } Stats = StatsLevel::Off;
 	} Performance;
 
 private:

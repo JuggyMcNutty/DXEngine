@@ -3,15 +3,16 @@
 #include "LightmapAtlas.h"
 #include "LightEffect.h"
 #include "Math/vec.h"
-#ifdef __XSDK__
 #include "WholeFloats.h"
+#include <algorithm>
 #include <cstring>
-#endif
 
-#ifdef __XSDK__
-// The RGBA32_F decoder's clamp, scale and rounding (the Vulkan device's
-// TextureUploader_RGBA32F_Decode), into the bytes B, G, R, A
+// A page's texel as LightmapAtlas::PageFormat holds it, the bytes B, G, R, A,
+// made from a map's four floats by the RGBA32_F decoders' clamp, scale and
+// rounding (the devices' for a GPU that filters no floats): a map's floats
+// are whole numbers over 255 (LightSystem::GetLightmap), so its bytes are exact
 typedef uint32_t PageTexel;
+static_assert(sizeof(PageTexel) == LightmapAtlas::PageTexelBytes);
 static inline float PageClamp(float v)
 {
 	return v < 0.0f ? 0.0f : (v > 1.0f ? 1.0f : v);
@@ -31,8 +32,7 @@ static inline PageTexel ToPage(const vec4& c)
 // A run of a row's texels into the page: their channels' casts, four a
 // texel, stored eight texels at a time before any is read back
 // (CastsStored), the same bytes as ToPage's; read back each at once, they
-// made the core wait on memory at every channel, the page writes 0.8 ms of
-// Area 51's bunker's frame and 1.3 of Hong Kong's market's
+// make the Xbox 360's core wait on memory at every channel
 static void ToPageRow(PageTexel* line, const vec4* src, int count)
 {
 	for (int x = 0; x < count; x += 8)
@@ -55,17 +55,6 @@ static void ToPageRow(PageTexel* line, const vec4* src, int count)
 		}
 	}
 }
-#else
-// A page's texel as LightmapAtlas::PageFormat holds it, made from a map's
-// four floats: a texel itself, a row's run of them
-typedef vec4 PageTexel;
-static inline const vec4& ToPage(const vec4& c) { return c; }
-static void ToPageRow(PageTexel* line, const vec4* src, int count)
-{
-	for (int x = 0; x < count; x++)
-		line[x] = src[x];
-}
-#endif
 
 LightmapAtlas::Place LightmapAtlas::Allocate(int width, int height)
 {
