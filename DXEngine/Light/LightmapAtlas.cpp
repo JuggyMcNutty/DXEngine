@@ -4,15 +4,23 @@
 #include "LightEffect.h"
 #include "Math/vec.h"
 #include "WholeFloats.h"
+#include "Engine.h"
+#include "Render/RenderSubsystem.h"
+#include "RenderDevice/RenderDevice.h"
 #include <algorithm>
 #include <cstring>
 
-// A page's texel as LightmapAtlas::PageFormat holds it, the bytes B, G, R, A,
-// made from a map's four floats by the RGBA32_F decoders' clamp, scale and
+// A page's texel in floats: a map's own, a row's run of them
+static inline void ToPage(vec4& texel, const vec4& c) { texel = c; }
+static void ToPageRow(vec4* line, const vec4* src, int count)
+{
+	for (int x = 0; x < count; x++)
+		line[x] = src[x];
+}
+
+// A page's texel in bytes, B, G, R, A, made from a map's four floats by the RGBA32_F decoders' clamp, scale and
 // rounding (the devices' for a GPU that filters no floats): a map's floats
 // are whole numbers over 255 (LightSystem::GetLightmap), so its bytes are exact
-typedef uint32_t PageTexel;
-static_assert(sizeof(PageTexel) == LightmapAtlas::PageTexelBytes);
 static inline float PageClamp(float v)
 {
 	return v < 0.0f ? 0.0f : (v > 1.0f ? 1.0f : v);
@@ -21,19 +29,17 @@ static inline uint8_t PageByte(float v)
 {
 	return (uint8_t)(PageClamp(v) * 255.0f + 0.5f);
 }
-static inline PageTexel ToPage(const vec4& c)
+static inline void ToPage(uint32_t& texel, const vec4& c)
 {
 	const uint8_t bytes[4] = { PageByte(c.z), PageByte(c.y), PageByte(c.x), PageByte(c.w) };
-	PageTexel texel;
 	std::memcpy(&texel, bytes, sizeof(texel));
-	return texel;
 }
 
 // A run of a row's texels into the page: their channels' casts, four a
 // texel, stored eight texels at a time before any is read back
 // (CastsStored), the same bytes as ToPage's; read back each at once, they
 // make the Xbox 360's core wait on memory at every channel
-static void ToPageRow(PageTexel* line, const vec4* src, int count)
+static void ToPageRow(uint32_t* line, const vec4* src, int count)
 {
 	for (int x = 0; x < count; x += 8)
 	{
@@ -51,7 +57,7 @@ static void ToPageRow(PageTexel* line, const vec4* src, int count)
 		for (int k = 0; k < run; k++)
 		{
 			const uint8_t bytes[4] = { (uint8_t)whole[4 * k], (uint8_t)whole[4 * k + 1], (uint8_t)whole[4 * k + 2], (uint8_t)whole[4 * k + 3] };
-			std::memcpy(&line[x + k], bytes, sizeof(PageTexel));
+			std::memcpy(&line[x + k], bytes, sizeof(uint32_t));
 		}
 	}
 }
@@ -97,7 +103,8 @@ LightmapAtlas::Place LightmapAtlas::Allocate(int width, int height)
 	page->Mip.Height = PageSize;
 	page->Mip.UBits = 10;
 	page->Mip.VBits = 10;
-	page->Mip.Data.resize((size_t)PageSize * PageSize * sizeof(PageTexel));
+	page->Bytes = engine->render->Device->LightPagesAsBytes();
+	page->Mip.Data.resize((size_t)PageSize * PageSize * (page->Bytes ? sizeof(uint32_t) : sizeof(vec4)));
 	// A light map's cache ID ends in 1, a fog map's in 2, a texture's
 	// address in 0 or 8
 	page->CacheID = ((uint64_t)Generation << 32) | ((uint64_t)Pages.size() << 8) | 3;
@@ -115,15 +122,23 @@ void LightmapAtlas::Write(const Place& place, const UnrealMipmap& map, const Lig
 	written = {};
 	if (place.Page < 0 || changed.Empty())
 		return;
+	if (Pages[place.Page]->Bytes)
+		WriteTexels<uint32_t>(place, map, changed, written);
+	else
+		WriteTexels<vec4>(place, map, changed, written);
+}
 
+template<typename Texel>
+void LightmapAtlas::WriteTexels(const Place& place, const UnrealMipmap& map, const LightmapRect& changed, LightmapRect& written)
+{
 	int width = map.Width;
 	int height = map.Height;
 	const vec4* src = (const vec4*)map.Data.data();
-	PageTexel* dest = (PageTexel*)Pages[place.Page]->Mip.Data.data();
+	Texel* dest = (Texel*)Pages[place.Page]->Mip.Data.data();
 
 	for (int y = changed.y0; y < changed.y1; y++)
 	{
-		PageTexel* line = dest + (size_t)(place.Y + y) * PageSize + place.X;
+		Texel* line = dest + (size_t)(place.Y + y) * PageSize + place.X;
 		const vec4* srcline = src + (size_t)y * width;
 		ToPageRow(line + changed.x0, srcline + changed.x0, changed.x1 - changed.x0);
 	}
@@ -140,7 +155,7 @@ void LightmapAtlas::Write(const Place& place, const UnrealMipmap& map, const Lig
 	int y1 = bottom ? height + Border : changed.y1;
 	for (int y = y0; y < y1; y++)
 	{
-		PageTexel* line = dest + (size_t)(place.Y + y) * PageSize + place.X;
+		Texel* line = dest + (size_t)(place.Y + y) * PageSize + place.X;
 		const vec4* srcline = src + (size_t)std::clamp(y, 0, height - 1) * width;
 		bool inside = y >= 0 && y < height;
 		for (int x = x0; x < x1; x++)
@@ -150,7 +165,7 @@ void LightmapAtlas::Write(const Place& place, const UnrealMipmap& map, const Lig
 				x = width - 1;
 				continue;
 			}
-			line[x] = ToPage(srcline[std::clamp(x, 0, width - 1)]);
+			ToPage(line[x], srcline[std::clamp(x, 0, width - 1)]);
 		}
 	}
 	written = { place.X + x0, place.Y + y0, place.X + x1, place.Y + y1 };

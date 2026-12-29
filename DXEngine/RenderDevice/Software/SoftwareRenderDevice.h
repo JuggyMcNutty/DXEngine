@@ -38,6 +38,7 @@ public:
 	void SetSceneNode(SceneNode* Frame) override;
 	void PrecacheTexture(TextureInfo& Info, uint32_t PolyFlags) override;
 	bool SupportsTextureFormat(TextureFormat Format) override;
+	bool LightPagesAsBytes() const override { return true; } // its own texels are bytes
 	void UpdateTextureRect(TextureInfo& Info, int U, int V, int UL, int VL) override;
 	bool SupportsRenderScale() const override { return true; }
 	FrameDrawStats GetFrameStats() const override;

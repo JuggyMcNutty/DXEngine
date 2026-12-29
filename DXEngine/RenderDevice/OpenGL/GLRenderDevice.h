@@ -103,6 +103,10 @@ public:
 	void SetSceneNode(SceneNode* Frame) override;
 	void PrecacheTexture(TextureInfo& Info, uint32_t PolyFlags) override;
 	bool SupportsTextureFormat(TextureFormat Format) override;
+	// On OpenGL ES: a GPU that filters no floats takes bytes alone (Mali's,
+	// PowerVR's), and the Air X's Adreno, which does, draws a fifth more
+	// frames by them
+	bool LightPagesAsBytes() const override { return IsGLES; }
 	void UpdateTextureRect(TextureInfo& Info, int U, int V, int UL, int VL) override;
 
 

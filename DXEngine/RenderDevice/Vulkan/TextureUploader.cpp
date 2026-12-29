@@ -24,7 +24,7 @@ TextureUploader* TextureUploader::GetUploader(TextureFormat format, VkPhysicalDe
 		// DXT1 with its alpha bit, which some textures use.
 		Uploaders[TextureFormat::BC1].reset(new TextureUploader_4x4Block(VK_FORMAT_BC1_RGBA_UNORM_BLOCK, 8));
 		Uploaders[TextureFormat::RGB8].reset(new TextureUploader_Simple(VK_FORMAT_R8G8B8_UNORM, 3));
-		Uploaders[TextureFormat::BGRA8].reset(new TextureUploader_Simple(VK_FORMAT_B8G8R8A8_UNORM, 4));
+		Uploaders[TextureFormat::BGRA8].reset(new TextureUploader_BGRA8_Swizzle());
 		Uploaders[TextureFormat::RGBA32_F].reset(new TextureUploader_Simple(VK_FORMAT_R32G32B32A32_SFLOAT, 16));
 	}
 
@@ -98,6 +98,32 @@ void TextureUploader_P8::UploadRect(void* d, UnrealMipmap* mip, int x, int y, in
 	{
 		for (int j = 0; j < w; j++)
 			*Ptr++ = words[src[j]];
+		src += pitch;
+	}
+}
+
+/////////////////////////////////////////////////////////////////////////////
+
+int TextureUploader_BGRA8_Swizzle::GetUploadSize(int x, int y, int w, int h)
+{
+	return w * h * 4;
+}
+
+void TextureUploader_BGRA8_Swizzle::UploadRect(void* d, UnrealMipmap* mip, int x, int y, int w, int h, TextureColor* palette, bool masked)
+{
+	int pitch = mip->Width * 4;
+	const uint8_t* src = mip->Data.data() + (size_t)x * 4 + (size_t)y * pitch;
+	uint8_t* dst = (uint8_t*)d;
+	for (int i = 0; i < h; i++)
+	{
+		for (int j = 0; j < w; j++)
+		{
+			dst[j * 4 + 0] = src[j * 4 + 2];
+			dst[j * 4 + 1] = src[j * 4 + 1];
+			dst[j * 4 + 2] = src[j * 4 + 0];
+			dst[j * 4 + 3] = src[j * 4 + 3];
+		}
+		dst += (size_t)w * 4;
 		src += pitch;
 	}
 }
