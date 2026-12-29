@@ -17,11 +17,12 @@ class LightmapAtlas
 public:
 	enum { PageSize = 1024, Border = 4 };
 
-	// A page's texels: 8-bit BGRA. A map's channels are the original's bytes,
-	// 0 to 127 (LightmapBuilder), so nothing is lost by it, and a page is
-	// 4 MiB, in memory and on the GPU, where four floats a texel made it 16
-	static constexpr TextureFormat PageFormat = TextureFormat::BGRA8;
-	static constexpr size_t PageTexelBytes = 4;
+	// A page's texels: 8-bit BGRA, 4 MiB a page, or four floats, 16, as the
+	// device asks (RenderDevice::LightPagesAsBytes). A map's channels are the
+	// original's bytes, 0 to 127 (LightmapBuilder), so either holds them
+	// exactly.
+	TextureFormat PageFormat(int page) const { return Pages[page]->Bytes ? TextureFormat::BGRA8 : TextureFormat::RGBA32_F; }
+	size_t PageTexelBytes(int page) const { return Pages[page]->Bytes ? 4 : 16; }
 
 	// Where a map's first texel lies in its page; no page for one too large
 	struct Place
@@ -45,6 +46,9 @@ public:
 	void Clear();
 
 private:
+	template<typename Texel>
+	void WriteTexels(const Place& place, const UnrealMipmap& map, const LightmapRect& changed, LightmapRect& written);
+
 	struct Shelf
 	{
 		int Y = 0;
@@ -57,6 +61,7 @@ private:
 		Array<Shelf> Shelves;
 		int Top = 0;
 		uint64_t CacheID = 0;
+		bool Bytes = false; // its texels 8-bit BGRA, else four floats
 	};
 
 	Array<std::unique_ptr<Page>> Pages;

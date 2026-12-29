@@ -66,6 +66,11 @@ VulkanRenderDevice::VulkanRenderDevice(Widget* InViewport)
 		if (std::getenv("DXE_VK_NO_BINDLESS"))
 			SupportsBindless = false;
 
+		VkFormatProperties floats = {};
+		vkGetPhysicalDeviceFormatProperties(Device->PhysicalDevice.Device, VK_FORMAT_R32G32B32A32_SFLOAT, &floats);
+		const VkFormatFeatureFlags filtered = VK_FORMAT_FEATURE_SAMPLED_IMAGE_BIT | VK_FORMAT_FEATURE_SAMPLED_IMAGE_FILTER_LINEAR_BIT;
+		FiltersFloats = (floats.optimalTilingFeatures & filtered) == filtered;
+
 		Commands.reset(new CommandBufferManager(this));
 		Samplers.reset(new SamplerManager(this));
 		Textures.reset(new TextureManager(this));

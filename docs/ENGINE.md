@@ -1329,8 +1329,17 @@ an animating light's stamp among it, as a pass through the actors one by one tak
   its edges. A surface's points lie between its map's first and last texel centres, where the
   bilinear filter takes the edge texel, as `D3DDrv`'s does though it wraps; the border gives the
   anisotropic filter the same past them.
-- A page's texels are 8-bit BGRA, 4 MiB a page: a map's channels are whole numbers of 0 to
-  127, a 255th each, which a byte holds exactly.
+- A page's texels are 8-bit BGRA, 4 MiB a page, or four floats, 16, as the device asks
+  (`RenderDevice::LightPagesAsBytes`). Either is exact: a map's channels are whole numbers of 0
+  to 127, a 255th each.
+
+  | Device | A page's texels |
+  |---|---|
+  | OpenGL ES | bytes: Mali's and PowerVR's filter no floats, and the Air X's Adreno draws a fifth more frames by them |
+  | Vulkan | bytes where the GPU filters no floats (PowerVR's, the Air X's Adreno, the Xbox 360's), else floats. They go up as RGBA8, red and blue swapped: as a BGRA8 image a page that changes costs that Adreno 6 ms a frame |
+  | software | bytes, its own texels' form |
+  | desktop GL, D3D11 | floats |
+
 - A map too large for a page is drawn on its own, in four floats a texel, as the fog maps are.
 - The surface is given the page at the map's place (its pan moved by it), which the devices
   draw as any texture. A map's change is sent as a part of its page.

@@ -43,6 +43,9 @@ public:
 	void PrecacheTexture(TextureInfo& Info, uint32_t PolyFlags) override;
 
 	bool SupportsTextureFormat(TextureFormat Format) override;
+	// Where the GPU filters no floats (PowerVR's, the Air X's Adreno, the
+	// Xbox 360's), whose floats would be made bytes at each upload
+	bool LightPagesAsBytes() const override { return !FiltersFloats; }
 	bool SupportsRenderScale() const override { return true; }
 	int MaxRenderSize() const override;
 	void UpdateTextureRect(TextureInfo& Info, int U, int V, int UL, int VL) override;
@@ -52,6 +55,7 @@ public:
 	// False on GPUs without descriptor indexing. The renderer then binds one
 	// descriptor set per texture combination instead of indexing a texture array.
 	bool SupportsBindless = false;
+	bool FiltersFloats = false; // RGBA32F sampled and filtered, as TextureUploader::GetUploader asks it
 
 	std::unique_ptr<CommandBufferManager> Commands;
 

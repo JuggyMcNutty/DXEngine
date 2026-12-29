@@ -436,7 +436,7 @@ TextureInfo LightSystem::GetLightmap(UModel* model, int lightmapIndex, const Coo
 		texinfo.UpdateHeight = written.y1 - written.y0;
 		texinfo.UpdateApart = firstAsked;
 		texinfo.CacheID = Atlas.PageCacheID(place.Page);
-		texinfo.Format = LightmapAtlas::PageFormat;
+		texinfo.Format = Atlas.PageFormat(place.Page);
 		texinfo.Mips = Atlas.PageMip(place.Page);
 		texinfo.NumMips = 1;
 		texinfo.USize = LightmapAtlas::PageSize;
@@ -555,7 +555,7 @@ void LightSystem::CountMaps(int& items, size_t& fresh, size_t& stale) const
 		// holds there
 		size_t bytes = texture->Mip.Data.size() + texture->StaticLightColors.size();
 		if (texture->AtlasPlace.Page >= 0)
-			bytes += (size_t)texture->Mip.Width * texture->Mip.Height * LightmapAtlas::PageTexelBytes;
+			bytes += (size_t)texture->Mip.Width * texture->Mip.Height * Atlas.PageTexelBytes(texture->AtlasPlace.Page);
 		if (texture->AskedFrame == FrameCounter)
 			fresh += bytes;
 		else
