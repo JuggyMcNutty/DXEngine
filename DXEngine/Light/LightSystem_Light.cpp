@@ -411,6 +411,11 @@ TextureInfo LightSystem::GetLightmap(UModel* model, int lightmapIndex, const Coo
 		cacheClock.Next(panel.CacheGetTime);
 	}
 	lmtexture->AskedFrame = FrameCounter;
+	// Its first asking in the device's frame: nothing drawn in the frame so
+	// far shows it, so what changed of it is apart from the frame's draws
+	uint64_t frameSerial = engine->render->Device->FrameSerial;
+	bool firstAsked = lmtexture->AskedSerial != frameSerial;
+	lmtexture->AskedSerial = frameSerial;
 
 	// The map's place in a shared page, found when it was first built at
 	// its size: what changed written there from the scratch map it was just
@@ -429,6 +434,7 @@ TextureInfo LightSystem::GetLightmap(UModel* model, int lightmapIndex, const Coo
 		texinfo.UpdateY = written.y0;
 		texinfo.UpdateWidth = written.x1 - written.x0;
 		texinfo.UpdateHeight = written.y1 - written.y0;
+		texinfo.UpdateApart = firstAsked;
 		texinfo.CacheID = Atlas.PageCacheID(place.Page);
 		texinfo.Format = LightmapAtlas::PageFormat;
 		texinfo.Mips = Atlas.PageMip(place.Page);

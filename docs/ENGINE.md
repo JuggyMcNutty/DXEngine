@@ -1553,8 +1553,10 @@ Its parts:
   drawn, the vertices, the indices and every node's constants uploaded once
   (`glBufferData`, a node's constants bound as a range of the one buffer), at the frame's
   end, a depth clear, the bloom, a read-back, the texture cache's flush, full arrays, and
-  before a texture changes that a queued draw uses. A scene node comes hundreds of times a
-  frame, and an upload and a draw at each is slow on a handheld's driver.
+  before a texture changes that a queued draw uses. A light map's change at its first draw of
+  the frame goes up with the queue waiting: no queued draw shows that part of the page, and
+  PowerVR's driver copies a page whole that changes once drawn with. A scene node comes
+  hundreds of times a frame, and an upload and a draw at each is slow on a handheld's driver.
   Mapping the buffers' unused tails on every flush costs most of the GE8300's frame. Its
   persistent mapping (`GL_EXT_buffer_storage`, which
   Port Ex Machina's `tools/probes/probe-gles-sampler.c` finds working) the device does not use.

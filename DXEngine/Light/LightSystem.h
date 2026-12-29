@@ -57,6 +57,8 @@ struct LightmapTexture
 	// The frame it was last asked for in: STAT CACHE's Fresh, else Stale
 	// (LightSystem::CountMaps)
 	int AskedFrame = -1;
+	// The device's frame it was last asked for in (RenderDevice::FrameSerial)
+	uint64_t AskedSerial = ~0ull;
 };
 
 class VertexLight
