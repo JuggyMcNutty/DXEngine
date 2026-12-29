@@ -58,7 +58,8 @@ GLCachedTexture* GLTextureManager::GetTexture(TextureInfo* info, bool masked)
 		info->bRealtimeChanged = 0;
 		if (tex)
 		{
-			renderer->DrawQueuedWith(tex);
+			if (!(info->UpdateWidth > 0 && info->UpdateApart))
+				renderer->DrawQueuedWith(tex);
 			if (info->UpdateWidth > 0)
 			{
 				CacheStats.Upload(tex->Stat, *info, false, [&] { renderer->Uploads->UploadTextureRect(tex, *info, info->UpdateX, info->UpdateY, info->UpdateWidth, info->UpdateHeight, tex->Masked); });

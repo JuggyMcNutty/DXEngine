@@ -103,6 +103,12 @@ struct TextureInfo
 	int UpdateY = 0;
 	int UpdateWidth = 0;
 	int UpdateHeight = 0;
+	// With a part changed: no draw of the device's frame so far shows that
+	// part (a light map's place in its page, at the map's first draw of the
+	// frame, RenderDevice::FrameSerial), so a device that holds the frame's
+	// draws back sends it with them waiting. Drawn first, they have the GPU
+	// use the page as it changes, and PowerVR's OpenGL ES copies it whole
+	bool UpdateApart = false;
 
 	UTexture* Texture = nullptr;
 	float UScale = 1.0f;
@@ -281,6 +287,9 @@ public:
 
 	Widget* Viewport = nullptr;
 	bool PrecacheOnFlip = false;
+	// The frame being drawn, counted at Lock by a device that holds a frame's
+	// draws back (the GL device's queue); 0 on one that draws as it is asked
+	uint64_t FrameSerial = 0;
 	float Brightness = 0.5f;
 	// The display gamma a brightness gives: GammaScale x Brightness. Deus
 	// Ex's D3DDrv makes it 2.5, so 0.4 is neutral (dx-reverse-info's

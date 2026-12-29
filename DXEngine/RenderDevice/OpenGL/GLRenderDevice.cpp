@@ -1352,6 +1352,8 @@ void GLRenderDevice::Lock(vec4 InFlashScale, vec4 InFlashFog, vec4 ScreenClear)
 				(status == GL_GUILTY_CONTEXT_RESET ? "GL_GUILTY_CONTEXT_RESET" : status == GL_INNOCENT_CONTEXT_RESET ? "GL_INNOCENT_CONTEXT_RESET" : "GL_UNKNOWN_CONTEXT_RESET") + ")");
 	}
 
+	FrameSerial++;
+
 	// The frame's counts begin again (GetFrameStats)
 	Stats = {};
 	DrawTimes = {};
