@@ -83,6 +83,19 @@ private:
 // CPU-decoding uploaders for GPUs that cannot sample a format natively.
 // They all decode into simple unpacked formats mobile GPUs do support.
 
+// BGRA8 sent as RGBA8, red and blue swapped, as the GL device sends it on
+// OpenGL ES: the light maps' pages of bytes (LightmapAtlas), a part of which
+// changes each frame, cost the Air X's Adreno 6 ms a frame more as a BGRA8
+// image than as an RGBA8 one
+class TextureUploader_BGRA8_Swizzle : public TextureUploader
+{
+public:
+	TextureUploader_BGRA8_Swizzle() : TextureUploader(VK_FORMAT_R8G8B8A8_UNORM) { }
+
+	int GetUploadSize(int x, int y, int w, int h) override;
+	void UploadRect(void* dst, UnrealMipmap* mip, int x, int y, int w, int h, TextureColor* palette, bool masked) override;
+};
+
 class TextureUploader_BC1_Decode : public TextureUploader
 {
 public:

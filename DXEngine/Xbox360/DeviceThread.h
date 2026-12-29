@@ -76,6 +76,7 @@ public:
 	void SetSceneNode(SceneNode* Frame) override;
 	void PrecacheTexture(TextureInfo& Info, uint32_t PolyFlags) override;
 	bool SupportsTextureFormat(TextureFormat Format) override;
+	bool LightPagesAsBytes() const override { return Device->LightPagesAsBytes(); } // its device's, set as it was made
 	void UpdateTextureRect(TextureInfo& Info, int U, int V, int UL, int VL) override;
 	bool SupportsRenderScale() const override;
 	int MaxRenderSize() const override;

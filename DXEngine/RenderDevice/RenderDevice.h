@@ -256,6 +256,10 @@ public:
 	virtual void SetSceneNode(SceneNode* Frame) = 0;
 	virtual void PrecacheTexture(TextureInfo& Info, uint32_t PolyFlags) = 0;
 	virtual bool SupportsTextureFormat(TextureFormat Format) = 0;
+	// Whether the light maps' shared pages (LightmapAtlas) are bytes for it,
+	// else four floats a texel: where it would make bytes of the floats at
+	// each upload, or draws faster by them
+	virtual bool LightPagesAsBytes() const { return false; }
 	virtual void UpdateTextureRect(TextureInfo& Info, int U, int V, int UL, int VL) = 0;
 
 	// A device that draws the scene offscreen and scales it to the window when
