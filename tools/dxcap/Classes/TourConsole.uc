@@ -5,12 +5,18 @@
 // own clock (3 by default) its actors counted by class, logged with
 // "DXTOUR:" in front, and a shot. Then an exit. The player takes no damage.
 // The map open is known by NotifyLevelChange, and a map that hands over to
-// another in that time is counted where it lands.
+// another in that time is counted where it lands. With Travel the maps after
+// the first are travelled to as a teleporter sends the player (SendPlayer),
+// what he carries with him, Gives' items among it, listed at each: a round
+// trip's levels come back from Current as they were left, the first with a
+// crate left in it.
 //=============================================================================
 class TourConsole extends Console;
 
 var config string Maps, More, Rest;
 var config float First;
+var config bool Travel;
+var config string Gives;
 
 var int Phase, ShotCount, MarkShot, NumClasses;
 var float MapTime, OpenTime;
@@ -57,6 +63,56 @@ function string GameName(PlayerPawn P)
 	if (P.Level.Game == None)
 		return "None";
 	return string(P.Level.Game.Class.Name);
+}
+
+// What the player carries, by class and count, and a crate for the way back
+function Carried(PlayerPawn P)
+{
+	local Inventory Item;
+	local Actor A;
+	local string Line, W;
+	local class<Inventory> C;
+	local int I, N;
+
+	if (Gives != "")
+	{
+		while (Gives != "")
+		{
+			I = InStr(Gives, ",");
+			if (I < 0)
+			{
+				W = Gives;
+				Gives = "";
+			}
+			else
+			{
+				W = Left(Gives, I);
+				Gives = Mid(Gives, I + 1);
+			}
+			C = class<Inventory>(DynamicLoadObject(W, class'Class'));
+			Item = P.Spawn(C);
+			Item.Frob(P, None);
+			if (DeusExPlayer(P) != None && Item != None && Item.Owner != P)
+				Item.GiveTo(P);
+		}
+		A = P.Spawn(class'CrateUnbreakableSmall', None, 'TourMark', P.Location + 60 * vector(P.Rotation));
+	}
+	foreach P.AllActors(class'Actor', A, 'TourMark')
+		N++;
+	Log("DXTOUR: carried at " $ Opened $ ": health " $ P.Health $ ", energy " $ DeusExPlayer(P).Energy $ ", credits " $ DeusExPlayer(P).Credits
+		$ ", skill points " $ DeusExPlayer(P).SkillPointsAvail $ ", crates of ours " $ N);
+	for (Item = P.Inventory; Item != None; Item = Item.Inventory)
+	{
+		Line = Line $ " " $ Item.Class.Name;
+		if (Ammo(Item) != None)
+			Line = Line $ ":" $ Ammo(Item).AmmoAmount;
+		if (Len(Line) > 300)
+		{
+			Log("DXTOUR: carries" $ Line);
+			Line = "";
+		}
+	}
+	Log("DXTOUR: carries" $ Line);
 }
 
 function Count(PlayerPawn P)
@@ -134,6 +190,8 @@ event Tick(float Delta)
 	if (Phase == 1)
 	{
 		Count(P);
+		if (Travel)
+			Carried(P);
 		Log("DXCAP: shot " $ ShotCount);
 		P.ConsoleCommand("shot");
 		ShotCount++;
@@ -150,7 +208,10 @@ event Tick(float Delta)
 	}
 	bOpening = true;
 	OpenTime = 0;
-	P.ConsoleCommand("open " $ Opened);
+	if (Travel && ShotCount > 0)
+		P.Level.Game.SendPlayer(P, Opened);
+	else
+		P.ConsoleCommand("open " $ Opened);
 }
 
 // The mark for the original's screen grabber, as CaptureConsole's

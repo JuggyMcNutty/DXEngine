@@ -8,7 +8,7 @@
 #   tools/dxcap/mods.sh import            each mod a profile in build/dxcap/mods-home
 #   tools/dxcap/mods.sh rando             DXCapture.u compiled against the
 #                                         Randomizer's DeusEx.u (build/dxcap-rando)
-#   tools/dxcap/mods.sh revcap                compile DXRevCap.u, a console made from Revision's
+#   tools/dxcap/mods.sh revcap            compile DXRevCap.u, a console made from Revision's
 #   tools/dxcap/mods.sh hxfix             HXFix.u built with HX's HCC (build/hxfix),
 #                                         an HX folder with it as its installer
 #                                         leaves one (build/hxcoop/HX), its profile

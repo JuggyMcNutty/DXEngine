@@ -4760,6 +4760,12 @@ arenas', challenges and survival, opens in both engines with the same actors of
 each class 3 s in, but for what comes by chance or by the frame, rain, drips,
 smoke and flies (`TourConsole`).
 
+Travelled from map to map and back, a mission's end crossed, the player keeps what
+he carries and a level what was left in it, as the original's (`TourConsole` with
+`Travel`). Its options are the original's too: HDTP's characters, New Vision off, the
+three soundtracks and the tracker's music, and the game's own maps in place of its
+own.
+
 Its net play crosses both ways, each engine hosting the other's client:
 deathmatch, team deathmatch and survival, the client's walk, death, score and
 respawn alike on both sides (`MatchConsole`). Its server holds a client to the
