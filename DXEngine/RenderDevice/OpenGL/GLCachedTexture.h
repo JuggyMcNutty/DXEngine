@@ -17,6 +17,25 @@ public:
 	// while that queue waits, a change of its image draws the queue first
 	uint64_t QueuedIn = 0;
 
+	// As a light map: the device's frame its image was last drawn in, 0 for
+	// never, and whether it was since it last changed in part
+	uint64_t DrawnFrame = 0;
+	bool Drawn = false;
+	// More images of it, for one that changes in part while the GPU still
+	// draws with it (GLUploadManager::TakeIdleImage): each with the frame it
+	// was last drawn in and the parts changed since it was last the image drawn
+	struct Rect
+	{
+		int X = 0, Y = 0, Width = 0, Height = 0;
+	};
+	struct SpareImage
+	{
+		std::shared_ptr<GLTexture2D> Texture;
+		uint64_t DrawnFrame = 0;
+		Array<Rect> Missed;
+	};
+	Array<SpareImage> Spares;
+
 	float UScale = 0.0f;
 	float VScale = 0.0f;
 	float PanX = 0.0f;
