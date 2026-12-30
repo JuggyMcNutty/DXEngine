@@ -224,6 +224,7 @@ public:
 	void LoginPlayer();
 	// The local player logged in with a URL's portal and options, as the
 	// original's SpawnPlayActor: the level's own URL, or a save load's.
+	void FileLevelMovers();
 	void LoginPlayer(const UnrealURL& url);
 	// A joining client's player while it waits for its pawn: logged in to
 	// the Entry level with the join's URL, as the original's map load logs a

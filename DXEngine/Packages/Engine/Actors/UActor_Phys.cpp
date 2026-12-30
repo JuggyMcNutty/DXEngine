@@ -240,7 +240,9 @@ bool UActor::SetRotation(const Rotator& newRotation, bool checkBrush)
 // a pawn's view) turned by the change -- its pitch and roll left as they are.
 void UActor::TurnBasedActors(const Rotator& oldRotation, const Rotator& newRotation)
 {
-	if (oldRotation == newRotation || StandingCount() <= 0)
+	// Every bit of each angle, as MoveActor compares them (Engine.dll 0x103990e0):
+	// a turn told a whole one apart, a yaw wrapped, goes on to what is carried
+	if (identical(oldRotation, newRotation) || StandingCount() <= 0)
 		return;
 	int yaw = newRotation.Yaw - oldRotation.Yaw;
 	Coords yawRot = Coords::InverseRotation(Rotator(0, (newRotation.Yaw & 0xfffc) - (oldRotation.Yaw & 0xfffc), 0));
@@ -671,7 +673,7 @@ CollisionHit UActor::TryMove(const vec3& delta, bool dryRun, bool isOwnBaseBlock
 	if (dryRun)
 		return blockingHit;
 
-	return FinishMove(delta, hits, blockingHit, Location() + delta * blockingHit.Fraction);
+	return FinishMove(delta * blockingHit.Fraction, hits, blockingHit, Location() + delta * blockingHit.Fraction);
 }
 
 // ULevel::MoveActor (Engine.dll 0x103990e0, dx-reverse-info/engine-dll.md,
@@ -680,17 +682,40 @@ CollisionHit UActor::TryMove(const vec3& delta, bool dryRun, bool isOwnBaseBlock
 // short of the hit, or does not move at all when that is 2 or less.
 vec3 UActor::HeldOffDelta(const vec3& delta)
 {
-	float size = length(delta);
-	return size > 0.0f ? delta * ((size + 2.0f) / size) : delta;
+	float size = (float)std::sqrt(((double)delta.z * delta.z + (double)delta.y * delta.y) + (double)delta.x * delta.x);
+	if (!(size > 0.0f))
+		return delta;
+	vec3 dir = X87::Per(delta, size);
+	return vec3(
+		(float)((double)(dir.x + dir.x) + delta.x),
+		(float)((double)delta.y + (double)(dir.y + dir.y)),
+		(float)((double)delta.z + dir.z + dir.z));
 }
 
-float UActor::HeldOffFraction(const vec3& delta, float tracedFraction)
+// How far of the move the hit leaves, in MoveActor's own float order: the
+// traced line's part to the hit, less two units along it; the fraction is
+// the move's time, the way moved each axis's own
+float UActor::HeldOffFraction(const vec3& delta, float tracedFraction, vec3* moved)
 {
+	if (moved)
+		*moved = delta;
 	if (tracedFraction >= 1.0f)
 		return 1.0f;
-	float size = length(delta);
-	float dist = (size + 2.0f) * tracedFraction;
-	return (size > 0.0f && dist > 2.0f) ? (dist - 2.0f) / size : 0.0f;
+	float size = (float)std::sqrt(((double)delta.z * delta.z + (double)delta.y * delta.y) + (double)delta.x * delta.x);
+	float dist = (float)(((double)size + 2.0) * tracedFraction);
+	if (!(size > 0.0f && dist > 2.0f))
+	{
+		if (moved)
+			*moved = vec3(0.0f);
+		return 0.0f;
+	}
+	if (moved)
+	{
+		vec3 dir = X87::Per(delta, size);
+		vec3 traced = HeldOffDelta(delta);
+		*moved = traced * tracedFraction - dir * 2.0f;
+	}
+	return (float)(((double)dist - 2.0) / size);
 }
 
 CollisionHit UActor::TryMoveHeldOff(const vec3& delta)
@@ -703,8 +728,9 @@ CollisionHit UActor::TryMoveHeldOff(const vec3& delta)
 	vec3 traced = HeldOffDelta(delta);
 	CollisionHit blockingHit = TraceMove(traced, true, hits);
 	vec3 hitLocation = Location() + traced * blockingHit.Fraction;
-	blockingHit.Fraction = HeldOffFraction(delta, blockingHit.Fraction);
-	return FinishMove(delta, hits, blockingHit, hitLocation);
+	vec3 moved;
+	blockingHit.Fraction = HeldOffFraction(delta, blockingHit.Fraction, &moved);
+	return FinishMove(moved, hits, blockingHit, hitLocation);
 }
 
 // The hit a physics hands every move of its tick, its steps' and their
@@ -764,11 +790,10 @@ CollisionHit UActor::TraceMove(const vec3& delta, bool isOwnBaseBlocking, Collis
 	return blockingHit;
 }
 
-CollisionHit UActor::FinishMove(const vec3& delta, const CollisionHitList& hits, CollisionHit blockingHit, const vec3& hitLocation)
+// The way it goes, as far as its hit left it, and what comes of it
+CollisionHit UActor::FinishMove(const vec3& actuallyMoved, const CollisionHitList& hits, CollisionHit blockingHit, const vec3& hitLocation)
 {
 	StatClock clock(XLevel()->Stats.Move);
-
-	vec3 actuallyMoved = delta * blockingHit.Fraction;
 
 	XLevel()->Collision.RemoveFromCollision(this);
 	Location() += actuallyMoved;

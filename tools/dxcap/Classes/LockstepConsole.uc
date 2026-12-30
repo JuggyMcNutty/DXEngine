@@ -124,6 +124,21 @@ function FrobNear(DeusExPlayer P)
 	Best.Frob(P, P.inHand);
 }
 
+function NextMap(DeusExPlayer P)
+{
+	if (Maps == "")
+	{
+		P.ConsoleCommand("exit");
+		Phase = 99;
+		return;
+	}
+	TargetMap = TakeWord(Maps);
+	Phase = 0;
+	Count = 0;
+	NodeAt = -1;
+	LastTime = -1;
+}
+
 event Tick(float Delta)
 {
 	local DeusExPlayer P;
@@ -148,6 +163,14 @@ event Tick(float Delta)
 	}
 	if (!(string(P.Level.Outer.Name) ~= TargetMap))
 	{
+		// The map has left by itself, a cutscene's end or an exit walked
+		// into: the next
+		if (Count > 0)
+		{
+			Log("DXLOCK: left at " $ Count);
+			NextMap(P);
+			return;
+		}
 		if (Phase == 0 && (RunTime > 2.0 || NodeAt < 0))
 		{
 			Phase = 1;
@@ -179,17 +202,7 @@ event Tick(float Delta)
 	if (Count >= Ticks)
 	{
 		Log("DXLOCK: done at " $ Count);
-		if (Maps != "")
-		{
-			TargetMap = TakeWord(Maps);
-			Phase = 0;
-			Count = 0;
-			NodeAt = -1;
-			LastTime = -1;
-			return;
-		}
-		P.ConsoleCommand("exit");
-		Phase = 99;
+		NextMap(P);
 	}
 }
 

@@ -1771,12 +1771,12 @@ bool Engine::LoadMap(const UnrealURL& url, const std::map<std::string, std::stri
 		HXGameEngine::SetSpawning(Level);
 	}
 
-	// Deus Ex's movers filed into the level's BSP, as the original's LoadMap
-	// makes its brush tracker for every map but Entry -- with a client only:
-	// a dedicated server files none, and its lines pass its movers
 	const bool entryMap = StrTools::equals_ignore_case(LevelPackage->GetPackageName().ToString(), packages->GetIniValue("System", "URL", "EntryMap", "Entry"));
-	if (!LaunchInfo.dedicatedServer && !entryMap)
-		Level->Collision.FileMovers();
+
+	// A net client's map has no player to log in here (LoginPlayer): its
+	// movers are filed at once
+	if (asClient)
+		FileLevelMovers();
 
 	if (asClient)
 	{
@@ -2133,10 +2133,6 @@ bool Engine::LoadFromSaveFile(const UnrealURL& url)
 	LastURL = LevelInfo->URL;
 
 	LinkActorsToLevel();
-	// Filed as a map's load files them, with a client only
-	if (!LaunchInfo.dedicatedServer)
-		Level->Collision.FileMovers();
-
 	// engine->GameInfo is otherwise only assigned in LoadMap, so without this it keeps
 	// pointing at the previous, now-unloaded level's GameInfo. LevelInfo->Game() is a normal
 	// script property, so it round-trips through the save correctly; just re-point at it.
@@ -3370,6 +3366,18 @@ static void MakeAdmin(UPlayerPawn* pawn, bool netDriver)
 		pawn->bAdmin() = true;
 }
 
+// Deus Ex's movers filed into the level's BSP, as the original's LoadMap
+// makes its brush tracker for every map but Entry (Engine.dll 0x1038c1f0):
+// last, its actors begun and its players logged in, so what looks through the
+// level as it starts -- a shadow laid, a line of sight -- finds no door; with
+// a client only: a dedicated server files none, and its lines pass its movers
+void Engine::FileLevelMovers()
+{
+	const bool entryMap = StrTools::equals_ignore_case(LevelPackage->GetPackageName().ToString(), packages->GetIniValue("System", "URL", "EntryMap", "Entry"));
+	if (!LaunchInfo.dedicatedServer && !entryMap)
+		Level->Collision.FileMovers();
+}
+
 void Engine::LoginPlayer(const UnrealURL& loginURL)
 {
 	// A listen server's host is a player of the net game too.
@@ -3429,6 +3437,8 @@ void Engine::LoginPlayer(const UnrealURL& loginURL)
 	CallEvent(LevelInfo->Game(), EventName::PostLogin, { ExpressionValue::ObjectValue(pawn) });
 
 	ClearIgnoreNextShowMenu(pawn);
+
+	FileLevelMovers();
 
 	// The sounds the load and the login started stop, the music playing on:
 	// the original's map load hands its audio the viewport it has once the

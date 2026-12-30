@@ -14,7 +14,12 @@ bool UActor::HasAnim(const NameString& sequence)
 
 bool UActor::IsAnimating()
 {
-	return AnimRate() != 0.0f;
+	// The original's execIsAnimating (Engine.dll 0x103e15c0): a sequence,
+	// tweening into it at a rate or playing at one -- a conversation's player
+	// tweens to his turn before he breathes
+	if (AnimSequence().IsNone())
+		return false;
+	return AnimFrame() < 0.0f ? TweenRate() != 0.0f : AnimRate() != 0.0f;
 }
 
 void UActor::FinishAnim()

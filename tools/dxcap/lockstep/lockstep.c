@@ -97,6 +97,8 @@ static void AddProps(Obj strct, const char* prefix, int base, Member*** tail)
 			else if (!strcmp(cls, "NameProperty")) kind = 'N';
 			else if (!strcmp(cls, "StrProperty")) kind = 'S';
 			else if (!strcmp(cls, "StructProperty")) kind = 'T';
+			// The engine's own words, most of a file's length
+			if (!strcmp(ObjName(p), "ObjectInternal") || !strcmp(ObjName(p), "bTicked") || !strcmp(ObjName(p), "CollisionTag")) continue;
 			if (!kind) continue;
 			int dim = F(p, ARRAYDIM, int), size = F(p, ELEMSIZE, int), off = F(p, OFFSET, int);
 			for (int i = 0; i < dim; i++)

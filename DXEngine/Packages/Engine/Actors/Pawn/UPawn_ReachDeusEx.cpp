@@ -68,6 +68,7 @@ void UPawn::ReachTestMove(const vec3& delta, CollisionHit& hit)
 		return;
 
 	CollisionHit blockingHit;
+	vec3 moved = delta;
 	if (bCollideWorld() || bBlockActors() || bBlockPlayers())
 	{
 		CollisionHitList hits = XLevel()->Collision.Trace(Location(), Location() + HeldOffDelta(delta), CollisionHeight(), CollisionRadius(), bCollideActors(), bCollideWorld(), false);
@@ -85,11 +86,11 @@ void UPawn::ReachTestMove(const vec3& delta, CollisionHit& hit)
 			blockingHit = traced;
 			break;
 		}
-		blockingHit.Fraction = HeldOffFraction(delta, blockingHit.Fraction);
+		blockingHit.Fraction = HeldOffFraction(delta, blockingHit.Fraction, &moved);
 	}
 
 	XLevel()->Collision.RemoveFromCollision(this);
-	Location() += delta * blockingHit.Fraction;
+	Location() += moved;
 	XLevel()->Collision.AddToCollision(this);
 	Region() = FindRegion();
 	FootRegion() = FindRegion({ 0.0f, 0.0f, -CollisionHeight() });

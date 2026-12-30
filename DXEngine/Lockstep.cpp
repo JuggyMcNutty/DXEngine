@@ -9,6 +9,7 @@
 #include "Packages/Core/UClass.h"
 #include "Packages/Engine/Actors/UActor.h"
 #include "Packages/Engine/Resources/Level/ULevel.h"
+#include "RenderDevice/RenderDevice.h"
 #include "Utils/Random.h"
 #include "VM/Frame.h"
 #include <cstdarg>
@@ -68,6 +69,9 @@ namespace
 	{
 		for (UProperty* prop : strct->Properties)
 		{
+			// The engine's own words, most of a file's length
+			if (prop->Name == "ObjectInternal" || prop->Name == "bTicked" || prop->Name == "CollisionTag")
+				continue;
 			for (int i = 0; i < prop->ArrayDimension; i++)
 			{
 				std::string name = prefix + prop->Name.ToString();
@@ -209,6 +213,9 @@ namespace
 void Lockstep::Start(const std::string& path)
 {
 	On = true;
+	// The wider view, by choice, would show a cutscene's actors that the
+	// original's leaves out
+	HorPlusOff = true;
 	Out = fopen(path.c_str(), "wb");
 	if (!Out)
 		Exception::Throw("--lockstep cannot write " + path);

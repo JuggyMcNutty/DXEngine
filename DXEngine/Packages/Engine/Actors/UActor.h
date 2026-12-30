@@ -332,7 +332,7 @@ public:
 	// Its two measures, for moves made otherwise: the delta to trace, and the
 	// traced hit's Fraction as the fraction of the delta to move.
 	static vec3 HeldOffDelta(const vec3& delta);
-	static float HeldOffFraction(const vec3& delta, float tracedFraction);
+	static float HeldOffFraction(const vec3& delta, float tracedFraction, vec3* moved = nullptr);
 	CollisionHit TryMoveSmooth(const vec3& delta);
 	bool Move(const vec3& delta);
 	bool MoveSmooth(const vec3& delta);
