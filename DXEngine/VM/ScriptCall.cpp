@@ -1,5 +1,6 @@
 
 #include "Precomp.h"
+#include "Lockstep.h"
 #include "ScriptCall.h"
 #include "Frame.h"
 #include "Packages/Engine/Actors/UActor.h"
@@ -101,7 +102,10 @@ static UFunction* TakenEvent(UObject* Context, const Name& name, const NameStrin
 			return nullptr;
 	}
 
-	return FindEventFunction(Context, functionName);
+	UFunction* found = FindEventFunction(Context, functionName);
+	if (found && Lockstep::On)
+		Lockstep::Event(Context, functionName.ToString());
+	return found;
 }
 
 static ExpressionValue CallTaken(UFunction* func, UObject* Context, std::initializer_list<ExpressionValue> args)

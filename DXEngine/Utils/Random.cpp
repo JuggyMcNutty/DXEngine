@@ -1,35 +1,61 @@
 
 #include "Precomp.h"
 #include "Random.h"
-#include <random>
 
-static std::default_random_engine s_Generator;
+static unsigned int s_Game = 1;
+static unsigned int s_Draw = 1;
+
+static int Next(unsigned int& state)
+{
+	state = state * 214013u + 2531011u;
+	return (state >> 16) & 0x7fff;
+}
 
 void SeedRandom(unsigned int Seed)
 {
-	s_Generator.seed(Seed);
+	s_Game = Seed;
+	s_Draw = Seed ^ 0x5bd1e995u;
 }
 
-int RandInt(int Min, int Max)
-{
-	std::uniform_int_distribution<int> distribution(Min, Max);
+int RandomDraws = 0;
 
-	return distribution(s_Generator);
-}
-
-int RandInt(int Max)
+int AppRand()
 {
-	return RandInt(0, Max);
+	RandomDraws++;
+	return Next(s_Game);
 }
 
 float FRand()
 {
-	return FRandRange(0.0f, 1.0f);
+	return AppRand() / 32767.0f;
 }
 
 float FRandRange(float Min, float Max)
 {
-	std::uniform_real_distribution<float> distribution(Min, Max);
+	return Min + (Max - Min) * FRand();
+}
 
-	return distribution(s_Generator);
+int DrawRand()
+{
+	return Next(s_Draw);
+}
+
+float DrawFRand()
+{
+	return DrawRand() / 32767.0f;
+}
+
+unsigned int RandomState()
+{
+	return s_Game;
+}
+
+void SetRandomState(unsigned int state)
+{
+	s_Game = state;
+}
+
+void SetDrawRandomState(unsigned int state)
+{
+	s_Draw = state;
 }

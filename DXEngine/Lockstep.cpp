@@ -1,0 +1,293 @@
+
+#include "Precomp.h"
+#include "Lockstep.h"
+#include "Engine.h"
+#include "GC/GC.h"
+#include "Package/Package.h"
+#include "Packages/Core/Properties/UBoolProperty.h"
+#include "Packages/Core/Properties/UStructProperty.h"
+#include "Packages/Core/UClass.h"
+#include "Packages/Engine/Actors/UActor.h"
+#include "Packages/Engine/Resources/Level/ULevel.h"
+#include "Utils/Random.h"
+#include "VM/Frame.h"
+#include <cstring>
+#include <unordered_map>
+
+bool Lockstep::On = false;
+std::chrono::steady_clock::time_point Lockstep::Clock = std::chrono::steady_clock::time_point(std::chrono::seconds(1000));
+
+namespace
+{
+	FILE* Out = nullptr;
+	int LevelTick = 0;
+	int DumpNo = 0;
+	bool Loaded = false;
+	bool InLevel = false;
+
+	struct Member
+	{
+		std::string Name;
+		UProperty* Prop;
+		size_t Offset;
+		bool String;
+	};
+
+	struct Shadow
+	{
+		UClass* Class = nullptr;
+		std::string Name;
+		std::string State;
+		Array<uint32_t> Values;
+		int Seen = 0;
+	};
+
+	std::unordered_map<UClass*, Array<Member>> Layouts;
+	std::unordered_map<UObject*, Shadow> Shadows;
+
+	uint32_t Hash(const std::string& name)
+	{
+		uint32_t h = 2166136261u;
+		for (char c : name)
+		{
+			if (c >= 'A' && c <= 'Z')
+				c += 32;
+			h = (h ^ (uint8_t)c) * 16777619u;
+		}
+		return h;
+	}
+
+	uint32_t SeedOf(const std::string& name)
+	{
+		return Hash(name) + (uint32_t)LevelTick * 2654435761u;
+	}
+
+	void AddMembers(UStruct* strct, const std::string& prefix, size_t base, Array<Member>& members)
+	{
+		for (UProperty* prop : strct->Properties)
+		{
+			for (int i = 0; i < prop->ArrayDimension; i++)
+			{
+				std::string name = prefix + prop->Name.ToString();
+				if (prop->ArrayDimension > 1)
+					name += "[" + std::to_string(i) + "]";
+				size_t offset = base + prop->DataOffset.DataOffset + i * prop->ElementPitch();
+				if (auto sub = UObject::TryCast<UStructProperty>(prop))
+				{
+					if (sub->Struct)
+						AddMembers(sub->Struct, name + ".", offset, members);
+					continue;
+				}
+				switch (prop->ValueType)
+				{
+				case ExpressionValueType::ValueByte:
+				case ExpressionValueType::ValueInt:
+				case ExpressionValueType::ValueBool:
+				case ExpressionValueType::ValueFloat:
+				case ExpressionValueType::ValueObject:
+				case ExpressionValueType::ValueName:
+				case ExpressionValueType::ValueString:
+					members.push_back({ name, prop, offset, prop->ValueType == ExpressionValueType::ValueString });
+					break;
+				default:
+					break;
+				}
+			}
+		}
+	}
+
+	// The value as four bytes to tell a change by, and as text
+	uint32_t Bits(const Member& m, const char* data)
+	{
+		const char* at = data + m.Offset;
+		switch (m.Prop->ValueType)
+		{
+		case ExpressionValueType::ValueByte: return *(const uint8_t*)at;
+		case ExpressionValueType::ValueBool: return static_cast<UBoolProperty*>(m.Prop)->GetBool(at) ? 1 : 0;
+		case ExpressionValueType::ValueObject:
+		{
+			UObject* obj = *(UObject* const*)at;
+			return obj ? Hash(obj->Name.ToString()) ^ (uint32_t)((uintptr_t)obj >> 4) : 0;
+		}
+		case ExpressionValueType::ValueString: return Hash(m.Prop->PrintValue(at));
+		case ExpressionValueType::ValueName: return Hash(((const NameString*)at)->ToString());
+		default: { uint32_t v; std::memcpy(&v, at, 4); return v; }
+		}
+	}
+
+	void Print(const Member& m, const char* data)
+	{
+		const char* at = data + m.Offset;
+		switch (m.Prop->ValueType)
+		{
+		case ExpressionValueType::ValueByte: fprintf(Out, "%d", *(const uint8_t*)at); break;
+		case ExpressionValueType::ValueInt: fprintf(Out, "%d", *(const int32_t*)at); break;
+		case ExpressionValueType::ValueBool: fputs(static_cast<UBoolProperty*>(m.Prop)->GetBool(at) ? "1" : "0", Out); break;
+		case ExpressionValueType::ValueFloat: { uint32_t v; std::memcpy(&v, at, 4); fprintf(Out, "%08x", v); break; }
+		case ExpressionValueType::ValueObject:
+		{
+			UObject* obj = *(UObject* const*)at;
+			fputs(obj ? obj->Name.ToString().c_str() : "None", Out);
+			break;
+		}
+		case ExpressionValueType::ValueName: fputs(((const NameString*)at)->ToString().c_str(), Out); break;
+		case ExpressionValueType::ValueString:
+			for (char16_t c : *(const ScriptString*)at)
+			{
+				if (c < 32 || c > 126 || c == '\\')
+					fprintf(Out, "\\%x;", (unsigned)c);
+				else
+					fputc((char)c, Out);
+			}
+			break;
+		default: break;
+		}
+	}
+
+	void DumpObject(UObject* obj)
+	{
+		auto& layout = Layouts[obj->Class];
+		if (layout.empty())
+		{
+			AddMembers(obj->Class, "", 0, layout);
+			// A name a class and a super of it both declare: the super's
+			// marked ~1 on, the class's own coming last here
+			for (size_t i = layout.size(); i-- > 0;)
+			{
+				int n = 0;
+				for (size_t j = i; j-- > 0;)
+				{
+					if (NameString(layout[j].Name) == NameString(layout[i].Name))
+						layout[j].Name += "~" + std::to_string(++n);
+				}
+			}
+		}
+
+		Shadow& shadow = Shadows[obj];
+		bool fresh = shadow.Class != obj->Class || shadow.Seen != DumpNo - 1 || shadow.Name != obj->Name.ToString();
+		if (fresh)
+		{
+			shadow.Class = obj->Class;
+			shadow.Name = obj->Name.ToString();
+			shadow.Values.assign(layout.size(), 0);
+		}
+		shadow.Seen = DumpNo;
+
+		bool head = false;
+		auto needHead = [&]()
+		{
+			if (!head)
+				fprintf(Out, "%c %s %s\n", fresh ? '+' : '=', obj->Name.ToString().c_str(), obj->Class->Name.ToString().c_str());
+			head = true;
+		};
+
+		std::string state = obj->StateFrame && obj->StateFrame->State ? obj->StateFrame->State->Name.ToString() : std::string("-");
+		if (fresh || state != shadow.State)
+		{
+			needHead();
+			fprintf(Out, " :State %s\n", state.c_str());
+			shadow.State = state;
+		}
+
+		const char* data = static_cast<const char*>(obj->PropertyData.Data);
+		for (size_t i = 0; i < layout.size(); i++)
+		{
+			uint32_t bits = Bits(layout[i], data);
+			if (!fresh && bits == shadow.Values[i])
+				continue;
+			shadow.Values[i] = bits;
+			needHead();
+			fprintf(Out, " %s ", layout[i].Name.c_str());
+			Print(layout[i], data);
+			fputc('\n', Out);
+		}
+	}
+}
+
+void Lockstep::Start(const std::string& path)
+{
+	On = true;
+	Out = fopen(path.c_str(), "wb");
+	if (!Out)
+		Exception::Throw("--lockstep cannot write " + path);
+	setvbuf(Out, nullptr, _IOFBF, 1 << 20);
+}
+
+float Lockstep::FrameTime()
+{
+	static bool begun = false;
+	if (begun)
+		Clock += std::chrono::microseconds(15625);
+	begun = true;
+	float step = Loaded ? 0.4f : 1.0f / 64.0f;
+	Loaded = false;
+	return step;
+}
+
+void Lockstep::MapLoad()
+{
+	if (!On)
+		return;
+	fputs("L\n", Out);
+	SetRandomState(Hash("load"));
+	SetDrawRandomState(Hash("render"));
+	LevelTick = 0;
+	Loaded = true;
+}
+
+void Lockstep::BeginLevel(ULevel* level, bool game)
+{
+	if (!On)
+		return;
+	if (game)
+		LevelTick++;
+	SetRandomState(SeedOf("level"));
+	InLevel = game;
+}
+
+void Lockstep::EndLevel(ULevel* level, bool game)
+{
+	if (!On)
+		return;
+	InLevel = false;
+	SetRandomState(SeedOf("draw"));
+	SetDrawRandomState(SeedOf("render"));
+	if (!game || level->Actors.empty())
+		return;
+	DumpNo++;
+	fprintf(Out, "T %d %d %d\n@ %s\n", LevelTick, (int)level->Actors.size(), (int)level->FirstDynamicActor, level->package->GetPackageName().ToString().c_str());
+	DumpObject(level->Actors[0]);
+	for (size_t i = level->FirstDynamicActor; i < level->Actors.size(); i++)
+	{
+		if (level->Actors[i])
+			DumpObject(level->Actors[i]);
+	}
+	for (GCObject* gcobj : GC::GetObjects(false))
+	{
+		UObject* obj = dynamic_cast<UObject*>(gcobj);
+		if (obj && obj->Class && !obj->IsDefaultsObject() && (obj->Class->Name == "DeusExGoal" || obj->Class->Name == "DeusExNote"))
+			DumpObject(obj);
+	}
+}
+
+unsigned int Lockstep::BeginActor(UActor* actor)
+{
+	unsigned int kept = RandomState();
+	RandomDraws = 0;
+	SetRandomState(SeedOf(actor->Name.ToString()));
+	return kept;
+}
+
+void Lockstep::EndActor(UActor* actor, unsigned int kept)
+{
+	if (InLevel && RandomDraws)
+		fprintf(Out, "R %s %d\n", actor->Name.ToString().c_str(), RandomDraws);
+	RandomDraws = 0;
+	SetRandomState(kept);
+}
+
+void Lockstep::Event(UObject* object, const std::string& name)
+{
+	if (InLevel && name != "Tick" && name != "PlayerTick" && UObject::TryCast<UActor>(object))
+		fprintf(Out, "E %s %s\n", object->Name.ToString().c_str(), name.c_str());
+}

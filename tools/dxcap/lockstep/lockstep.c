@@ -1,0 +1,416 @@
+// lockstep.dll: the original engine held to DXEngine's lockstep
+// (docs/DEVELOPMENT.md, lockstep), put into its process by lockrun.exe.
+//
+// - The clock: each frame of the game engine is LOCKSTEP_STEP of a second
+//   (1/64), the first after a map's load 0.4 s; every reader of the time in
+//   the engine reads that clock (GTimestamp off, appSecondsSlow ours).
+// - The random numbers: appRand and appFrand are the C library's sequence,
+//   begun again at each level tick and at each actor's tick from the tick's
+//   number and the actor's name, so an engine that draws one number more or
+//   fewer differs in that actor's tick alone. Fire.dll and Render.dll, and what is
+//   drawn outside a level's tick, draw from sequences of their own.
+// - The dump (LOCKSTEP_OUT): after each tick of the game's level, every
+//   property of every dynamic actor that has changed since the tick before.
+//
+// Core.dll and Engine.dll call their functions through jump thunks, which
+// are what is rewritten. The addresses are the game's 1.112fm files'.
+#include <windows.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <stdint.h>
+
+#define F(o, off, type) (*(type*)((char*)(o) + (off)))
+typedef void* Obj;
+
+static FILE* Out;
+static double Step = 1.0 / 64, Clock = 1000.0;
+static int Loaded, LevelTick, InLevelTick;
+static unsigned int Main = 1, Draw = 1;
+static int Tracing;
+
+// ---- names and objects
+
+static struct { void*** Data; } *Names;   // FName::Names: TArray<FNameEntry*>
+
+static const char* NameOf(int index)
+{
+	static char buf[8][128];
+	static int at;
+	char* out = buf[at = (at + 1) & 7];
+	void** data = *(void***)Names;
+	void* entry = data ? data[index] : 0;
+	if (!entry) return "None";
+	const wchar_t* w = (const wchar_t*)((char*)entry + 12);
+	int i = 0;
+	for (; w[i] && i < 127; i++) out[i] = (char)w[i];
+	out[i] = 0;
+	return out;
+}
+static const char* ObjName(Obj o) { return o ? NameOf(F(o, 0x20, int)) : "None"; }
+
+// ---- the random numbers
+
+static int Next(unsigned int* s) { *s = *s * 214013u + 2531011u; return (*s >> 16) & 0x7fff; }
+static unsigned int Hash(const char* name)
+{
+	unsigned int h = 2166136261u;
+	for (; *name; name++)
+	{
+		char c = *name;
+		if (c >= 'A' && c <= 'Z') c += 32;
+		h = (h ^ (unsigned char)c) * 16777619u;
+	}
+	return h;
+}
+static unsigned int SeedOf(const char* name) { return Hash(name) + (unsigned int)LevelTick * 2654435761u; }
+
+static int Draws;
+static int __cdecl AppRand(void) { Draws++; return Next(&Main); }
+static float __cdecl AppFrand(void) { Draws++; return Next(&Main) / 32767.0f; }
+static int __cdecl DrawRand(void) { return Next(&Draw); }
+static float __cdecl DrawFrand(void) { return Next(&Draw) / 32767.0f; }
+static double __cdecl Seconds(void) { return Clock; }
+
+// ---- the dump
+
+typedef struct Member { char Name[80]; char Kind; int Off, Size; unsigned Mask; struct Member* Next; } Member;
+typedef struct Layout { Obj Class; Member* First; int Size; struct Layout* Next; } Layout;
+static Layout* Layouts[1024];
+
+enum { SUPER = 0x28, NEXT = 0x2c };
+static int CHILDREN, PROPSIZE, ARRAYDIM, ELEMSIZE, OFFSET, BITMASK;
+
+static void AddProps(Obj strct, const char* prefix, int base, Member*** tail)
+{
+	for (Obj s = strct; s; s = F(s, SUPER, Obj))
+	{
+		for (Obj p = F(s, CHILDREN, Obj); p; p = F(p, NEXT, Obj))
+		{
+			const char* cls = ObjName(F(p, 0x24, Obj));
+			char kind = 0;
+			if (!strcmp(cls, "ByteProperty")) kind = 'Y';
+			else if (!strcmp(cls, "IntProperty")) kind = 'I';
+			else if (!strcmp(cls, "BoolProperty")) kind = 'B';
+			else if (!strcmp(cls, "FloatProperty")) kind = 'F';
+			else if (!strcmp(cls, "ObjectProperty") || !strcmp(cls, "ClassProperty")) kind = 'O';
+			else if (!strcmp(cls, "NameProperty")) kind = 'N';
+			else if (!strcmp(cls, "StrProperty")) kind = 'S';
+			else if (!strcmp(cls, "StructProperty")) kind = 'T';
+			if (!kind) continue;
+			int dim = F(p, ARRAYDIM, int), size = F(p, ELEMSIZE, int), off = F(p, OFFSET, int);
+			for (int i = 0; i < dim; i++)
+			{
+				char name[80];
+				if (dim > 1) snprintf(name, 80, "%s%s[%d]", prefix, ObjName(p), i);
+				else snprintf(name, 80, "%s%s", prefix, ObjName(p));
+				if (kind == 'T')
+				{
+					char sub[80];
+					snprintf(sub, 80, "%s.", name);
+					AddProps(F(p, BITMASK, Obj), sub, base + off + i * size, tail);
+					continue;
+				}
+				Member* m = calloc(1, sizeof *m);
+				strcpy(m->Name, name);
+				m->Kind = kind;
+				m->Off = base + off + i * size;
+				m->Size = size;
+				m->Mask = kind == 'B' ? F(p, BITMASK, unsigned) : 0;
+				**tail = m;
+				*tail = &m->Next;
+			}
+		}
+	}
+}
+
+// A name a class and a super of it both declare: the super's marked ~1 on,
+// the class's own coming first
+static void Tell(Layout* l)
+{
+	for (Member* m = l->First; m; m = m->Next)
+	{
+		int n = 0;
+		for (Member* k = m->Next; k; k = k->Next)
+			if (!_stricmp(k->Name, m->Name)) { int e = strlen(k->Name); if (e < 76) snprintf(k->Name + e, 80 - e, "~%d", ++n); }
+	}
+}
+
+static Layout* LayoutOf(Obj cls)
+{
+	unsigned h = ((unsigned)(uintptr_t)cls >> 4) & 1023;
+	for (Layout* l = Layouts[h]; l; l = l->Next)
+		if (l->Class == cls) return l;
+	Layout* l = calloc(1, sizeof *l);
+	l->Class = cls;
+	Member** tail = &l->First;
+	AddProps(cls, "", 0, &tail);
+	Tell(l);
+	l->Size = F(cls, PROPSIZE, int);
+	l->Next = Layouts[h];
+	return Layouts[h] = l;
+}
+
+// What an object held at its last dump: its bytes, and its strings' hashes
+// (a string's bytes are its pointer)
+typedef struct Shadow { Obj O; Obj Class; int Name; int Size; char* Bytes; int Seen; unsigned* Strs; struct Shadow* Next; } Shadow;
+static Shadow* Shadows[8192];
+
+static unsigned StrHash(char* o, Member* m)
+{
+	const wchar_t* w = *(const wchar_t**)(o + m->Off);
+	int n = *(int*)(o + m->Off + 4);
+	unsigned h = 2166136261u;
+	for (int i = 0; w && i < n && w[i]; i++) h = (h ^ w[i]) * 16777619u;
+	return h;
+}
+
+static void Value(char* o, Member* m)
+{
+	void* at = o + m->Off;
+	switch (m->Kind)
+	{
+	case 'Y': fprintf(Out, "%d", *(unsigned char*)at); break;
+	case 'I': fprintf(Out, "%d", *(int*)at); break;
+	case 'B': fprintf(Out, "%d", (*(unsigned*)at & m->Mask) != 0); break;
+	case 'F': fprintf(Out, "%08x", *(unsigned*)at); break;
+	case 'O': fputs(ObjName(*(Obj*)at), Out); break;
+	case 'N': fputs(NameOf(*(int*)at), Out); break;
+	case 'S':
+	{
+		const wchar_t* w = *(const wchar_t**)at;
+		int n = *(int*)((char*)at + 4);
+		for (int i = 0; w && i < n && w[i]; i++)
+			if (w[i] < 32 || w[i] > 126 || w[i] == '\\') fprintf(Out, "\\%x;", w[i]); else fputc(w[i], Out);
+		break;
+	}
+	}
+}
+
+static const char* StateOf(Obj o)
+{
+	Obj frame = F(o, 0x0c, Obj);
+	Obj node = frame ? F(frame, 4, Obj) : 0;
+	return node && node != F(o, 0x24, Obj) ? ObjName(node) : "-";
+}
+
+static int DumpNo;
+static void DumpObject(Obj o)
+{
+	Obj cls = F(o, 0x24, Obj);
+	Layout* l = LayoutOf(cls);
+	unsigned h = ((unsigned)(uintptr_t)o >> 4) & 8191;
+	Shadow* s = Shadows[h];
+	while (s && s->O != o) s = s->Next;
+	int fresh = 0;
+	if (!s) { s = calloc(1, sizeof *s); s->O = o; s->Next = Shadows[h]; Shadows[h] = s; fresh = 1; }
+	if (fresh || s->Class != cls || s->Name != F(o, 0x20, int) || s->Seen != DumpNo - 1)
+	{
+		free(s->Bytes); free(s->Strs);
+		s->Class = cls; s->Name = F(o, 0x20, int); s->Size = l->Size;
+		s->Bytes = malloc(l->Size);
+		int n = 0;
+		for (Member* m = l->First; m; m = m->Next) n += m->Kind == 'S';
+		s->Strs = calloc(n + 1, sizeof(unsigned));
+		fresh = 1;
+	}
+	s->Seen = DumpNo;
+	int head = 0, str = 0;
+#define HEAD() do { if (!head) { fprintf(Out, "%c %s %s\n", fresh ? '+' : '=', ObjName(o), ObjName(cls)); head = 1; } } while (0)
+	if (fresh) HEAD();
+	// The state's node, kept in the shadow's first word (the vtable's)
+	Obj frame = F(o, 0x0c, Obj);
+	Obj node = frame ? F(frame, 4, Obj) : 0;
+	if (fresh || *(Obj*)s->Bytes != node) { HEAD(); fprintf(Out, " :State %s\n", StateOf(o)); }
+	for (Member* m = l->First; m; m = m->Next)
+	{
+		int changed;
+		if (m->Kind == 'S') { unsigned v = StrHash(o, m); changed = s->Strs[str] != v; s->Strs[str++] = v; }
+		else if (m->Kind == 'B') changed = ((*(unsigned*)((char*)o + m->Off) ^ *(unsigned*)(s->Bytes + m->Off)) & m->Mask) != 0;
+		else changed = memcmp((char*)o + m->Off, s->Bytes + m->Off, m->Kind == 'Y' ? 1 : 4) != 0;
+		if (!fresh && !changed) continue;
+		HEAD();
+		fprintf(Out, " %s ", m->Name);
+		Value(o, m);
+		fputc('\n', Out);
+	}
+	memcpy(s->Bytes, o, l->Size);
+	*(Obj*)s->Bytes = node;
+}
+
+static Obj** GObjects;
+static void Dump(Obj level)
+{
+	DumpNo++;
+	Obj* actors = F(level, 0x2c, Obj*);
+	int count = F(level, 0x30, int);
+	fprintf(Out, "T %d %d %d\n", LevelTick, count, F(level, 0x110, int));
+	fprintf(Out, "@ %s\n", count ? NameOf(F(F(actors[0], 0x18, Obj), 0x20, int)) : "-");
+	DumpObject(actors[0]);
+	for (int i = F(level, 0x110, int); i < count; i++)
+		if (actors[i]) DumpObject(actors[i]);
+	// The player's goals, notes and history
+	Obj* objects = GObjects[0];
+	int n = ((int*)GObjects)[1];
+	for (int i = 0; i < n; i++)
+	{
+		Obj o = objects[i];
+		if (!o) continue;
+		const char* c = ObjName(F(o, 0x24, Obj));
+		if (c[0] == 'D' && (!strcmp(c, "DeusExGoal") || !strcmp(c, "DeusExNote"))) DumpObject(o);
+	}
+}
+
+// ---- the hooks
+
+typedef int (__thiscall* ActorTickFn)(Obj, float, int);
+typedef void (__thiscall* LevelTickFn)(Obj, int, float);
+typedef void (__thiscall* GameTickFn)(Obj, float);
+typedef Obj (__thiscall* LoadMapFn)(Obj, void*, void*, void*, void*);
+typedef void (__thiscall* EventFn)(Obj, Obj, void*, void*);
+static ActorTickFn ActorTick;
+static LevelTickFn LevelTickOld;
+static GameTickFn GameTickOld;
+static LoadMapFn LoadMapOld;
+static EventFn ActorEventOld;
+static int* GTimestampP;
+static Obj GameLevel;
+
+typedef int (__thiscall* ProbingFn)(Obj, int);
+static ProbingFn IsProbing;
+
+// An event the engine sends and its ProcessEvent then drops, its probe off
+// or its actor's level not begun, is none
+static void Trace(Obj o, Obj fn)
+{
+	const char* f = ObjName(fn);
+	if (!IsProbing(o, F(fn, 0x20, int)) || (F(o, 0x28, unsigned) & 0x80)) return;
+	if (strcmp(f, "Tick") && strcmp(f, "PlayerTick")) fprintf(Out, "E %s %s\n", ObjName(o), f);
+}
+static void __fastcall ActorEvent(Obj o, int edx, Obj fn, void* parms, void* result)
+{
+	if (Tracing && InLevelTick) Trace(o, fn);
+	ActorEventOld(o, fn, parms, result);
+}
+
+static int __fastcall OnActorTick(Obj o, int edx, float dt, int type)
+{
+	unsigned int kept = Main;
+	int was = Draws;
+	Draws = 0;
+	Main = SeedOf(ObjName(o));
+	int r = ActorTick(o, dt, type);
+	Main = kept;
+	if (Draws && InLevelTick && Out) fprintf(Out, "R %s %d\n", ObjName(o), Draws);
+	Draws = was;
+	return r;
+}
+
+static void __fastcall OnLevelTick(Obj level, int edx, int type, float dt)
+{
+	int isGame = GameLevel && F(GameLevel, 0, Obj) == level;
+	if (isGame) LevelTick++;
+	Main = SeedOf("level");
+	InLevelTick = isGame;
+	LevelTickOld(level, type, dt);
+	InLevelTick = 0;
+	Main = SeedOf("draw");
+	Draw = SeedOf("render");
+	if (isGame && Out) Dump(level);
+}
+
+static void Install(void);
+static int GLEVEL;
+static void __fastcall OnGameTick(Obj engine, int edx, float dt)
+{
+	static int begun;
+	if (!begun) { begun = 1; Install(); }
+	*GTimestampP = 0;
+	GameLevel = (Obj)((char*)engine + GLEVEL);
+	float step = Loaded ? 0.4f : (float)Step;
+	Loaded = 0;
+	GameTickOld(engine, step);
+	Clock += Step;
+}
+
+static Obj __fastcall OnLoadMap(Obj engine, int edx, void* url, void* pending, void* travel, void* error)
+{
+	*GTimestampP = 0;
+	if (Out) fprintf(Out, "L\n");
+	Main = Hash("load"); Draw = Hash("render");
+	LevelTick = 0;
+	Obj r = LoadMapOld(engine, url, pending, travel, error);
+	Loaded = 1;
+	return r;
+}
+
+// A jump thunk's target, and the thunk made to go to ours
+static void* Rethunk(void* thunk, void* to)
+{
+	unsigned char* p = thunk;
+	DWORD old;
+	if (*p != 0xe9) { fprintf(stderr, "lockstep: %p is no thunk\n", thunk); return 0; }
+	void* was = p + 5 + *(int*)(p + 1);
+	VirtualProtect(p, 5, PAGE_EXECUTE_READWRITE, &old);
+	*(int*)(p + 1) = (int)((char*)to - (char*)p - 5);
+	VirtualProtect(p, 5, old, &old);
+	return was;
+}
+
+// A module's import of a Core function made ours
+static void Import(HMODULE mod, void* from, void* to)
+{
+	if (!mod) return;
+	char* b = (char*)mod;
+	IMAGE_NT_HEADERS* nt = (void*)(b + ((IMAGE_DOS_HEADER*)b)->e_lfanew);
+	IMAGE_IMPORT_DESCRIPTOR* d = (void*)(b + nt->OptionalHeader.DataDirectory[1].VirtualAddress);
+	for (; d->Name; d++)
+		for (void** t = (void**)(b + d->FirstThunk); *t; t++)
+			if (*t == from) { DWORD old; VirtualProtect(t, 4, PAGE_READWRITE, &old); *t = to; VirtualProtect(t, 4, old, &old); }
+}
+
+static HMODULE Core, Engine;
+static void* RandThunk, *FrandThunk;
+
+static void Install(void)
+{
+	const char* mods[] = { "Fire.dll", "Render.dll" };
+	for (int i = 0; i < 2; i++)
+	{
+		HMODULE m = GetModuleHandleA(mods[i]);
+		if (!m) m = LoadLibraryA(mods[i]);
+		Import(m, RandThunk, DrawRand);
+		Import(m, FrandThunk, DrawFrand);
+	}
+}
+
+static int Env(const char* name, int def) { const char* v = getenv(name); return v && *v ? strtol(v, 0, 0) : def; }
+
+
+BOOL WINAPI DllMain(HINSTANCE self, DWORD why, void* p)
+{
+	if (why != DLL_PROCESS_ATTACH) return TRUE;
+	Core = LoadLibraryA("Core.dll");
+	Engine = LoadLibraryA("Engine.dll");
+	if (!Core || !Engine) return FALSE;
+	const char* out = getenv("LOCKSTEP_OUT");
+	if (out && *out) { Out = fopen(out, "wb"); if (Out) setvbuf(Out, 0, _IOFBF, 1 << 20); }
+	Tracing = Env("LOCKSTEP_EVENTS", 1);
+	CHILDREN = Env("LS_CHILDREN", 0x38); PROPSIZE = Env("LS_PROPSIZE", 0x3c);
+	ARRAYDIM = Env("LS_ARRAYDIM", 0x34); ELEMSIZE = Env("LS_ELEMSIZE", 0x38);
+	OFFSET = Env("LS_OFFSET", 0x48); BITMASK = Env("LS_BITMASK", 0x5c); GLEVEL = Env("LS_GLEVEL", 0x68);
+	Names = (void*)((char*)Core + 0x1961f0);
+	GObjects = (void*)((char*)Core + 0x19e628);
+	GTimestampP = (int*)((char*)Core + 0xe5590);
+	RandThunk = (char*)Core + 0x32ec; FrandThunk = (char*)Core + 0x1ebf;
+	Rethunk(RandThunk, AppRand);
+	Rethunk(FrandThunk, AppFrand);
+	Rethunk((char*)Core + 0x1c08, Seconds);
+	IsProbing = (ProbingFn)((char*)Core + 0x258b);
+	ActorEventOld = Rethunk((char*)Engine + 0x2d74, ActorEvent);
+	ActorTick = Rethunk((char*)Engine + 0x3daa, OnActorTick);
+	LevelTickOld = Rethunk((char*)Engine + 0x1104, OnLevelTick);
+	GameTickOld = Rethunk((char*)Engine + 0x379c, OnGameTick);
+	LoadMapOld = Rethunk((char*)Engine + 0x33a5, OnLoadMap);
+	return TRUE;
+}

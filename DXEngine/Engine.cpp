@@ -1,5 +1,6 @@
 
 #include "Precomp.h"
+#include "Lockstep.h"
 #include "Engine.h"
 #include "GC/ObjectTable.h"
 #include "Timeline.h"
@@ -229,7 +230,6 @@ Engine::Engine(GameLaunchInfo launchinfo) : LaunchInfo(launchinfo)
 	gamepad.Start(packages.get());
 
 	// The script's random numbers differ from run to run, as the original's
-	std::srand((unsigned int)std::time(nullptr));
 	SeedRandom((unsigned int)std::time(nullptr));
 
 	auto transientpkg = packages->GetTransientPackage();
@@ -515,6 +515,8 @@ void Engine::Run()
 		GarbageStressFrames = std::max(std::atoi(stress), 0);
 
 	std::unique_ptr<Timeline> timeline;
+	if (!LaunchInfo.lockstepPath.empty())
+		Lockstep::Start(LaunchInfo.lockstepPath);
 	if (!LaunchInfo.timelinePath.empty())
 	{
 		timeline = std::make_unique<Timeline>();
@@ -1574,6 +1576,7 @@ bool Engine::LoadMap(const UnrealURL& url, const std::map<std::string, std::stri
 	// original's Init loads its first map before it has a viewport.
 	LoadingURL = url.ToString();
 	LoadedThisFrame = true;
+	Lockstep::MapLoad();
 	if (Level && !LaunchInfo.dedicatedServer)
 		PaintLoading(asClient);
 
@@ -2075,6 +2078,7 @@ bool Engine::LoadFromSaveFile(const UnrealURL& url)
 	// load; none for an empty slot.
 	LoadingURL = deusExMapName + "." + packages->GetSaveExtension() + "?load?loadonly?loadgame";
 	LoadedThisFrame = true;
+	Lockstep::MapLoad();
 	if (Level && !LaunchInfo.dedicatedServer)
 		PaintLoading(false);
 
@@ -4252,7 +4256,7 @@ UZoneInfo* Engine::GetZoneActor(int zoneIndex)
 void Engine::TickConsole(float firstElapsed)
 {
 	using namespace std::chrono;
-	uint64_t now = duration_cast<microseconds>(steady_clock::now().time_since_epoch()).count();
+	uint64_t now = duration_cast<microseconds>(Lockstep::Now().time_since_epoch()).count();
 	float elapsed = consoleLastTick ? (now - consoleLastTick) / 1'000'000.0f : firstElapsed;
 	consoleLastTick = now;
 	CallEvent(console, EventName::Tick, { ExpressionValue::FloatValue(elapsed) });
@@ -4295,6 +4299,12 @@ float Engine::GetMaxTickRate()
 float Engine::CalcTimeElapsed()
 {
 	using namespace std::chrono;
+
+	if (Lockstep::On)
+	{
+		LoadedThisFrame = false;
+		return Lockstep::FrameTime();
+	}
 
 	// HX.exe's and HCC.exe's main loops hold the rate to 2.5 to 200, none
 	// taken for 200 (HX.exe 0x10923a90, HX.dll 0x10056b60, bugs.md HX.12):
@@ -7311,7 +7321,7 @@ void Engine::OnWindowGeometryChanged()
 
 static double SteadySeconds()
 {
-	return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
+	return std::chrono::duration<double>(Lockstep::Now().time_since_epoch()).count();
 }
 
 void Engine::AskWindowSize(int width, int height)

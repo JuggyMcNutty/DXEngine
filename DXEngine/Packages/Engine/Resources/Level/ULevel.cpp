@@ -1,5 +1,6 @@
 
 #include "Precomp.h"
+#include "Lockstep.h"
 #include "ULevel.h"
 #include "Packages/HX/HXGame.h"
 #include <functional>
@@ -83,6 +84,7 @@ void ULevel::Save(PackageStreamWriter* stream)
 
 void ULevel::Tick(float elapsed, bool gamePaused)
 {
+	Lockstep::BeginLevel(this, engine->Level == this);
 	// The tick counts its own jumps, as the original's (ULevel::Tick)
 	Frame::InitRunaway();
 
@@ -128,6 +130,7 @@ void ULevel::Tick(float elapsed, bool gamePaused)
 
 	// The original's last step of a level tick.
 	CleanupDestroyed(false);
+	Lockstep::EndLevel(this, engine->Level == this);
 }
 
 float ULevel::GatherTick(float elapsed)
@@ -252,7 +255,16 @@ bool ULevel::TickActorDeusEx(float elapsed, UActor* actor)
 		return false;
 
 	lastStart = TickStart::Ticked;
-	actor->Tick(elapsed);
+	if (Lockstep::On)
+	{
+		unsigned int kept = Lockstep::BeginActor(actor);
+		actor->Tick(elapsed);
+		Lockstep::EndActor(actor, kept);
+	}
+	else
+	{
+		actor->Tick(elapsed);
+	}
 	if (lastStart == TickStart::Waiting)
 		return false;
 	// The life span runs out in the actor's own tick (UActor::Tick)

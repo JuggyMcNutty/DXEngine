@@ -110,6 +110,7 @@ set(DXCOMMON_SOURCES
 	DXEngine/ServerConsole.h
 	DXEngine/GameWindow.cpp
 	DXEngine/GameWindow.h
+	DXEngine/Lockstep.cpp
 	DXEngine/Timeline.cpp
 	DXEngine/Timeline.h
 	DXEngine/UE1GameDatabase.h

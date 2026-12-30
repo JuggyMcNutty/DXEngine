@@ -15,6 +15,7 @@ struct GameLaunchInfo
 	std::string systemFolder = "";			// --system: the original's System, a mod's own that it runs from (else the game's)
 	bool dedicatedServer = false;			// --server: no client, the map served, as the original's -SERVER
 	bool lanPlay = false;					// --lanplay: a dedicated server's LAN tick rate, as the original's -LANPLAY
+	std::string lockstepPath = "";			// --lockstep: the harness's lockstep with the original (Lockstep.h)
 	std::string timelinePath = "";			// --timeline: keys and commands at set times, the harness's live mode (Timeline.h)
 	std::string auditFolder = "";			// --audit-natives: the folder whose packages are found first (NativesAudit.h)
 };

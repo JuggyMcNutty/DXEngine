@@ -1,5 +1,6 @@
 
 #include "Precomp.h"
+#include "Lockstep.h"
 #include "UDXEngineAudioDevice.h"
 #include "Engine.h"
 #include "Package/PackageManager.h"
@@ -305,7 +306,7 @@ void UDXEngineAudioDevice::Update()
 {
 	// The update's own time step, 0 to 1 s, as Galaxy's (galaxy-dll.md, Each
 	// frame); the obstruction fade and the music's run on it.
-	auto now = std::chrono::steady_clock::now();
+	auto now = Lockstep::Now();
 	float timeStep = std::clamp(std::chrono::duration<float>(now - m_LastUpdateTime).count(), 0.0f, 1.0f);
 	m_LastUpdateTime = now;
 

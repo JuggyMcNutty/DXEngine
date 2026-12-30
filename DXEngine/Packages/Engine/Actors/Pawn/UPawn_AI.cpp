@@ -189,8 +189,13 @@ bool UPawn::CanHearNoise(UActor* source, float loudness)
 	if (!bIsPlayer() || !Level()->Game()->bTeamGame() || !noisePawn->bIsPlayer() ||
 		!PlayerReplicationInfo() || !noisePawn->PlayerReplicationInfo() || (PlayerReplicationInfo()->Team() != noisePawn->PlayerReplicationInfo()->Team()))
 	{
-		if (dist2 > (4000.0f * 4000.0f) * (loudness * loudness))
+		// The original's CanHear (Engine.dll 0x103bf7b0): 2,000 units of the
+		// noise's loudness, where a team mate's reaches 4,000; one made where
+		// the hearer stands is heard whatever its loudness
+		if (loudness * loudness * 4000000.0f < dist2)
 			return false;
+		if (dist2 == 0.0f)
+			return true;
 
 		float perceived = std::min(1200000.f / dist2, 2.0f);
 		Stimulus() = loudness * perceived + Alertness() * std::min(0.5f, perceived);

@@ -69,10 +69,12 @@ public:
 	// angles scaled by 65535 over a turn, not 65536, truncated, unwrapped
 	static Rotator FromVector(const vec3& v)
 	{
-		float scale = 65535.0f / (2.0f * 3.14159265359f);
+		// In doubles, as the original's
+		const double scale = 65535.0 / (2.0 * 3.14159265358979323846);
+		double x = v.x, y = v.y, z = v.z;
 		Rotator rotation;
-		rotation.Yaw = (int)(std::atan2(v.y, v.x) * scale);
-		rotation.Pitch = (int)(std::atan2(v.z, std::sqrt(v.x * v.x + v.y * v.y)) * scale);
+		rotation.Yaw = (int)(std::atan2(y, x) * scale);
+		rotation.Pitch = (int)(std::atan2(z, std::sqrt(x * x + y * y)) * scale);
 		rotation.Roll = 0;
 		return rotation;
 	}

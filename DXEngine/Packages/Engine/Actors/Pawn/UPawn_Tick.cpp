@@ -28,17 +28,25 @@ void UPawn::PollLatentAction(float elapsed)
 	}
 	else if (StateFrame->LatentState == LatentRunState::StrafeTo)
 	{
+		// The destination turned for the tick as MoveTo's is
+		// (APawn::execPollStrafeTo 0x103bd7d0)
+		vec3 dest = Destination();
+		if (bAdvancedTactics() && Physics() == PHYS_Walking)
+			CallEvent(this, "AlterDestination");
 		TickRotateTo(Focus());
 		if (DeusExMoveToward(Destination()))
 			StateFrame->LatentState = LatentRunState::Continue;
+		Destination() = dest;
 	}
 	else if (StateFrame->LatentState == LatentRunState::StrafeFacing)
 	{
 		if (FaceTarget())
 		{
 			Focus() = FaceTarget()->Location();
-			TickRotateTo(Focus());
 			vec3 oldDest = Destination();
+			TickRotateTo(Focus());
+			if (bAdvancedTactics() && Physics() == PHYS_Walking)
+				CallEvent(this, "AlterDestination");
 			if (DeusExMoveToward(Destination()))
 				StateFrame->LatentState = LatentRunState::Continue;
 			Destination() = oldDest;
@@ -50,6 +58,7 @@ void UPawn::PollLatentAction(float elapsed)
 	}
 	else if (StateFrame->LatentState == LatentRunState::TurnTo)
 	{
+		GlideTurning();
 		if (TickRotateTo(Focus()))
 			StateFrame->LatentState = LatentRunState::Continue;
 	}
@@ -57,8 +66,9 @@ void UPawn::PollLatentAction(float elapsed)
 	{
 		if (FaceTarget())
 		{
+			GlideTurning();
 			Focus() = FaceTarget()->Location();
-			if (TickRotateTo(FaceTarget()->Location()))
+			if (TickRotateTo(Focus()))
 				StateFrame->LatentState = LatentRunState::Continue;
 		}
 		else
@@ -109,8 +119,9 @@ void UPawn::Tick(float elapsed)
 
 	if (Weapon())
 	{
-		Weapon()->Location() = Location();
-		Weapon()->UpdateActorZone();
+		// The original's FarMoveActor (0x103a1aa0's end), its OldLocation
+		// the new place too
+		Weapon()->SetLocation(Location());
 	}
 
 	if (Role() == ROLE_Authority)
@@ -238,15 +249,27 @@ bool UPawn::TickRotateTo(const vec3& target)
 	if (Physics() == PHYS_Spider)
 		return true;
 
+	// The original's (APawn::rotateToward, Engine.dll 0x103be980): the yaw
+	// kept within a turn, 0 to 65535, which a script reads
 	DesiredRotation() = Rotator::FromVector(target - Location());
+	DesiredRotation().Yaw &= 0xffff;
 
 	if (Physics() == PHYS_Walking && (!MoveTarget() || !MoveTarget()->IsA("Pawn")))
 	{
 		DesiredRotation().Pitch = 0;
 	}
 
-	int doneAngle = 2000;
-	return (std::abs(DesiredRotation().Yaw - (Rotation().Yaw & 0xffff)) < doneAngle) || (std::abs(DesiredRotation().Yaw - (Rotation().Yaw & 0xffff)) > 0xffff - doneAngle);
+	int off = std::abs(DesiredRotation().Yaw - (Rotation().Yaw & 0xffff));
+	return off < 2000 || off > 0xffff - 2000;
+}
+
+// A pawn that glides and cannot strafe, a bird or a fish, goes on the way it
+// faces while it turns, as the original's TurnTo and TurnToward have it at
+// their start and each tick (Engine.dll 0x103bdec0, 0x103be020)
+void UPawn::GlideTurning()
+{
+	if (bCanGlide() && !bCanStrafe() && (Physics() == PHYS_Flying || Physics() == PHYS_Swimming))
+		Acceleration() = Coords::Rotation(Rotation()).XAxis * AccelRate();
 }
 
 // The original's APawn::moveToward (dx-reverse-info/engine-dll.md, moving):
@@ -422,32 +445,43 @@ void UPawn::MoveToward(UActor* newTarget, float speed)
 	DeusExMoveToward(Destination());
 }
 
-void UPawn::StrafeFacing(const vec3& newDestination, UActor* newTarget)
+// Each of Deus Ex's latent moves and turns takes its first step at once, as
+// the original's exec functions do (Engine.dll 0x103bd5f0, 0x103bd8c0,
+// 0x103bdec0, 0x103bdbf0): the pawn has begun to turn by the end of the tick
+// its script asks in.
+//
+// The speed is set before the move's timer is, as the original's set it: the
+// timer counts at the speed the strafe goes at. Deus Ex's strafes give their
+// own speed; UE1's 0.8 of the most desired is the base.
+void UPawn::StrafeFacing(const vec3& newDestination, UActor* newTarget, std::optional<float> desiredSpeed)
 {
 	if (!newTarget)
 		return;
 
+	bReducedSpeed() = false;
+	DesiredSpeed() = bIsPlayer() ? MaxDesiredSpeed() : desiredSpeed.value_or(0.8f * MaxDesiredSpeed());
+	SetMoveDuration(newDestination - Location());
 	Destination() = newDestination;
 	FaceTarget() = newTarget;
-	SetMoveDuration(newDestination - Location());
+	Focus() = newTarget->Location();
 	if (StateFrame)
 		StateFrame->LatentState = LatentRunState::StrafeFacing;
+	TickRotateTo(Focus());
+	DeusExMoveToward(Destination());
 }
 
-// The speed is set before the move's timer is, as the original's execStrafeTo
-// (Engine.dll 0x103bd5f0) sets it: the timer counts at the speed the strafe
-// goes at. Deus Ex's strafe gives its own speed (NPawn::StrafeTo_Deus); UE1's
-// 0.8 of the most desired is the base.
 void UPawn::StrafeTo(const vec3& newDestination, const vec3& newFocus, std::optional<float> desiredSpeed)
 {
 	MoveTarget() = nullptr;
 	bReducedSpeed() = false;
 	DesiredSpeed() = bIsPlayer() ? MaxDesiredSpeed() : desiredSpeed.value_or(0.8f * MaxDesiredSpeed());
-	Destination() = newDestination;
-	Focus() = newFocus;
 	SetMoveDuration(newDestination - Location());
 	if (StateFrame)
 		StateFrame->LatentState = LatentRunState::StrafeTo;
+	Destination() = newDestination;
+	Focus() = newFocus;
+	TickRotateTo(Focus());
+	DeusExMoveToward(Destination());
 }
 
 void UPawn::TurnTo(const vec3& newFocus)
@@ -456,6 +490,8 @@ void UPawn::TurnTo(const vec3& newFocus)
 	Focus() = newFocus;
 	if (StateFrame)
 		StateFrame->LatentState = LatentRunState::TurnTo;
+	GlideTurning();
+	TickRotateTo(Focus());
 }
 
 void UPawn::TurnToward(UActor* newTarget)
@@ -464,9 +500,11 @@ void UPawn::TurnToward(UActor* newTarget)
 		return;
 
 	FaceTarget() = newTarget;
-	Focus() = newTarget->Location();
 	if (StateFrame)
 		StateFrame->LatentState = LatentRunState::TurnToward;
+	GlideTurning();
+	Focus() = newTarget->Location();
+	TickRotateTo(Focus());
 }
 
 void UPawn::WaitForLanding()

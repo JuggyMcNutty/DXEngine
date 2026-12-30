@@ -1,5 +1,6 @@
 
 #include "Precomp.h"
+#include "Lockstep.h"
 #include "UWindow.h"
 #include "Packages/TNM/UTNM.h"
 #include "Packages/RF/RFGame.h"
@@ -735,8 +736,8 @@ UObject* UWindow::GetTabGroupWindow()
 float UWindow::GetWindowsTickOffset(bool bRestart)
 {
 	using Clock = std::chrono::steady_clock;
-	static Clock::time_point lastTick = Clock::now();
-	Clock::time_point now = Clock::now();
+	static Clock::time_point lastTick = Lockstep::Now();
+	Clock::time_point now = Lockstep::Now();
 	float offset = std::chrono::duration<float>(now - lastTick).count();
 	if (bRestart)
 		lastTick = now;

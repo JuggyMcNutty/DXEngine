@@ -150,6 +150,11 @@
 # there. DXCAP_NOVSYNC=1 has Mesa's GL draw either engine without
 # waiting for the display (vblank_mode=0), whatever the engine asks: the
 # original's OpenGLDrv asks nothing and gets the driver's vsync.
+# DXCAP_LOCKSTEP=1 runs either engine in lockstep (docs/DEVELOPMENT.md,
+# lockstep): 1/64 s a frame whatever the machine's speed, the random numbers
+# begun again each actor's tick, what each tick changed in the run's
+# lockstep.txt, for lockstep/compare.py. The original's DLL and starter are
+# built first by tools/dxcap/lockstep/build.sh.
 # DXCAP_FPS=<n> holds either engine to n frames a second:
 # MangoHud's limiter, its display off (mangohud, and lib32-mangohud for the
 # original's 32-bit process); not the software device in its X11 window,
@@ -984,7 +989,12 @@ original_process() {
         export DISPLAY="$XDISPLAY"
         [ "${DXCAP_RECORD:-0}" != 1 ] || export PULSE_SINK=dxcap
         cd "$CAP/game/$SUB"
-        (fps_env; wine_run "$ORIG_EXE" "$@" ${DXCAP_FLAGS:-} > "$dir/wine.log" 2>&1) &
+        if [ "${DXCAP_LOCKSTEP:-0}" = 1 ]; then
+            (export LOCKSTEP_OUT="$(winpath "$dir/lockstep.txt")"; fps_env
+             wine_run "$CAP/lockstep/lockrun.exe" "$(winpath "$CAP/lockstep/lockstep.dll")" "$ORIG_EXE" "$@" ${DXCAP_FLAGS:-} > "$dir/wine.log" 2>&1) &
+        else
+            (fps_env; wine_run "$ORIG_EXE" "$@" ${DXCAP_FLAGS:-} > "$dir/wine.log" 2>&1) &
+        fi
         i=0
         while [ $i -lt 60 ] && ! pgrep -f "^$ORIG_EXE" > /dev/null; do sleep 1; i=$((i+1)); done
         perfpid=""
@@ -1147,6 +1157,7 @@ run_dxe() {
         # A map of - is no URL: the engine's own start (LocalMapConsole)
         local url=(--url="$map")
         [ "$map" != - ] || url=()
+        [ "${DXCAP_LOCKSTEP:-0}" != 1 ] || args+=(--lockstep="$(enginepath "$dir/lockstep.txt")")
         if [ -n "$stdin" ]; then
             timeout -s KILL "$secs" "${run[@]}" --no-launcher "$(enginepath "$GAME")" "${inis[@]}" "${url[@]}" "${userdir[@]}" "${args[@]}" > "$dir/engine.log" 2>&1 < <(sh "$stdin") &
         else

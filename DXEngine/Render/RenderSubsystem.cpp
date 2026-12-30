@@ -1,5 +1,6 @@
 
 #include "Precomp.h"
+#include "Lockstep.h"
 #include "RenderSubsystem.h"
 #include "RenderDevice/RenderDevice.h"
 #include "GameWindow.h"
@@ -62,7 +63,7 @@ void RenderSubsystem::DrawGame(float levelTimeElapsed)
 	// since the last frame drawn, a load's painted frame among them, as the
 	// original's viewport takes it at each lock (Engine.dll UViewport::Lock
 	// and Unlock)
-	auto now = std::chrono::steady_clock::now();
+	auto now = Lockstep::Now();
 	float frameElapsed = LastDrawTime == std::chrono::steady_clock::time_point() ? 0.0f : std::chrono::duration<float>(now - LastDrawTime).count();
 	LastDrawTime = now;
 	engine->Level->Light.Tick(frameElapsed);

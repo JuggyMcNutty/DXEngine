@@ -1,5 +1,6 @@
 
 #include "Precomp.h"
+#include "Lockstep.h"
 #include "UEventManager.h"
 #include "Package/PackageManager.h"
 #include "Package/ObjectStream.h"
@@ -527,8 +528,7 @@ bool UEventManager::ProcessReceiver(Receiver& receiver)
 
 void UEventManager::Tick()
 {
-	using clock = std::chrono::steady_clock;
-	auto start = clock::now();
+	auto start = Lockstep::Now();
 	Processing++;
 
 	// The receivers in ring order from FirstProcess, until each has had a
@@ -548,7 +548,7 @@ void UEventManager::Tick()
 				weighed = ProcessReceiver(*receiver);
 		}
 		walked++;
-		if (weighed && clock::now() - start > std::chrono::milliseconds(2))
+		if (weighed && Lockstep::Now() - start > std::chrono::milliseconds(2))
 			break;
 		receiver = receiver->NextProcess;
 		if (receiver == FirstProcess)

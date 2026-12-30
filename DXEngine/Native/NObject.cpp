@@ -1136,8 +1136,7 @@ void NObject::Percent_FloatFloat(float A, float B, float& ReturnValue)
 
 void NObject::Rand(int Max, int& ReturnValue)
 {
-	// Note: Object.Rand is Max exclusive, while RandInt is Max inclusive!
-	ReturnValue = RandInt(std::min(std::max(Max - 1, 0), 32767));
+	ReturnValue = Max > 0 ? AppRand() % Max : 0;
 }
 
 void NObject::RandRange(UObject* Self, float Min, float Max, float& ReturnValue)
@@ -1202,9 +1201,9 @@ void NObject::Right(const ScriptString& S, int i, ScriptString& ReturnValue)
 
 void NObject::RotRand(std::optional<bool> bRoll, Rotator& ReturnValue)
 {
-	ReturnValue.Yaw = (int)(std::rand() * 0xffffLL / RAND_MAX);
-	ReturnValue.Pitch = (int)(std::rand() * 0xffffLL / RAND_MAX);
-	ReturnValue.Roll = (bRoll && *bRoll) ? (int)(rand() * 65535LL / RAND_MAX) : 0;
+	ReturnValue.Yaw = (int)(AppRand() * 0xffffLL / 32767);
+	ReturnValue.Pitch = (int)(AppRand() * 0xffffLL / 32767);
+	ReturnValue.Roll = (bRoll && *bRoll) ? (int)(AppRand() * 0xffffLL / 32767) : 0;
 }
 
 // The original's (Core.dll 0x10151540): the object's config, then the
@@ -1346,7 +1345,10 @@ void NObject::VRand(vec3& ReturnValue)
 	// lean nowhere; those outside lean toward the cube's diagonals.
 	while (true)
 	{
-		vec3 randomVector = vec3(FRandRange(-1.0f, 1.0f), FRandRange(-1.0f, 1.0f), FRandRange(-1.0f, 1.0f));
+		vec3 randomVector;
+		randomVector.x = FRandRange(-1.0f, 1.0f);
+		randomVector.y = FRandRange(-1.0f, 1.0f);
+		randomVector.z = FRandRange(-1.0f, 1.0f);
 		float lengthSq = dot(randomVector, randomVector);
 		if (lengthSq > 0.0f && lengthSq <= 1.0f)
 		{

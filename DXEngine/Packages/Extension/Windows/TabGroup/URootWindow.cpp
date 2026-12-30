@@ -1,5 +1,6 @@
 
 #include "Precomp.h"
+#include "Lockstep.h"
 #include <chrono>
 #include "URootWindow.h"
 #include "Packages/EngineI/UGamePlatform.h"
@@ -673,8 +674,8 @@ bool URootWindow::HandleButton(EInputKey key, bool press)
 	}
 
 	// The windows' clock: real seconds (XRootWindow::GetWindowsTickOffset)
-	static const auto clockStart = std::chrono::steady_clock::now();
-	float now = std::chrono::duration<float>(std::chrono::steady_clock::now() - clockStart).count();
+	static const auto clockStart = Lockstep::Now();
+	float now = std::chrono::duration<float>(Lockstep::Now() - clockStart).count();
 	float dx = std::abs(MouseX() - firstButtonMouseX());
 	float dy = std::abs(MouseY() - firstButtonMouseY());
 	float left = lastButtonPress() - now;

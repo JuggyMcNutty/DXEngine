@@ -1,5 +1,6 @@
 
 #include "Precomp.h"
+#include "Utils/Random.h"
 #include "UActor.h"
 #include "Packages/Core/UClass.h"
 #include "Packages/Core/Properties/UBoolProperty.h"
@@ -321,20 +322,22 @@ bool UActor::Destroy(bool netForce)
 // x(1 - a)/a up to a, and (1 - a) + (x - a)a/(1 - a) above.
 Rotator UActor::RandomBiasedRotation(int centralYaw, float yawDistribution, int centralPitch, float pitchDistribution)
 {
-	auto biasedOffset = [](float distribution, int range) -> int
+	// One draw an axis: twice it less one, its size the fraction and its sign
+	// the side, 32,767 (16,383) one way and 32,768 (16,384) the other
+	auto biasedOffset = [](float distribution, double range) -> int
 	{
-		float d = std::clamp(distribution, 0.0f, 1.0f);
-		float a = (1.0f + d) * 0.5f;
-		float x = (float)std::rand() / (float)RAND_MAX;
-		float fraction;
-		if (x <= a)
-			fraction = x * (1.0f - a) / a;
-		else
-			fraction = (1.0f - a) + (x - a) * a / (1.0f - a);
-		float sign = (std::rand() & 1) ? 1.0f : -1.0f;
-		return (int)(sign * fraction * (float)range);
+		double d = std::clamp(distribution, 0.0f, 1.0f);
+		float a = (float)((d + 1.0) * 0.5);
+		double drawn = FRand();
+		drawn = drawn + drawn - 1.0;
+		double x = std::abs(drawn);
+		double over = 1.0 - a;
+		double fraction = x <= a ? over * x / a : (x - a) * a / over + over;
+		return (int)(fraction * ((float)drawn >= 0.0f ? range - 1.0 : -range));
 	};
-	return Rotator(centralPitch + biasedOffset(pitchDistribution, 16384), centralYaw + biasedOffset(yawDistribution, 32768), 0);
+	int yaw = biasedOffset(yawDistribution, 32768.0);
+	int pitch = biasedOffset(pitchDistribution, 16384.0);
+	return Rotator(centralPitch + pitch, centralYaw + yaw, 0);
 }
 
 bool UActor::InStasis()
@@ -651,7 +654,10 @@ void UActor::MakeNoise(float loudness)
 		noisePawn->noise2spot() = Location();
 		noisePawn->noise2loudness() = loudness;
 	}
-	else if (dot(delta1, delta1) < 2500.0f)
+	// Both slots new: the first's again where it was made and no louder,
+	// else the first where the second's is no louder -- the first, not the
+	// second, as the original's CheckNoiseHearing has it (0x103bfd64)
+	else if (dot(delta1, delta1) < 2500.0f && noisePawn->noise1loudness() <= loudness)
 	{
 		noisePawn->noise1time() = currentTime;
 		noisePawn->noise1spot() = Location();
@@ -659,9 +665,9 @@ void UActor::MakeNoise(float loudness)
 	}
 	else if (noisePawn->noise2loudness() <= loudness)
 	{
-		noisePawn->noise2time() = currentTime;
-		noisePawn->noise2spot() = Location();
-		noisePawn->noise2loudness() = loudness;
+		noisePawn->noise1time() = currentTime;
+		noisePawn->noise1spot() = Location();
+		noisePawn->noise1loudness() = loudness;
 	}
 
 	// The pawns' hearing, timed for STAT GLOBAL's See, as the original's
@@ -669,7 +675,7 @@ void UActor::MakeNoise(float loudness)
 	StatClock clock(XLevel()->Stats.See);
 	for (UPawn* pawn = Level()->PawnList(); pawn != nullptr; pawn = pawn->nextPawn())
 	{
-		if (pawn != noisePawn && pawn->CanHearNoise(this, loudness))
+		if (pawn != noisePawn && pawn->IsEventEnabled(EventName::HearNoise) && pawn->CanHearNoise(this, loudness))
 		{
 			CallEvent(pawn, EventName::HearNoise, { ExpressionValue::FloatValue(loudness), ExpressionValue::ObjectValue(this) });
 		}

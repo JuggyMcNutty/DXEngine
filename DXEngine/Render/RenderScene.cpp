@@ -1,5 +1,6 @@
 
 #include "Precomp.h"
+#include "Lockstep.h"
 #include "Utils/Prefetch.h"
 #include "RenderSubsystem.h"
 #include "RenderDevice/RenderDevice.h"
@@ -262,7 +263,7 @@ void RenderSubsystem::DrawCoronasDX(VisibleFrame* frame)
 	};
 
 	// Fade on real time
-	auto now = std::chrono::steady_clock::now();
+	auto now = Lockstep::Now();
 	float elapsed = 0.0f;
 	if (CoronaLastUpdate.time_since_epoch().count() != 0)
 		elapsed = clamp(std::chrono::duration<float>(now - CoronaLastUpdate).count(), 0.0f, 0.1f);
