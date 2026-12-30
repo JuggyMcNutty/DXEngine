@@ -793,15 +793,27 @@ engine's start) or `game` (seconds of the net game). The actions:
 ### Scripted runs of a mod
 
 `tools/dxcap/mods.sh` runs a mod in both engines as DXLauncher plays it. The mods are those of
-`reference/mods`: The Zodiac, Hotel Carone, GMDX, Deus Ex Randomizer, Transcended, HX.
+`reference/mods`: The Zodiac, Hotel Carone, GMDX, Deus Ex Randomizer, Transcended, HX; and, named
+to `side`, Steam's Revision and The Nameless Mod (`revision`, `tnm`), which run from a `System` of
+their own (`DXCAP_SYSTEM`).
 
 | Word | What it does |
 |---|---|
 | `import` | Makes each mod a profile of DXLauncher's in `build/dxcap/mods-home`. Both engines are given that profile's inis (`DXCAP_SOURCE_INI`), the original the mod's own DLLs beside its exe (`DXCAP_MOD_DLLS`). |
 | `rando` | Gives the Randomizer's run the harness's package compiled against its `DeusEx.u` (`DXCAP_PACKAGE_DIR`). |
+| `own` | Makes Revision's and The Nameless Mod's inis from their own defaults, in `build/mods-own/<mod>`, with a save folder, a cache and an engine's folder of the run's own there. The original spins at its start on the Workshop folder's whole path, so it is given a short link to it. |
 | `side <console>` | Runs each under a console class, `IntroConsole` for its menu's flyby and `ModStartConsole` for a new game's first map, at 4:3 and 60 frames a second, its shots' pairs in `build/mods-side/<console>`. It draws where `tools/dxcap.sh` does: the desktop's display unless `DXCAP_DISPLAY` names another ([the display](#the-display)). |
 | `hxfix` | Builds HXFix (`reference/mods/deus-ex-coop-main`) with HX's `HCC.exe` and lays out HX's folder with it as HXFix's installer does, a profile of it. |
 | `coop` | Hosts HX's co-op from that profile with HXFix's game and joins it from a second DXEngine on Xvfb, or with `original` from the original's `HX.exe` under Wine (its game folder `build/hxfix`'s), the client's join and HXFix's package logged. |
+
+- **Steam's `Revision.exe`** starts only under Steam's client; `TNM.exe`, the same build, runs
+  under its name (`DXCAP_EXE_FILE`).
+- **No run writes a player's saves**: the mod's launcher reads its save folder from a section of its
+  own ([the mods' launcher](https://github.com/JuggyMcNutty/dx-reverse-info/blob/main/launcher.md#the-mods-launcher)),
+  so `own` sets every one, and the view the original runs in has empty folders for the mod's.
+- **`ActorsConsole`** logs a class's actors, by its name in the ini, their places and any
+  properties, in both engines, as a class of a mod's own wants:
+  `DXCAP_CONFIG="ClassNames=Precipitation.Raindrop Props=LifeSpan"`.
 
 ### Running the original
 

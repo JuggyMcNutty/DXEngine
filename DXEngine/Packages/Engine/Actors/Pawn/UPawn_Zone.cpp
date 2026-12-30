@@ -19,6 +19,13 @@ void UPawn::InitActorZone()
 		PlayerReplicationInfo()->PlayerZone() = Region().Zone;
 }
 
+void UPawn::EnterSpawnZone()
+{
+	FootRegion() = { Level(), -1, 0 };
+	HeadRegion() = { Level(), -1, 0 };
+	UActor::EnterSpawnZone();
+}
+
 void UPawn::UpdateActorZone()
 {
 	if (bDeleteMe())

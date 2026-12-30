@@ -277,6 +277,10 @@
 #include "Native/NViewportWindow.h"
 #include "Native/NWindow.h"
 #include "Native/NHX.h"
+#include "Native/NGamePlatform.h"
+#include "Native/NDXOgg.h"
+#include "Packages/EngineI/UGamePlatform.h"
+#include "Packages/DXOgg/UDXOgg.h"
 
 PackageManager::PackageManager(const GameLaunchInfo& launchInfo) : launchInfo(launchInfo)
 {
@@ -1745,6 +1749,8 @@ void PackageManager::RegisterFunctions()
 	NViewportWindow::RegisterFunctions();
 	NWindow::RegisterFunctions();
 	NHX::RegisterFunctions();
+	NGamePlatform::RegisterFunctions();
+	NDXOgg::RegisterFunctions();
 }
 
 void PackageManager::RegisterNativeClasses()
@@ -1993,6 +1999,12 @@ void PackageManager::RegisterNativeClasses()
 	RegisterNativeClass<UHXWindow>(hxPackage, "HXWindow", "Window");
 	RegisterNativeClass<UHXTextLogWindow>(hxPackage, "HXTextLogWindow", "TextLogWindow");
 	RegisterNativeClass<UHXSteve>(hxPackage, "HXSteve", "HXInfo");
+
+	// What Revision, The Nameless Mod and others share: EngineI.dll's
+	// platform and DXOgg.dll's music (dx-reverse-info enginei-dll.md,
+	// dxogg-dll.md)
+	RegisterNativeClass<UGamePlatform>("EngineI", "GamePlatform", "Subsystem");
+	RegisterNativeClass<UDXOgg>("DXOgg", "DXOgg", "Actor");
 
 	// Editor.dll's C++ alone, which Editor.u imports and does not export:
 	// EditorEngine's undo buffer, so that the class loads for its config,

@@ -2,6 +2,7 @@
 #include "Precomp.h"
 #include <chrono>
 #include "URootWindow.h"
+#include "Packages/EngineI/UGamePlatform.h"
 #include "Utils/Logger.h"
 #include "Packages/Engine/UViewport.h"
 #include "Packages/Engine/Resources/USound.h"
@@ -738,7 +739,9 @@ bool URootWindow::OnWindowRawMouseMove(int dx, int dy)
 	{
 		float moveX = (float)dx;
 		float moveY = (float)dy;
-		if (std::abs(moveX) > 2.0f || std::abs(moveY) > 2.0f)
+		// Revision's Extension.dll has the doubling taken out
+		// (extension-dll.md, the mods' build)
+		if (!UGamePlatform::Active() && (std::abs(moveX) > 2.0f || std::abs(moveY) > 2.0f))
 		{
 			moveX += moveX;
 			moveY += moveY;

@@ -230,6 +230,7 @@ The engine makes the folder. What it holds:
 | File | What it is |
 |---|---|
 | `Settings.json` | The settings ([the keys](#settings-and-environment)). |
+| `Achievements.json` | Revision's achievements and stats ([mods](NATIVES.md#mods)), made at the first one. |
 | `DXE-Log-LastRun.txt` | The last run's log (below). |
 | The crash reports | MSVC's build alone. |
 | `Screenshots` | The shots. |

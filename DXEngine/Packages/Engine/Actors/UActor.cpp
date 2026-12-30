@@ -110,7 +110,9 @@ UActor* UActor::Spawn(UClass* SpawnClass, std::optional<UActor*> SpawnOwner, std
 			return nullptr;
 		}
 
-		actor->InitActorZone();
+		// Its zone, entered from the level's own with that zone's events, as
+		// the original's SpawnActor sets it (0x1039556c)
+		actor->EnterSpawnZone();
 
 		// Never drawn: -10, whatever the level's time, as the original's
 		// SpawnActor sets it here, after BeginPlay and before PostBeginPlay

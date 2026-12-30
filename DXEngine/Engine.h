@@ -39,6 +39,7 @@ class UPlayerReplicationInfo;
 class UGameEngine;
 class UDXEngineRenderDevice;
 class UDXEngineAudioDevice;
+class UGamePlatform;
 class UDXEngineNetworkDevice;
 class UDXEngineClient;
 class BspSurface;
@@ -476,6 +477,9 @@ public:
 	UGameEngine* gameengine = nullptr;
 	UDXEngineRenderDevice* renderdev = nullptr;
 	UDXEngineAudioDevice* audiodev = nullptr;
+	// Revision's achievements and stats, once the start's map is up; none for
+	// any other game engine
+	UGamePlatform* gamePlatform = nullptr;
 	// -nosound or UseSound off: the original's engine makes no audio
 	// subsystem then (UEngine::InitAudio, Engine.dll 0x1037fe50), so no
 	// word or overlay of Galaxy's

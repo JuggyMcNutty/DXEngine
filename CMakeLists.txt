@@ -201,6 +201,8 @@ set(DXCOMMON_SOURCES
 	DXEngine/Audio/AudioSource.cpp
 	DXEngine/Audio/AudioDevice.cpp
 	DXEngine/Audio/AudioDevice.h
+	DXEngine/Audio/OggStream.cpp
+	DXEngine/Audio/OggStream.h
 	DXEngine/Audio/GalaxyMixer.cpp
 	DXEngine/Audio/GalaxyMixer.h
 	DXEngine/Audio/GalaxyMusic.cpp
@@ -253,6 +255,10 @@ set(DXCOMMON_SOURCES
 	DXEngine/Native/NDeusExDecoration.h
 	DXEngine/Native/NHX.cpp
 	DXEngine/Native/NHX.h
+	DXEngine/Native/NGamePlatform.cpp
+	DXEngine/Native/NGamePlatform.h
+	DXEngine/Native/NDXOgg.cpp
+	DXEngine/Native/NDXOgg.h
 	DXEngine/Native/NDumpLocation.cpp
 	DXEngine/Native/NDumpLocation.h
 	DXEngine/Native/NDeusExSaveInfo.cpp
@@ -521,6 +527,10 @@ set(DXCOMMON_SOURCES
 	DXEngine/Packages/HX/HXGame.h
 	DXEngine/Packages/HX/UHX.cpp
 	DXEngine/Packages/HX/UHX.h
+	DXEngine/Packages/EngineI/UGamePlatform.cpp
+	DXEngine/Packages/EngineI/UGamePlatform.h
+	DXEngine/Packages/DXOgg/UDXOgg.cpp
+	DXEngine/Packages/DXOgg/UDXOgg.h
 	DXEngine/Packages/DeusEx/UDeusExLevelInfo.h
 	DXEngine/Packages/DeusEx/UDeusExPlayer.cpp
 	DXEngine/Packages/DeusEx/UDeusExPlayer.h

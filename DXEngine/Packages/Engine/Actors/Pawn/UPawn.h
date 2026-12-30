@@ -25,6 +25,7 @@ public:
 	void DeusExPhysicsRotation(float deltaTime);
 
 	void InitActorZone() override;
+	void EnterSpawnZone() override;
 	void UpdateActorZone() override;
 
 	void MoveTo(const vec3& newDestination, float speed);

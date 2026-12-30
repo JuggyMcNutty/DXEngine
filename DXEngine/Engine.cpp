@@ -70,6 +70,8 @@
 #include "Packages/DeusEx/UDeusExSaveInfo.h"
 #include "ObjectTravelInfo.h"
 #include "Packages/HX/HXGame.h"
+#include "Packages/EngineI/UGamePlatform.h"
+#include "Packages/DXOgg/UDXOgg.h"
 #include "Packages/HX/UHX.h"
 #include "UI/PropertyWindow/PropertyWindow.h"
 #include "UI/PropertyWindow/NativeConfigClasses.h"
@@ -494,6 +496,7 @@ void Engine::Run()
 			LogMessage(text);
 	}
 	LauncherLine::Get().Ready();
+	gamePlatform = UGamePlatform::Create();
 
 	objprop = GC::Alloc<UObjectProperty>(NameString(), nullptr, ObjectFlags::NoFlags);
 	vecprop = GC::Alloc<UStructProperty>(NameString(), nullptr, ObjectFlags::NoFlags);
@@ -550,6 +553,8 @@ void Engine::Run()
 		// tick, the levels' tick, a save asked for, a travel -- the frame
 		// ending there --, a join under way, the draw.
 		float realTimeElapsed = CalcTimeElapsed();
+		if (gamePlatform)
+			gamePlatform->Tick(realTimeElapsed);
 		tickCount++;
 		auto tickTime = std::chrono::steady_clock::now();
 		// The frame's tick timed for STAT GLOBAL, the time it waits before
@@ -765,6 +770,9 @@ void Engine::Run()
 	// The property windows gone before the config is written, their places
 	// in it, as the original's are written at its exit
 	ClosePropertyWindows();
+
+	if (gamePlatform)
+		gamePlatform->Store();
 
 	LogMessage("Saving configurations...");
 	RestoreRunOnlySettings();
@@ -1654,6 +1662,9 @@ bool Engine::LoadMap(const UnrealURL& url, const std::map<std::string, std::stri
 	LevelPackage->SetIsLevel();
 
 	GetLevelInfoObject();
+	DXOggPlayer::LevelLoaded();
+	if (gamePlatform)
+		gamePlatform->Store();
 
 	LevelInfo->ComputerName() = UTF8ToScript(ComputerName());
 	// The level's place in the hub stack, as the original's LoadMap gives it
@@ -6562,8 +6573,16 @@ void Engine::LoadEngineSettings()
 
 	if (packages->MissingDXESystemIni())
 	{
-		client->LoadProperties("WinDrv.WindowsClient");
-		audiodev->LoadProperties("Galaxy.GalaxyAudioSubsystem");
+		// The client's and the audio's are the classes' the ini names too --
+		// Revision's WinDrvLite.WindowsClientLite and
+		// RGalaxy.GalaxyAudioSubsystem --, the game's own where the one named
+		// has no such settings
+		auto settingsOf = [&](const char* setting, const char* stock, const char* key) {
+			std::string named = packages->GetIniValue("system", "Engine.Engine", setting, stock);
+			return packages->GetIniValue("system", named, key).empty() ? std::string(stock) : named;
+		};
+		client->LoadProperties(settingsOf("ViewportManager", "WinDrv.WindowsClient", "WindowedViewportX"));
+		audiodev->LoadProperties(settingsOf("AudioDevice", "Galaxy.GalaxyAudioSubsystem", "MusicVolume"));
 		// Deus Ex's renderer settings are those of the device its ini names
 		// (GameRenderDevice, the game's D3DDrv.D3DRenderDevice).
 		renderdev->LoadProperties(packages->GetIniValue("system", "Engine.Engine", "GameRenderDevice", "D3DDrv.D3DRenderDevice"));

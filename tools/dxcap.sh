@@ -9,7 +9,8 @@
 #                                             its test sounds, textures, mesh and song written by
 #                                             tools/dxcap/testsounds.py, testtextures.py, testmeshes.py
 #                                             and testmusic.py; DXCapTwin.u a copy of it (CastConsole)
-#   tools/dxcap.sh original <console> [<secs>] the original, from its menu map (or DXCAP_START's URL)
+#   tools/dxcap.sh original <console> [<secs>] the original, from its menu map (or DXCAP_START's URL);
+#                                             <console> - keeps the stock console
 #   tools/dxcap.sh dxe <console> <map> [<secs>]  DXEngine's linux-x86_64 build, straight into <map>
 #                                                  (or joining a server: <map> an address, as 127.0.0.1:7790;
 #                                                  <map> - its own start, no URL given, as the original's);
@@ -89,6 +90,17 @@
 # DXCAP_MOD_DLLS="<dll> ..." links a mod's own DLLs into the original's
 # System folder, beside its DeusEx.exe, for a mod whose packages load them
 # (HX's HX.dll); DXEngine carries what it does itself.
+# DXCAP_SYSTEM=<dir> runs a mod from a System folder of its own under the
+# game's folder (Revision's Revision/System, The Nameless Mod's
+# Revision/TNM2): the original started there by the mod's own launcher,
+# DXCAP_EXE=<name> (Revision.exe), its log that name's, its window found by
+# DXCAP_TITLE=<name> ("Deus Ex: Revision"), in a view that keeps
+# the folder's place below the game's; DXEngine with --system. The folder's
+# files are linked, never written, and its save folders stood in for by
+# empty ones; give the run's ini its own SavePath and CachePath
+# (tools/dxcap/mods.sh does). DXCAP_EXE_FILE=<exe> is the program run under
+# DXCAP_EXE's name, another copy of the same launcher, where the mod's own
+# starts only under Steam's client.
 # DXCAP_USERINI=<file> gives a run that User.ini in place of the game's
 # (IniConsole's keys given twice). DXCAP_USERINI_FIRST=1 names the run's inis
 # USERINI= then INI= on the original's command line, and gives DXEngine the
@@ -166,7 +178,7 @@ GRAB_PID=""
 on_interrupt() {
     trap - INT TERM
     [ -z "$GRAB_PID" ] || kill "$GRAB_PID" 2>/dev/null || true
-    pkill -f "^DeusEx.exe" 2>/dev/null || true
+    pkill -f "^$ORIG_EXE" 2>/dev/null || true
     pkill -x DXEngine 2>/dev/null || true
     pkill -x DXEngine.exe 2>/dev/null || true
     rec_stop 2>/dev/null || true
@@ -182,6 +194,26 @@ SDK="$DX_ROOT/reference/ReleaseSDK1112f/System"
 ENGINE_BIN="$(realpath -m "${DXCAP_ENGINE:-$DX_ROOT/build/linux-x86_64/engine/DXEngine}")"
 # A Windows build of DXEngine, run under wine (DXCAP_ENGINE).
 windows_engine() { [[ "$ENGINE_BIN" == *.exe ]]; }
+
+# A mod's own System folder and launcher (DXCAP_SYSTEM, DXCAP_EXE), the
+# folder's place below the game's (SUB); the game's own without them.
+ORIG_EXE="${DXCAP_EXE:-DeusEx.exe}"
+[[ "$ORIG_EXE" =~ ^[A-Za-z0-9_-]+\.exe$ ]] || die "DXCAP_EXE is a program's name, not $ORIG_EXE"
+SUB=System
+if [ -n "${DXCAP_SYSTEM:-}" ]; then
+    MOD_SYSTEM="$(realpath "$DXCAP_SYSTEM")"
+    SUB="$(realpath --relative-to="$GAME" "$MOD_SYSTEM")"
+    case "$SUB" in
+        ..|../*|.|*/*/*) die "DXCAP_SYSTEM is a <folder>/<System> under $GAME, not $DXCAP_SYSTEM" ;;
+        */*) ;;
+        *) die "DXCAP_SYSTEM is a mod's folder's own, not the game's $SUB" ;;
+    esac
+    [ -n "${DXCAP_EXE:-}" ] || die "DXCAP_SYSTEM needs DXCAP_EXE, the mod's launcher there"
+    [ -f "$MOD_SYSTEM/$ORIG_EXE" ] || die "no $ORIG_EXE in $MOD_SYSTEM"
+fi
+# Its window's title: the Product of the launcher's .int
+ORIG_TITLE="^${DXCAP_TITLE:-Deus Ex}\$"
+ORIG_LOG="${ORIG_EXE%.exe}.log"
 
 usage() { sed -n '2,/^set -euo/p' "${BASH_SOURCE[0]}" | sed '$d; s/^# \{0,1\}//'; exit 2; }
 # Every command but help needs the game.
@@ -319,15 +351,15 @@ wine_run() {
 # killed only when that has not ended it within 10 s. The caller's $secs and
 # $i say how long it ran.
 stop_original() {
-    if pgrep -f "^DeusEx.exe" > /dev/null && [ "${DXCAP_KILL:-0}" = 1 ]; then
-        kill -KILL $(pgrep -f "^DeusEx.exe") 2>/dev/null || true
+    if pgrep -f "^$ORIG_EXE" > /dev/null && [ "${DXCAP_KILL:-0}" = 1 ]; then
+        kill -KILL $(pgrep -f "^$ORIG_EXE") 2>/dev/null || true
         echo "killed at $secs s (DXCAP_KILL)"
-    elif pgrep -f "^DeusEx.exe" > /dev/null; then
-        wine_run taskkill /im DeusEx.exe > /dev/null 2>&1 || true
+    elif pgrep -f "^$ORIG_EXE" > /dev/null; then
+        wine_run taskkill /im "$ORIG_EXE" > /dev/null 2>&1 || true
         local j=0
-        while [ $j -lt 10 ] && pgrep -f "^DeusEx.exe" > /dev/null; do sleep 1; j=$((j+1)); done
-        if pgrep -f "^DeusEx.exe" > /dev/null; then
-            kill $(pgrep -f "^DeusEx.exe")
+        while [ $j -lt 10 ] && pgrep -f "^$ORIG_EXE" > /dev/null; do sleep 1; j=$((j+1)); done
+        if pgrep -f "^$ORIG_EXE" > /dev/null; then
+            kill $(pgrep -f "^$ORIG_EXE")
             echo "killed after $secs s"
         else
             echo "closed after $secs s"
@@ -493,7 +525,7 @@ nl = '\r\n' if '\r\n' in s else '\n'
 # DXCAP_SOURCE_INI's ini (a DXLauncher profile's, a mod's folders named by
 # their absolute paths): for the original, under Wine, those paths by Z:
 if os.environ.get('DXCAP_WINPATHS') == '1':
-    s = re.sub(r'^(Paths=)(/[^\r\n]*)', lambda m: m.group(1) + 'Z:' + m.group(2).replace('/', '\\'), s, flags=re.M)
+    s = re.sub(r'^((?:Paths|OggPath|SavePath|CachePath)=)(/[^\r\n]*)', lambda m: m.group(1) + 'Z:' + m.group(2).replace('/', '\\'), s, flags=re.M)
 def put(key, value):
     global s
     # The game's ini holds each key once; a DXLauncher profile's (DXCAP_SOURCE_INI)
@@ -506,7 +538,12 @@ def put(key, value):
 # A live run keeps the stock console: a server's game drops any other.
 if console:
     put('Console', 'DXCapture.' + console)
-s, n = re.subn(r'^(Paths=\.\.\\System\\\*\.u)\r?$', lambda m: m.group(1) + nl + 'Paths=' + path, s, count=1, flags=re.M)
+# (in each section that has it, for a mod whose launcher reads the paths of a
+# section of its own, [RevisionInternal.LaunchSystem]: DXCAP_SYSTEM)
+s, n = re.subn(r'^(Paths=\.\.\\System\\\*\.u)\r?$', lambda m: m.group(1) + nl + 'Paths=' + path, s,
+               count=0 if os.environ.get('DXCAP_SYSTEM') else 1, flags=re.M)
+if n > 1 and os.environ.get('DXCAP_SYSTEM'):
+    n = 1
 if n != 1 and os.environ.get('DXCAP_SOURCE_INI'):
     # A mod's ini whose packages' paths are its own (Transcended's
     # ..\..\Shared\System): the harness's package after the first of them
@@ -833,12 +870,36 @@ make_view() {
         d="${d%/}"
         [ "${d##*/}" = System ] || ln -s "$d" "$view/${d##*/}"
     done
+    # A mod's own System (DXCAP_SYSTEM) at its place below the game's, its
+    # folder's others linked, but for its save folders (Save, TNM2Save),
+    # empty here: whatever an ini names, no run writes a player's saves
+    if [ "$SUB" != System ]; then
+        local mod="${SUB%/*}"
+        rm -f "$view/$mod"
+        mkdir -p "$view/$SUB"
+        for d in "$GAME/$mod"/*/; do
+            d="${d%/}"
+            case "${d##*/}" in
+                "${SUB##*/}") ;;
+                *[Ss]ave) mkdir -p "$view/$mod/${d##*/}" ;;
+                *) ln -s "$d" "$view/$mod/${d##*/}" ;;
+            esac
+        done
+        for f in "$MOD_SYSTEM"/*; do
+            name="${f##*/}"
+            case "$name" in
+                *.log|*.bmp|*.i64|Running.ini) continue ;;
+                *.*) [ ! -f "$f" ] || ln -s "$f" "$view/$SUB/$name" ;;
+            esac
+        done
+        [ -z "${DXCAP_EXE_FILE:-}" ] || ln -sfn "$(realpath -e "$DXCAP_EXE_FILE")" "$view/$SUB/$ORIG_EXE"
+    fi
     # DXCAP_MOD_DLLS="<dll> ...": a mod's own DLLs (HX's HX.dll) beside the
     # original's DeusEx.exe, where Windows' loader finds them
     local dll
     for dll in ${DXCAP_MOD_DLLS:-}; do
         [ -f "$dll" ] || die "no DLL $dll"
-        ln -sfn "$(realpath "$dll")" "$view/System/${dll##*/}"
+        ln -sfn "$(realpath "$dll")" "$view/$SUB/${dll##*/}"
     done
 }
 
@@ -846,11 +907,11 @@ make_view() {
 # to the running one (dx-reverse-info's launch-flow.md), and grab.py would
 # see two windows of the name.
 need_no_original() {
-    ! pgrep -f "^DeusEx.exe" > /dev/null || die "an original runs already (pid $(pgrep -f "^DeusEx.exe" | paste -sd ' '))"
+    ! pgrep -f "^$ORIG_EXE" > /dev/null || die "an original runs already (pid $(pgrep -f "^$ORIG_EXE" | paste -sd ' '))"
 }
 
 cmd_original() {
-    local console="${1:?console class}" secs="${2:-120}"
+    local console="${1:?console class}" secs="${2:-120}" dirname="${1:-}"
     [ -f "$CAP/System/DXCapture.u" ] || die "tools/dxcap.sh compile first"
     need_no_original
     command -v import >/dev/null || die "ImageMagick's import is needed to grab the original's window"
@@ -860,21 +921,23 @@ cmd_original() {
     fps_check original
     ensure_prefix
     local ini="$CAP/System/Original.ini" userini="$CAP/System/OriginalUser.ini"
-    local dir="$CAP/runs/original-$console-$(date +%Y%m%d-%H%M%S)"
-    make_ini original "$console" "$ini"
+    [ "$console" != - ] || dirname=stock
+    local dir="$CAP/runs/original-$dirname-$(date +%Y%m%d-%H%M%S)"
+    # - keeps the mod's or the game's own console, the run ended at its limit
+    make_ini original "${console#-}" "$ini"
     user_ini "$userini"
     # A console that travels to a named map (the sweep's MissionConsole):
     # the game starts at the menu map, so the map comes through the ini.
-    console_keys "$console" >> "$ini"
+    [ "$console" = - ] || console_keys "$console" >> "$ini"
     make_view
     mkdir -p "$dir"
     readonly_before "$dir" "$ini" "$userini"
 
     local gpid=""
     if [ "${DXCAP_BURST:-0}" = 1 ]; then
-        python3 "$HERE/dxcap/burst.py" grab "$dir/burst.csv" "$XDISPLAY" '^Deus Ex$' "$WINDOW_X" "$WINDOW_Y" 2> "$dir/burst.log" &
+        python3 "$HERE/dxcap/burst.py" grab "$dir/burst.csv" "$XDISPLAY" "$ORIG_TITLE" "$WINDOW_X" "$WINDOW_Y" 2> "$dir/burst.log" &
     else
-        python3 "$HERE/dxcap/grab.py" "$dir" "$XDISPLAY" '^Deus Ex$' "$WINDOW_X" "$WINDOW_Y" 2> "$dir/grab.log" &
+        python3 "$HERE/dxcap/grab.py" "$dir" "$XDISPLAY" "$ORIG_TITLE" "$WINDOW_X" "$WINDOW_Y" 2> "$dir/grab.log" &
     fi
     gpid=$!
     GRAB_PID=$gpid
@@ -899,7 +962,7 @@ cmd_original() {
         [ -f "$f" ] || continue
         magick "$f" "${f%.ppm}.png" && rm -f "$f"
     done
-    cp "$CAP/game/System/DeusEx.log" "$dir/DeusEx.log" 2>/dev/null || true
+    cp "$CAP/game/$SUB/$ORIG_LOG" "$dir/DeusEx.log" 2>/dev/null || true
     say "original: $dir"
     # A renderer that fails to start is replaced by SoftDrv without a word
     # on the screen: its frames would pass for D3DDrv's.
@@ -920,17 +983,17 @@ original_process() {
         unset WAYLAND_DISPLAY
         export DISPLAY="$XDISPLAY"
         [ "${DXCAP_RECORD:-0}" != 1 ] || export PULSE_SINK=dxcap
-        cd "$CAP/game/System"
-        (fps_env; wine_run DeusEx.exe "$@" ${DXCAP_FLAGS:-} > "$dir/wine.log" 2>&1) &
+        cd "$CAP/game/$SUB"
+        (fps_env; wine_run "$ORIG_EXE" "$@" ${DXCAP_FLAGS:-} > "$dir/wine.log" 2>&1) &
         i=0
-        while [ $i -lt 60 ] && ! pgrep -f "^DeusEx.exe" > /dev/null; do sleep 1; i=$((i+1)); done
+        while [ $i -lt 60 ] && ! pgrep -f "^$ORIG_EXE" > /dev/null; do sleep 1; i=$((i+1)); done
         perfpid=""
-        [ "${DXCAP_PERF:-0}" != 1 ] || perfpid="$(perf_attach "$(pgrep -f "^DeusEx.exe" | head -1)" "$dir")"
-        if [ "${DXCAP_MEMLOG:-0}" = 1 ] && pgrep -f "^DeusEx.exe" > /dev/null; then
-            memlog "$(pgrep -f "^DeusEx.exe" | head -1)" "$dir/memlog.txt" &
+        [ "${DXCAP_PERF:-0}" != 1 ] || perfpid="$(perf_attach "$(pgrep -f "^$ORIG_EXE" | head -1)" "$dir")"
+        if [ "${DXCAP_MEMLOG:-0}" = 1 ] && pgrep -f "^$ORIG_EXE" > /dev/null; then
+            memlog "$(pgrep -f "^$ORIG_EXE" | head -1)" "$dir/memlog.txt" &
         fi
         i=0
-        while [ $i -lt "$secs" ] && pgrep -f "^DeusEx.exe" > /dev/null; do sleep 1; i=$((i+1)); done
+        while [ $i -lt "$secs" ] && pgrep -f "^$ORIG_EXE" > /dev/null; do sleep 1; i=$((i+1)); done
         stop_original
         sleep 3
         [ -z "$perfpid" ] || perf_wait $perfpid
@@ -1071,6 +1134,7 @@ run_dxe() {
         local e_ini e_userini run=("$ENGINE_BIN")
         e_ini="$(enginepath "$ini")"
         e_userini="$(enginepath "$userini")"
+        [ "$SUB" = System ] || args+=(--system="$(enginepath "$MOD_SYSTEM")")
         inis=(--ini="$e_ini" --userini="$e_userini")
         # Quoted: Parse takes a value with a space whole
         [ "${DXCAP_INI_CASE:-0}" != 1 ] || inis=(--cmdline="INI=\"$(ini_case "$e_ini")\" USERINI=\"$(ini_case "$e_userini")\"")
@@ -1242,7 +1306,7 @@ cmd_dedicated() {
             local inis=()
             original_inis "$ini" "$userini"
             original_process "$dir" "$secs" "$map" -server "${inis[@]}"
-            cp "$CAP/game/System/DeusEx.log" "$dir/DeusEx.log" 2>/dev/null || true
+            cp "$CAP/game/$SUB/$ORIG_LOG" "$dir/DeusEx.log" 2>/dev/null || true
             say "original: $dir"
             ;;
         dxe)

@@ -129,7 +129,12 @@ its items hidden in `Idle2` and its search hands them over whole
 (`CarcassConsole`), and after `BeginPlay` finds every actor's zone where it
 is, whatever region the map saved: DXMP_Silo's items, crates and robots
 start in their zones, where the map's regions put them in none and a first
-fall would take them out of the world (`VisibleConsole` there); every level
+fall would take them out of the world (`VisibleConsole` there); an actor
+spawned in play enters its zone from the level's own with that zone's events,
+as the original's `SpawnActor` has it, the player at its login too
+(`ActorsConsole`: each zone's `ZonePlayerCount` on the starts of six maps,
+Battery Park's and Hong Kong's helibase's among them, alike in both engines);
+every level
 loaded, a save's or one returned to, then calls `PostPostBeginPlay`
 (`LoadConsole`, `ReturnConsole`). A state's `Sleep` keeps its time in the
 actor's `LatentFloat`, as the original's, so a save keeps it and a script
@@ -4517,15 +4522,15 @@ engine's), and play their opening from that profile as the launcher starts
 it, each its own intro, its game class and player class its own (a run of
 each on lavapipe, 45 s, no error but those below), as HX does.
 
-A mod with native code of its own does not play as it ships, but HX (below):
-a native its packages declare for its own DLL stops the game at its first
+A mod with native code of its own does not play as it ships, but HX and, as far
+as it is done, Revision (below): a native its packages declare for its own DLL stops the game at its first
 call ("Unknown native function"), as `natives_audit.py --mod` lists them
 ([how it is known](#how-it-is-known)) and the engine's own `--audit-natives`
 ([running it](ENGINE.md#running-it)), which DXLauncher asks before it makes a
 mod a profile, and what its DLLs change in the engine
 itself is not there.
 
-**HX**, the co-op mod abandoned since its 0.9.89.4 of 2019, is the one whose
+**HX**, the co-op mod, 0.9.89.4 of 2019, is the one whose
 code DXEngine carries: what its `HX.dll` does
 ([hx-dll.md](https://github.com/JuggyMcNutty/dx-reverse-info/blob/main/hx-dll.md)),
 for the player's own `HX.u`, its classes made only for HX's objects and its
@@ -4690,6 +4695,42 @@ either engine hosting (the original's 3 of 6, DXEngine's 4 of 9), the
 keypad in that player's view from before the call in each of the six runs
 watched: HX's or HXFix's own. What `HX.dll` does that DXEngine does not yet:
 none known.
+
+**Revision** (1.7.5, Steam's) starts from its own `System` (`--system`): its menu
+and a new game's first map play side by side with the original's
+(`IntroConsole`, `ModStartConsole`, by `tools/dxcap/mods.sh side`), every native
+its packages declare the engine's. What DXEngine carries of its DLLs, which The
+Nameless Mod shares in part:
+
+- **Its platform**
+  ([enginei-dll.md](https://github.com/JuggyMcNutty/dx-reverse-info/blob/main/enginei-dll.md)),
+  made when the ini's `GameEngine=` is `Revision.RevGameEngine` and its
+  `GamePlatform=` names any, once the start's map is up, as the original's. By
+  choice (the owner's), no Steam: achievements and stats are kept in
+  `Achievements.json` in the engine's own folder, written 5 s after a change, at
+  each level change and at the exit (a quick save's `AGG_QUICKSAVES` stored,
+  kept over a restart beside one of an earlier run, an achievement cleared by
+  `ClearAchievement`). `Ready` and the achievements and stats are there, a user
+  is not, so the scripts keep the player's own name; a stat never stored is 0; a
+  global total, every player's on Steam, is the player's own; an achievement's
+  text and icon, Steam's alone, are empty.
+- **Its music**
+  ([dxogg-dll.md](https://github.com/JuggyMcNutty/dx-reverse-info/blob/main/dxogg-dll.md)):
+  `DXOgg`'s seven natives, its intro and loop, fades and volume, mixed on the
+  engine's own mix (the menu's first 13 s recorded in both engines: correlation
+  1.0000, level 1.000), and the place a song gives, 4 to 5 s ahead as the
+  original's. A file that is no Ogg Vorbis is logged and not played, by choice,
+  fatal in the original.
+- **`ConversationList.BindConversations`** (2063), the rebuilt `ConSys.dll`'s.
+- **Its settings**: with no section of DXEngine's own in the ini yet, the client's
+  and the audio's are read from the classes its `ViewportManager=` and
+  `AudioDevice=` name, the game's own where one has none.
+
+- **Its pointer**: a mouse move of more than 2 is not doubled, as its
+  `Extension.dll` has it.
+
+Not there yet: what `RF.dll` and `RenderExt.dll` change in the engine; its loading screens, its other modes, its saves against the
+original's and its net play are not run.
 
 A mod with none gets the original's loader and natives:
 

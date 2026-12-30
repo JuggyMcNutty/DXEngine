@@ -1,6 +1,7 @@
 
 #include "Precomp.h"
 #include "NActor.h"
+#include "Packages/DXOgg/UDXOgg.h"
 #include "VM/NativeFunc.h"
 #include "VM/ScriptCall.h"
 #include "VM/Frame.h"
@@ -1169,6 +1170,7 @@ void NActor::RandomBiasedRotation(
 void NActor::SetInstantMusicVolume(UObject* Self, uint8_t newMusicVolume)
 {
 	engine->audiodev->MusicVolume = newMusicVolume;
+	DXOggPlayer::SetMusicVolume(newMusicVolume);
 }
 
 void NActor::SetInstantSoundVolume(UObject* Self, uint8_t newSoundVolume)
