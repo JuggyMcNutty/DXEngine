@@ -9,14 +9,16 @@
 // the first are travelled to as a teleporter sends the player (SendPlayer),
 // what he carries with him, Gives' items among it, listed at each: a round
 // trip's levels come back from Current as they were left, the first with a
-// crate left in it.
+// crate left in it. IntFlags ("Rando_seed=5,...") are set on the first map,
+// so what a mod keeps there, the Randomizer's seed, is one in both engines.
+// Where names a class whose actors' places are logged at each map.
 //=============================================================================
 class TourConsole extends Console;
 
 var config string Maps, More, Rest;
 var config float First;
 var config bool Travel;
-var config string Gives;
+var config string Gives, IntFlags, Where;
 
 var int Phase, ShotCount, MarkShot, NumClasses;
 var float MapTime, OpenTime;
@@ -115,6 +117,30 @@ function Carried(PlayerPawn P)
 	Log("DXTOUR: carries" $ Line);
 }
 
+function SetIntFlags(DeusExPlayer P)
+{
+	local int I;
+	local string W;
+
+	while (IntFlags != "")
+	{
+		I = InStr(IntFlags, ",");
+		if (I < 0)
+		{
+			W = IntFlags;
+			IntFlags = "";
+		}
+		else
+		{
+			W = Left(IntFlags, I);
+			IntFlags = Mid(IntFlags, I + 1);
+		}
+		I = InStr(W, "=");
+		P.flagBase.SetInt(P.rootWindow.StringToName(Left(W, I)), int(Mid(W, I + 1)), true, 999);
+		Log("DXTOUR: flag " $ Left(W, I) $ " is " $ P.flagBase.GetInt(P.rootWindow.StringToName(Left(W, I))));
+	}
+}
+
 function Count(PlayerPawn P)
 {
 	local Actor A;
@@ -139,6 +165,10 @@ function Count(PlayerPawn P)
 		}
 		Live[I]++;
 	}
+	if (Where != "")
+		foreach P.AllActors(class'Actor', A)
+			if (A.IsA(DeusExPlayer(P).rootWindow.StringToName(Where)))
+				Log("DXTOUR: where " $ A.Name $ " at " $ A.Location $ ", physics " $ A.Physics $ ", base " $ A.Base $ ", world " $ A.bCollideWorld $ ", its default " $ A.Class.Default.bCollideWorld);
 	Log("DXTOUR: map " $ Opened $ " is " $ P.Level.Outer.Name $ ", " $ N $ " actors, player " $ P.Class.Name $ " at "
 		$ P.Location $ ", state " $ P.GetStateName() $ ", game " $ GameName(P));
 	for (I = 0; I < NumClasses; I++)
@@ -192,6 +222,8 @@ event Tick(float Delta)
 		Count(P);
 		if (Travel)
 			Carried(P);
+		if (IntFlags != "" && DeusExPlayer(P) != None)
+			SetIntFlags(DeusExPlayer(P));
 		Log("DXCAP: shot " $ ShotCount);
 		P.ConsoleCommand("shot");
 		ShotCount++;

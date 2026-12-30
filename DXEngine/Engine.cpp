@@ -1573,6 +1573,7 @@ bool Engine::LoadMap(const UnrealURL& url, const std::map<std::string, std::stri
 	// The loading screen. None at the start, with no level yet: the
 	// original's Init loads its first map before it has a viewport.
 	LoadingURL = url.ToString();
+	LoadedThisFrame = true;
 	if (Level && !LaunchInfo.dedicatedServer)
 		PaintLoading(asClient);
 
@@ -2073,6 +2074,7 @@ bool Engine::LoadFromSaveFile(const UnrealURL& url)
 	// The loading screen, as the original's load of a save is a map's
 	// load; none for an empty slot.
 	LoadingURL = deusExMapName + "." + packages->GetSaveExtension() + "?load?loadonly?loadgame";
+	LoadedThisFrame = true;
 	if (Level && !LaunchInfo.dedicatedServer)
 		PaintLoading(false);
 
@@ -4349,6 +4351,16 @@ float Engine::CalcTimeElapsed()
 	// level's clock takes all of it, the actors and the player's input at
 	// most 0.4 s of it (ULevel::Tick, Engine::UpdateInput).
 	float seconds = deltaTime / 1'000'000.0f;
+
+	// The first frame after a level's load is 0.4 s at least, the most the
+	// actors take of one: the original's load is never shorter, so its first
+	// tick is always that long -- an item dropped as the map begins is on the
+	// floor, a player at his start stands -- and mods count on it (Deus Ex
+	// Randomizer swaps an item for one that nothing stops; HX's start by a
+	// trigger's edge), where a load here can take a tenth of that
+	if (LoadedThisFrame)
+		seconds = std::max(seconds, 0.4f);
+	LoadedThisFrame = false;
 	return seconds;
 }
 

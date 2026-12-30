@@ -671,6 +671,11 @@ and a console's, which take in the first frame's load whole where the
 actors take 0.4 s of it at most ([a long frame](#small)), the original's
 pawns start later, by what its longer load took over 0.4 s: a console's
 probe 1 s in comes at its first tick, before any pawn has left `StartUp`.
+The first frame after a load is 0.4 s at least here, however short the load,
+as the original's always is: what falls as a map begins lands in its first
+tick, on which mods count (Deus Ex Randomizer's `WeaponModLaser0` on
+03_NYC_AirfieldHeliBase, put in the place of an item once that has landed,
+with no collision of its own: `TourConsole` with one seed).
 
 ### Changing state
 
@@ -4697,11 +4702,10 @@ watched: HX's or HXFix's own. What `HX.dll` does that DXEngine does not yet:
 none known.
 
 HX's 80 maps open with the same actors in both engines (`TourConsole`), each
-player at a start of its own by chance. In 04_NYC_Hotel two of those stand inside
-the reach of the trigger that sends Paul away, by a fraction of a unit at the end
-of the fall to the floor: he is gone or not by the length of the frame the player
-lands in, in either engine (`PlaceConsole` with `Fall`: the same falls send him
-away in both).
+player at a start of its own by chance. In 04_NYC_Hotel two of those stand a
+fraction of a unit from the trigger that sends Paul away: the first frame's 0.4 s
+fall to the floor passes it by in both, where falls of a common frame's length set
+it off in either engine (`PlaceConsole` with `Fall`).
 
 **Revision** (1.7.5, Steam's) starts from its own `System` (`--system`): its menu
 and a new game's first map play side by side with the original's

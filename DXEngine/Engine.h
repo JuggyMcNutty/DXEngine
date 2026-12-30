@@ -601,6 +601,8 @@ public:
 	std::string RelaunchLine;
 
 	uint64_t lastTime = 0;
+	// A level loaded since the last frame's time was taken (CalcTimeElapsed)
+	bool LoadedThisFrame = false;
 
 	void LoadEngineSettings();
 

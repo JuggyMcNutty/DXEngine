@@ -265,13 +265,16 @@ cmd_side() {
             # paths this deep): short names on the prefix's X: for the original
             if [ -z "${DXCAP_SYSTEM:-}" ]; then
                 ln -sfn "$HOME_DIR/data/dxlauncher/mods" "$R/build/dxcap/m"
-                python3 -I - "$p/DeusEx.ini" "$out/$id-original.ini" "$HOME_DIR" <<'PY'
+                ln -sfn "$R/gamefiles" "$R/build/dxcap/g"
+                python3 -I - "$p/DeusEx.ini" "$out/$id-original.ini" "$HOME_DIR" "$R" <<'PY'
 import sys
-src, dst, home = sys.argv[1:]
+src, dst, home, root = sys.argv[1:]
 out = []
 for line in open(src, encoding='latin1', newline=''):
     key, eq, value = line.partition('=')
-    if eq and value.startswith(home):
+    if eq and value.startswith(root + '/gamefiles/'):
+        line = key + eq + ('X:/g' + value[len(root + '/gamefiles'):]).replace('/', '\\')
+    elif eq and value.startswith(home):
         rest = value[len(home):]
         mods = '/data/dxlauncher/mods/'
         rest = 'X:/m/' + rest[len(mods):] if rest.startswith(mods) else 'X:/mods-home' + rest
@@ -281,13 +284,13 @@ open(dst, 'w', encoding='latin1', newline='').writelines(out)
 PY
                 export DXCAP_SOURCE_INI="$out/$id-original.ini"
             fi
-            "$DXE/tools/dxcap.sh" original "$console" "$secs" > "$out/$id-original.txt" 2>&1 || true
+            [ "${DXCAP_ONLY:-}" = dxe ] || "$DXE/tools/dxcap.sh" original "$console" "$secs" > "$out/$id-original.txt" 2>&1 || true
             [ -z "${DXCAP_SYSTEM:-}" ] || { export DXCAP_SOURCE_INI="$p/dxe.ini" DXCAP_USERDIR="$p/engine"; unset DXCAP_SETTINGS; }
             [ -n "${DXCAP_SYSTEM:-}" ] || export DXCAP_SOURCE_INI="$p/DeusEx.ini"
             # On an Xvfb, Mesa's Vulkan on the CPU: with no settings the
             # software device draws, with no coronas, as SoftDrv's ini has it
             [ -n "${DXCAP_SYSTEM:-}" ] || [ -z "${DXCAP_DISPLAY:-}" ] || export DXCAP_SETTINGS="${DXCAP_SETTINGS:-$DXE/tools/dxcap/lavapipe-settings.json}"
-            "$DXE/tools/dxcap.sh" dxe "$console" DX.dx "$secs" > "$out/$id-dxe.txt" 2>&1 || true
+            [ "${DXCAP_ONLY:-}" = original ] || "$DXE/tools/dxcap.sh" dxe "$console" DX.dx "$secs" > "$out/$id-dxe.txt" 2>&1 || true
         )
         o=$(ls -dt "$R"/build/dxcap/runs/original-"$console"-* | head -1)
         d=$(ls -dt "$R"/build/dxcap/runs/dxe-"$console"-* | head -1)
