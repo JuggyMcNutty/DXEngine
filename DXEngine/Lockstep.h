@@ -31,6 +31,11 @@ public:
 	static void EndLevel(ULevel* level, bool game);
 	static unsigned int BeginActor(UActor* actor);
 	static void EndActor(UActor* actor, unsigned int kept);
+	// A line of the harness's own, for --actor: what a reach test found
+	static void Note(UObject* object, const char* format, ...);
+	// LOCKSTEP_TRACE's actor ticks: each hit of what it traces is noted
+	static bool Tracing();
+	static UActor* Ticking;
 	static void Event(UObject* object, const std::string& name);
 
 private:

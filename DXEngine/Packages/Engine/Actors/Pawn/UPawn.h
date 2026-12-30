@@ -75,6 +75,7 @@ public:
 	int DeusExFlyReachable(vec3 dest, float threshold, int reachFlags, UActor* goalActor);
 	int DeusExSwimReachable(vec3 dest, float threshold, int reachFlags, UActor* goalActor);
 	int DeusExWalkMove(vec3 delta, CollisionHit& hit, UActor* goalActor, float threshold, bool adjust);
+	int WalkMoveSteps(vec3 delta, CollisionHit& hit, UActor* goalActor, float threshold, bool adjust);
 	int DeusExFlyMove(vec3 delta, UActor* goalActor, float threshold, bool adjust);
 	int DeusExSwimMove(vec3 delta, UActor* goalActor, float threshold, bool adjust);
 	void ReachTestMove(const vec3& delta, CollisionHit& hit);

@@ -468,10 +468,13 @@ CollisionHitList TraceTester::TraceLine(const vec3& from, const vec3& to, bool t
 			return false;
 		if (mover && mover->Brush())
 		{
-			// Met whenever the actors are checked, the level too or not, as
-			// the original's actor check meets a mover by its brush
-			// (FCollisionHash::ActorLineCheck, Engine.dll 0x10359160;
-			// bugs.md PHYS.41), and with the level alone
+			// Met whenever the actors are checked, the level too or not, and
+			// only then, as the original's actor check meets a mover by its
+			// brush (FCollisionHash::ActorLineCheck, Engine.dll 0x10359160;
+			// bugs.md PHYS.41): what collides with the world and with no
+			// actor passes a door
+			if (!traceActors)
+				return false;
 			vec3 place;
 			BspNode* crossed;
 			vec3 normal;
@@ -564,8 +567,12 @@ CollisionHitList TraceTester::TraceBox(const vec3& from, const vec3& to, const v
 			return false;
 		if (mover && mover->Brush())
 		{
-			// Met whenever the actors are checked, the level too or not, as
-			// a line's (TraceLine; bugs.md PHYS.41)
+			// Met whenever the actors are checked and only then, as a
+			// line's (TraceLine; bugs.md PHYS.41): a barrel falling with no
+			// collision of its own lands beside 09_NYC_Graveyard's wall,
+			// which held it up in the air
+			if (!traceActors)
+				return false;
 			CollisionHit hit;
 			if (!MoverBoxCheck(mover, from, cutEnd, extents, hit))
 				return false;

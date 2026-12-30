@@ -17,7 +17,7 @@ IGNORE = re.compile(r'''^(ColLocation\.[XYZ]|LightDataPtr|MeshDataPtr|NetTag|Oth
  HeadRegion\.iLeaf|Region\.iLeaf|LatentActor|CollisionTag|LightingTag|ExtraTag|SpecialTag|XLevel|RenderInterface|
  RenderIteratorClass|ObjectInternal.*|StateFrame|Class|Name|Outer|ObjectFlags|bTicked|bLightChanged|bDynamicLight|
  LODBias|Touching.*ZZ|TimeStamp|Millisecond|Second|Minute|Hour|Day|DayOfWeek|Month|Year|EngineVersion|MinNetVersion|
- AIProfile.*|cycleIndex|BodyIndex|EventManager|Transition|Player|playingSoundId|lastPhoneme|nextPhoneme|AvgPhysicsTime|SpecialCostPtr|nextNavigationPoint|FrameRate)$''', re.X)
+ AIProfile.*|cycleIndex|BodyIndex|EventManager|Transition|Player|playingSoundId|SongSection|BlendAnim(Frame|Sequence|Rate|TweenRate|MinRate)\[0\]|lastPhoneme|nextPhoneme|AvgPhysicsTime|SpecialCostPtr|nextNavigationPoint|FrameRate)$''', re.X)
 
 
 def path(p):
@@ -62,6 +62,34 @@ def maps(p):
     return out
 
 
+def alias(ta, tb):
+    """dxe's names made the original's: what each makes at one tick, by class
+    and in the order of the level's list, is the same thing by another number
+    (a class the original unloads between maps counts from 0 again)."""
+    names = {}
+    have = [set(), set()]
+    for ka, kb in zip(ta, tb):
+        new = []
+        for i, k in enumerate((ka, kb)):
+            now = {n.lower(): c for n, c, fresh, p in k['objs'] if fresh}
+            new.append([(n, c) for n, c in now.items() if n not in have[i]])
+            have[i] |= set(now)
+        by = [collections.OrderedDict() for _ in new]
+        for i, l in enumerate(new):
+            for n, c in l:
+                by[i].setdefault(c.lower(), []).append(n)
+        for c, l in by[1].items():
+            m = by[0].get(c, [])
+            if l != m and len(l) == len(m):
+                names.update((x, y) for x, y in zip(l, m) if x != y)
+    if not names:
+        return
+    for k in tb:
+        k['objs'] = [(names.get(n.lower(), n), c, f, {p: names.get(v.lower(), v) for p, v in d.items()}) for n, c, f, d in k['objs']]
+        for w in ('events', 'draws', 'moves'):
+            k[w] = [' '.join([names.get(l.split(' ', 1)[0].lower(), l.split(' ', 1)[0])] + l.split(' ', 1)[1:]) for l in k[w]]
+
+
 def flt(v):
     return struct.unpack('>f', bytes.fromhex(v))[0]
 
@@ -103,6 +131,7 @@ def main():
         A = [m for m in A if m[0].lower() == o.map.lower()]
         B = [m for m in B if m[0].lower() == o.map.lower()]
     if o.actor:
+        alias(A[-1][1], B[-1][1])
         return actor(o, A[-1][1], B[-1][1])
     for (na, ta), (nb, tb) in list(zip(A, B))[-1:] if not o.each else zip(A, B):
         if na.lower() != nb.lower():
@@ -115,6 +144,7 @@ def main():
 
 
 def compare(o, ta, tb):
+    alias(ta, tb)
     sa, sb = {}, {}
     parted = {}           # actor -> (tick, class, {prop: (a, b)})
     evdiff = []

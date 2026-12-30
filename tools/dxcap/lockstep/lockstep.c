@@ -298,13 +298,52 @@ static void __fastcall ActorEvent(Obj o, int edx, Obj fn, void* parms, void* res
 	ActorEventOld(o, fn, parms, result);
 }
 
+// What a pawn's reach tests found, each step of a walk among them
+typedef int (__thiscall* WalkMoveFn)(Obj, float, float, float, float*, Obj, float, int);
+typedef int (__thiscall* PointReachableFn)(Obj, float, float, float, int);
+static WalkMoveFn WalkMoveOld;
+static PointReachableFn PointReachableOld;
+static int __fastcall OnWalkMove(Obj o, int edx, float x, float y, float z, float* hit, Obj goal, float threshold, int adjust)
+{
+	int r = WalkMoveOld(o, x, y, z, hit, goal, threshold, adjust);
+	if (InLevelTick) fprintf(Out, "V %s walkMove %.4f,%.4f gives %d at %.4f,%.4f,%.4f hit %s %.6f normal %.4f\n", ObjName(o), x, y, r, F(o, 0x114, float), F(o, 0x118, float), F(o, 0x11c, float), hit[9] < 1 && ((Obj*)hit)[1] && strcmp(ObjName(F(((Obj*)hit)[1], 0x24, Obj)), "LevelInfo") ? ObjName(((Obj*)hit)[1]) : "-", hit[9], hit[7]);
+	return r;
+}
+static int __fastcall OnPointReachable(Obj o, int edx, float x, float y, float z, int known)
+{
+	int r = PointReachableOld(o, x, y, z, known);
+	if (InLevelTick) fprintf(Out, "V %s pointReachable %.4f,%.4f,%.4f gives %d\n", ObjName(o), x, y, z, r != 0);
+	return r;
+}
+
+// LOCKSTEP_TRACE's actor: every hit of every line and box its tick traces
+static Obj Ticking;
+static const char* TraceName;
+typedef float* (__thiscall* MultiLineFn)(Obj, void*, float, float, float, float, float, float, float, float, float, int, Obj, int);
+static MultiLineFn MultiLineOld;
+static float* __fastcall OnMultiLine(Obj o, int edx, void* mem, float ex, float ey, float ez, float sx, float sy, float sz, float x, float y, float z, int actors, Obj level, int flags)
+{
+	float* r = MultiLineOld(o, mem, ex, ey, ez, sx, sy, sz, x, y, z, actors, level, flags);
+	if (InLevelTick && TraceName && Ticking && !_stricmp(ObjName(Ticking), TraceName))
+	{
+		fprintf(Out, "V %s trace %.6f,%.6f,%.6f to %.6f,%.6f,%.6f size %.3f,%.3f actors %d level %d:", ObjName(Ticking), sx, sy, sz, ex, ey, ez, x, z, actors, level != 0);
+		for (float* h = r; h; h = *(float**)h)
+			fprintf(Out, " [%s %.7f n %.6f,%.6f,%.6f]", ObjName(((Obj*)h)[1]), h[9], h[5], h[6], h[7]);
+		fputc('\n', Out);
+	}
+	return r;
+}
+
 static int __fastcall OnActorTick(Obj o, int edx, float dt, int type)
 {
+	Obj ticked = Ticking;
+	Ticking = o;
 	unsigned int kept = Main;
 	int was = Draws;
 	Draws = 0;
 	Main = SeedOf(ObjName(o));
 	int r = ActorTick(o, dt, type);
+	Ticking = ticked;
 	Main = kept;
 	if (Draws && InLevelTick && Out) fprintf(Out, "R %s %d\n", ObjName(o), Draws);
 	Draws = was;
@@ -347,7 +386,11 @@ static Obj __fastcall OnLoadMap(Obj engine, int edx, void* url, void* pending, v
 	memset(Shadows, 0, sizeof Shadows);
 	Main = Hash("load"); Draw = Hash("render");
 	LevelTick = 0;
+	Draws = 0;
+	InLevelTick = 1;
 	Obj r = LoadMapOld(engine, url, pending, travel, error);
+	InLevelTick = 0;
+	if (Out) fprintf(Out, "R load %d\n", Draws);
 	memset(Layouts, 0, sizeof Layouts);
 	memset(Shadows, 0, sizeof Shadows);
 	Loaded = 1;
@@ -418,6 +461,11 @@ BOOL WINAPI DllMain(HINSTANCE self, DWORD why, void* p)
 	Rethunk((char*)Core + 0x1c08, Seconds);
 	IsProbing = (ProbingFn)((char*)Core + 0x258b);
 	ActorEventOld = Rethunk((char*)Engine + 0x2d74, ActorEvent);
+	WalkMoveOld = Rethunk((char*)Engine + 0x254a, OnWalkMove);
+	PointReachableOld = Rethunk((char*)Engine + 0x2bcb, OnPointReachable);
+	TraceName = getenv("LOCKSTEP_TRACE");
+	if (TraceName && !*TraceName) TraceName = 0;
+	if (TraceName) MultiLineOld = Rethunk((char*)Engine + 0x2aa9, OnMultiLine);
 	ActorTick = Rethunk((char*)Engine + 0x3daa, OnActorTick);
 	LevelTickOld = Rethunk((char*)Engine + 0x1104, OnLevelTick);
 	GameTickOld = Rethunk((char*)Engine + 0x379c, OnGameTick);

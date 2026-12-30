@@ -11,6 +11,8 @@
 #include "Packages/Engine/Resources/Level/ULevel.h"
 #include "Utils/Random.h"
 #include "VM/Frame.h"
+#include <cstdarg>
+#include <cstdlib>
 #include <cstring>
 #include <unordered_map>
 
@@ -235,6 +237,8 @@ void Lockstep::MapLoad()
 	SetDrawRandomState(Hash("render"));
 	LevelTick = 0;
 	Loaded = true;
+	InLevel = true;
+	RandomDraws = 0;
 }
 
 void Lockstep::BeginLevel(ULevel* level, bool game)
@@ -242,7 +246,12 @@ void Lockstep::BeginLevel(ULevel* level, bool game)
 	if (!On)
 		return;
 	if (game)
+	{
+		// A map's load has ended with its first tick
+		if (LevelTick == 0)
+			fprintf(Out, "R load %d\n", RandomDraws);
 		LevelTick++;
+	}
 	SetRandomState(SeedOf("level"));
 	InLevel = game;
 }
@@ -276,6 +285,7 @@ unsigned int Lockstep::BeginActor(UActor* actor)
 {
 	unsigned int kept = RandomState();
 	RandomDraws = 0;
+	Ticking = actor;
 	SetRandomState(SeedOf(actor->Name.ToString()));
 	return kept;
 }
@@ -286,6 +296,26 @@ void Lockstep::EndActor(UActor* actor, unsigned int kept)
 		fprintf(Out, "R %s %d\n", actor->Name.ToString().c_str(), RandomDraws);
 	RandomDraws = 0;
 	SetRandomState(kept);
+}
+
+UActor* Lockstep::Ticking = nullptr;
+
+bool Lockstep::Tracing()
+{
+	static const char* name = std::getenv("LOCKSTEP_TRACE");
+	return InLevel && name && *name && Ticking && Ticking->Name == name;
+}
+
+void Lockstep::Note(UObject* object, const char* format, ...)
+{
+	if (!On || !InLevel)
+		return;
+	fprintf(Out, "V %s ", object->Name.ToString().c_str());
+	va_list args;
+	va_start(args, format);
+	vfprintf(Out, format, args);
+	va_end(args);
+	fputc('\n', Out);
 }
 
 void Lockstep::Event(UObject* object, const std::string& name)
