@@ -4535,7 +4535,18 @@ call ("Unknown native function"), as `natives_audit.py --mod` lists them
 mod a profile, and what its DLLs change in the engine
 itself is not there.
 
-**HX**, the co-op mod, 0.9.89.4 of 2019, is the one whose
+Each is run against the original from its profile (`tools/dxcap/mods.sh`): every
+map of its campaign opens in both engines with the same actors, 80 of GMDX's and
+of Transcended's, 23 of The Zodiac's, 6 of Hotel Carone's, but for effects of
+chance (`TourConsole`); the Randomizer's 73 with one seed for both the same
+enemies, items and swaps. Their menus and player's screens are the original's in
+tree, place and text, but for the version's text and
+a mod's own text, read from its folders by choice (below); each engine loads the other's save, and what the
+player carries and leaves behind comes through a round trip of maps alike. The
+original ends without a word on a path of more than 256 characters, which a mod
+in a deep folder has; DXEngine does not.
+
+**HX**, the co-op mod, 0.9.89.4 of 2019, is the first whose
 code DXEngine carries: what its `HX.dll` does
 ([hx-dll.md](https://github.com/JuggyMcNutty/dx-reverse-info/blob/main/hx-dll.md)),
 for the player's own `HX.u`, its classes made only for HX's objects and its
