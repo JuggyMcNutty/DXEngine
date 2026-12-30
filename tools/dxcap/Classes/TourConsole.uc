@@ -1,0 +1,180 @@
+//=============================================================================
+// TourConsole: a campaign's maps opened one after another, in both engines
+// (docs/DEVELOPMENT.md, scripted runs). Each map of Maps, then More's, then
+// Rest's ("01_NYC_UNATCOIsland,..."), a new game's way in; First s on its
+// own clock (3 by default) its actors counted by class, logged with
+// "DXTOUR:" in front, and a shot. Then an exit. The player takes no damage.
+// The map open is known by NotifyLevelChange, and a map that hands over to
+// another in that time is counted where it lands.
+//=============================================================================
+class TourConsole extends Console;
+
+var config string Maps, More, Rest;
+var config float First;
+
+var int Phase, ShotCount, MarkShot, NumClasses;
+var float MapTime, OpenTime;
+var bool bMarking, bOpening;
+var string Opened;
+var class<Actor> Classes[1024];
+var int Live[1024];
+
+event NotifyLevelChange()
+{
+	Super.NotifyLevelChange();
+	bOpening = false;
+	MapTime = 0;
+}
+
+function string NextMap()
+{
+	local int I;
+	local string W;
+
+	if (Maps == "")
+	{
+		Maps = More;
+		More = Rest;
+		Rest = "";
+	}
+	I = InStr(Maps, ",");
+	if (I < 0)
+	{
+		W = Maps;
+		Maps = "";
+	}
+	else
+	{
+		W = Left(Maps, I);
+		Maps = Mid(Maps, I + 1);
+	}
+	return W;
+}
+
+// none on a client
+function string GameName(PlayerPawn P)
+{
+	if (P.Level.Game == None)
+		return "None";
+	return string(P.Level.Game.Class.Name);
+}
+
+function Count(PlayerPawn P)
+{
+	local Actor A;
+	local int I, N, OnLine;
+	local string Line;
+
+	for (I = 0; I < NumClasses; I++)
+		Live[I] = 0;
+	NumClasses = 0;
+	foreach P.AllActors(class'Actor', A)
+	{
+		N++;
+		for (I = 0; I < NumClasses; I++)
+			if (Classes[I] == A.Class)
+				break;
+		if (I == NumClasses)
+		{
+			if (NumClasses == ArrayCount(Classes))
+				continue;
+			Classes[I] = A.Class;
+			NumClasses++;
+		}
+		Live[I]++;
+	}
+	Log("DXTOUR: map " $ Opened $ " is " $ P.Level.Outer.Name $ ", " $ N $ " actors, player " $ P.Class.Name $ " at "
+		$ P.Location $ ", state " $ P.GetStateName() $ ", game " $ GameName(P));
+	for (I = 0; I < NumClasses; I++)
+	{
+		Line = Line $ " " $ Classes[I].Name $ "=" $ Live[I];
+		Classes[I] = None;
+		OnLine++;
+		if (OnLine == 8 || I == NumClasses - 1)
+		{
+			Log("DXTOUR: " $ Opened $ Line);
+			Line = "";
+			OnLine = 0;
+		}
+	}
+}
+
+event Tick(float Delta)
+{
+	local PlayerPawn P;
+
+	Super.Tick(Delta);
+	if (Phase == 99 || Viewport == None || Viewport.Actor == None)
+		return;
+	P = Viewport.Actor;
+	P.ReducedDamageType = 'All';
+	if (First == 0)
+		First = 3;
+	if (bOpening)
+	{
+		OpenTime += FMin(Delta, 0.1);
+		if (OpenTime < 20)
+			return;
+		Log("DXTOUR: map " $ Opened $ " did not open");
+		bOpening = false;
+		Phase = 2;
+	}
+	// a slow map's first frame carries its loading in Delta
+	MapTime += FMin(Delta, 0.1);
+	if (MapTime < First)
+	{
+		// the original's grabber's mark up before the shot
+		if (Phase == 1 && MapTime > First - 0.4)
+		{
+			MarkShot = ShotCount;
+			bMarking = true;
+		}
+		return;
+	}
+	if (Phase == 1)
+	{
+		Count(P);
+		Log("DXCAP: shot " $ ShotCount);
+		P.ConsoleCommand("shot");
+		ShotCount++;
+		bMarking = false;
+	}
+	Phase = 1;
+	Opened = NextMap();
+	if (Opened == "")
+	{
+		Log("DXTOUR: done, exiting");
+		P.ConsoleCommand("exit");
+		Phase = 99;
+		return;
+	}
+	bOpening = true;
+	OpenTime = 0;
+	P.ConsoleCommand("open " $ Opened);
+}
+
+// The mark for the original's screen grabber, as CaptureConsole's
+event PostRender(canvas C)
+{
+	local int i;
+
+	Super.PostRender(C);
+	if (!bMarking)
+		return;
+	C.Style = 1;
+	C.SetPos(0, 0);
+	C.DrawColor.R = 255;
+	C.DrawColor.G = 0;
+	C.DrawColor.B = 255;
+	C.DrawRect(Texture'Solid', 12, 12);
+	for (i = 0; i < 8; i++)
+	{
+		C.DrawColor.R = 0;
+		if ((MarkShot & (1 << i)) != 0)
+			C.DrawColor.R = 255;
+		C.DrawColor.G = C.DrawColor.R;
+		C.DrawColor.B = C.DrawColor.R;
+		C.SetPos(12 + 12 * i, 0);
+		C.DrawRect(Texture'Solid', 12, 12);
+	}
+}

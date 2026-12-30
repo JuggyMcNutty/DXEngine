@@ -279,6 +279,8 @@
 #include "Native/NHX.h"
 #include "Native/NGamePlatform.h"
 #include "Native/NDXOgg.h"
+#include "Native/NTNM.h"
+#include "Packages/TNM/UTNM.h"
 #include "Packages/EngineI/UGamePlatform.h"
 #include "Packages/DXOgg/UDXOgg.h"
 
@@ -481,19 +483,24 @@ fs::path PackageManager::FindMapFile(const std::string& path) const
 		mapFilename.replace_extension(GetMapExtension());
 	mapFilename = WindowsFileName(mapFilename.string());
 
-	// Check if the map is in the map list
+	// The map folders in the paths' order, each searched whatever the name's
+	// case: a mod's map before the game's of that name spelt otherwise
+	// (Revision's 14_Oceanlab_UC.dx, the game's 14_OceanLab_UC.dx), as the
+	// original's on Windows
+	for (auto& folder : mapFolders)
+	{
+		if (fs::path found = existing(fs::path(folder) / mapFilename); !found.empty())
+			return found;
+	}
+
+	// None there: the name as the map list spells it, as the package is named
 	for (auto& mapName : maps)
 	{
 		if (StrTools::equals_ignore_case(mapName, mapFilename.string()))
-			mapFilename.replace_filename(mapName); // Workaround against case sensitivity problems under Linux.
-	}
-
-	// Check the map name against the map folders we know
-	// This should work if path only contains the map name and not any "."s or ".."s
-	for (auto& folder : mapFolders)
-	{
-		if (auto finalPath = fs::path(folder) / mapFilename ; fs::exists(finalPath))
-			return finalPath;
+		{
+			mapFilename.replace_filename(mapName);
+			break;
+		}
 	}
 
 	// Path is relative to the Maps folder?
@@ -1448,6 +1455,15 @@ void PackageManager::LoadIntFiles()
 		textLanguage = "int";
 	const bool ownLanguage = !StrTools::equals_ignore_case(textLanguage, "int");
 
+	// The folders whose text comes before any other's, a setting of the mods'
+	// launcher (dx-reverse-info launcher.md): Revision's modes' and its
+	// translations of the game's own maps
+	for (const std::string& path : GetIniValues("system", "RevisionInternal.LaunchSystem", "OverrideLocalizationPaths"))
+	{
+		fs::path folder = Directory::resolveCase((gameSystemFolderPath / convert_path_separators(path) / "x").lexically_normal().parent_path());
+		if (std::find(intFolders.begin(), intFolders.end(), folder) == intFolders.end())
+			intFolders.push_back(folder);
+	}
 	for (const std::string& path : GetIniValues("system", "Core.System", "Paths"))
 	{
 		// The folder as the disk spells it, as the package folders are found:
@@ -1751,6 +1767,7 @@ void PackageManager::RegisterFunctions()
 	NHX::RegisterFunctions();
 	NGamePlatform::RegisterFunctions();
 	NDXOgg::RegisterFunctions();
+	NTNM::RegisterFunctions();
 }
 
 void PackageManager::RegisterNativeClasses()
@@ -2005,6 +2022,10 @@ void PackageManager::RegisterNativeClasses()
 	// dxogg-dll.md)
 	RegisterNativeClass<UGamePlatform>("EngineI", "GamePlatform", "Subsystem");
 	RegisterNativeClass<UDXOgg>("DXOgg", "DXOgg", "Actor");
+
+	// The Nameless Mod's (dx-reverse-info tnmnative-dll.md)
+	RegisterNativeClass<UTNMLog>("TNMNative", "tnmLog", "Object");
+	RegisterNativeClass<UTNMRegEx>("TNMNative", "tnmRegEx", "Object");
 
 	// Editor.dll's C++ alone, which Editor.u imports and does not export:
 	// EditorEngine's undo buffer, so that the class loads for its config,

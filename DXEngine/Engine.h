@@ -59,6 +59,7 @@ class UDeusExLevelInfo;
 class URootWindow;
 class UGC;
 class NetPendingLevel;
+class NetPackageMap;
 class NetDriver;
 class NetClientLevel;
 class NetServerLevel;
@@ -132,6 +133,13 @@ public:
 	// saved, up until the next. PaintLoading is the map load's: LOADING, or
 	// CONNECTING for a join's map.
 	void PaintProgress();
+	// A frame of PaintProgress whose console draws its own (RF.dll's)
+	bool PaintingProgress = false;
+	bool BeginProgressFrame();
+	void EndProgressFrame(const vec3& flashScale, const vec3& flashFog);
+	vec3 ProgressFlashScale = vec3(0.0f), ProgressFlashFog = vec3(0.0f);
+	// The URL a load under way is of, or the last was
+	std::string LoadingURL;
 	void PaintLoading(bool connecting);
 	// A frame drawn (the original's UGameEngine::Draw): a pending join's
 	// message first, then the view, the console's tick and the frame. The
@@ -262,9 +270,9 @@ public:
 	// original's SpawnPlayActor does.
 	void Listen(const UnrealURL& url);
 	bool PreLogin(const std::string& options, const std::string& address, std::string& error, std::string& failcode);
-	UClass* LoadPlayerClass(const UnrealURL& url);
+	UClass* LoadPlayerClass(const UnrealURL& url, NetPackageMap* sandbox = nullptr);
 	void CollectForMap(const std::string& reason, bool entryMap);
-	UPlayerPawn* SpawnPlayActor(UObject* player, uint8_t remoteRole, const UnrealURL& url, std::string& error);
+	UPlayerPawn* SpawnPlayActor(UObject* player, uint8_t remoteRole, const UnrealURL& url, std::string& error, NetPackageMap* sandbox);
 
 
 	// The collector (docs/ENGINE.md, objects and memory). A request is

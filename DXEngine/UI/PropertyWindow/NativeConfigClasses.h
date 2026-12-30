@@ -50,6 +50,9 @@ const NativeConfigClass* FindNativeConfigClass(const std::string& name);
 // original's console finds a class (WindowsClient, TcpNetDriver)
 const NativeConfigClass* FindNativeConfigClassAnyPackage(const std::string& name);
 
+// The class whose section gives the key: itself, or the nearest it extends
+const NativeConfigClass* NativeConfigSource(const NativeConfigClass* cls, const std::string& key);
+
 // Its config properties and its supers', the supers' first
 std::vector<const NativeConfigProperty*> AllNativeConfigProperties(const NativeConfigClass* cls);
 
@@ -113,4 +116,6 @@ void ResetNativeConfig(const NativeConfigClass* cls);
 // 0x10153110): a scalar's text; a static array's first element; a dynamic
 // array's elements, (a,b); false for a name the class has not
 bool GetNativeConfig(const NativeConfigClass* cls, const std::string& name, std::string& text);
+// ("a","b") as a SET of a string array reads it; false for no list
+bool ParseStringList(const std::string& text, Array<std::string>& values);
 bool SetNativeConfig(const NativeConfigClass* cls, const std::string& name, const std::string& text);

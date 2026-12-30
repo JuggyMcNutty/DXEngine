@@ -15,11 +15,21 @@
 #include "Packages/Extension/Windows/TabGroup/URootWindow.h"
 #include "VM/ScriptCall.h"
 #include "Engine.h"
+#include "Package/PackageManager.h"
+#include "Utils/StrTools.h"
 #include "Packages/Engine/Actors/Brush/UMover.h"
 #include <chrono>
 
 RenderSubsystem::RenderSubsystem(RenderDevice* renderdevice) : Device(renderdevice)
 {
+	// RenderExt.dll's one setting that shows (dx-reverse-info
+	// renderext-dll.md), for an ini that names that renderer
+	PackageManager* packages = engine->packages.get();
+	if (StrTools::equals_ignore_case(packages->GetIniValue("system", "Engine.Engine", "Render", ""), "RenderExt.RenderExt"))
+	{
+		int depth = std::atoi(packages->GetIniValue("system", "RenderExt.RenderExt", "MaxFrameRecursion", "4").c_str());
+		MaxFrameDepth = std::clamp(depth, 1, 16) - 1;
+	}
 }
 
 void RenderSubsystem::DrawGame(float levelTimeElapsed)

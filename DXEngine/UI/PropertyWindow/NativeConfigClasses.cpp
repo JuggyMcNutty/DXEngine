@@ -48,6 +48,9 @@ static const std::vector<NativeConfigClass> Classes =
 	// Deus Ex's game engine (DeusEx.dll's C++ class, no script), whose
 	// section the game's ini has
 	{ "DeusEx.DeusExGameEngine", "Engine.GameEngine", "system", {} },
+	// The mods' (RF.dll, Revision.dll), with no section in Revision's ini
+	{ "RF.RFGameEngine", "DeusEx.DeusExGameEngine", "system", {} },
+	{ "Revision.RevGameEngine", "RF.RFGameEngine", "system", {} },
 	// UInput::StaticInitInput (Engine.dll 0x103930c0): Aliases[40] of the
 	// struct Alias, and a string property a key of Actor's EInputKey
 	{ "Engine.Input", nullptr, "user", {
@@ -348,13 +351,28 @@ static std::string NativeDefault(const NativeConfigProperty& prop)
 	}
 }
 
+// The class whose section has the key, the class itself or the nearest it
+// extends, as a class's defaults begin as its super's, its config read; the
+// class itself where none has it
+const NativeConfigClass* NativeConfigSource(const NativeConfigClass* cls, const std::string& key)
+{
+	std::string text;
+	for (const NativeConfigClass* c = cls; c; c = c->Super ? FindNativeConfigClass(c->Super) : nullptr)
+	{
+		if (engine->packages->FindIniValue(ConfigFile(c), c->Name, key, text))
+			return c;
+	}
+	return cls;
+}
+
 // A property's text in the class's section, as its type reads and writes
 // it, its type's empty value where the section has no key: Engine.GameEngine,
 // whose section Deus Ex has not, shows CacheSizeMegs 0 and UseSound False
 static std::string NativeIniText(const NativeConfigClass* cls, const NativeConfigProperty& prop, const std::string& key)
 {
 	std::string text;
-	if (!engine->packages->FindIniValue(ConfigFile(cls), cls->Name, key, text))
+	const NativeConfigClass* source = NativeConfigSource(cls, key);
+	if (!engine->packages->FindIniValue(ConfigFile(source), source->Name, key, text))
 		return NativeDefault(prop);
 	return ImportNative(prop, text, NativeDefault(prop));
 }
@@ -418,7 +436,8 @@ Array<std::string> NativeConfigArray(const NativeConfigClass* cls, const NativeC
 	auto it = ArrayDefaults().find(ArrayKey(cls, prop));
 	if (it != ArrayDefaults().end())
 		return it->second;
-	return engine->packages->GetIniValues(ConfigFile(cls), cls->Name, prop.Name);
+	const NativeConfigClass* source = NativeConfigSource(cls, prop.Name);
+	return engine->packages->GetIniValues(ConfigFile(source), source->Name, prop.Name);
 }
 
 void ChangeNativeConfigArray(const NativeConfigClass* cls, const NativeConfigProperty& prop, bool immediate, bool save, const std::function<void(Array<std::string>&)>& change)
@@ -566,6 +585,11 @@ static bool ParseArrayText(const std::string& text, Array<std::string>& values)
 		element += c;
 	}
 	return false;
+}
+
+bool ParseStringList(const std::string& text, Array<std::string>& values)
+{
+	return ParseArrayText(text, values);
 }
 
 bool GetNativeConfig(const NativeConfigClass* cls, const std::string& name, std::string& text)

@@ -92,7 +92,11 @@ void RenderSubsystem::PostRender()
 	Device->SetSceneNode(&Canvas.Frame);
 	if (engine->viewport->Actor())
 		CallEvent(engine->viewport->Actor(), EventName::PostRender, { ExpressionValue::ObjectValue(engine->canvas) });
-	CallEvent(engine->console, EventName::PostRender, { ExpressionValue::ObjectValue(engine->canvas) });
+	// RF's console has an event of its own for a frame painted mid-load
+	if (engine->PaintingProgress)
+		CallEvent(engine->console, "PaintProgress", { ExpressionValue::ObjectValue(engine->canvas) });
+	else
+		CallEvent(engine->console, EventName::PostRender, { ExpressionValue::ObjectValue(engine->canvas) });
 	// Galaxy's ASTAT overlay, after the console's PostRender and before the
 	// renderer's statistics, as the original's draw has them (Engine.dll
 	// 0x1038f775-0x1038f79b)

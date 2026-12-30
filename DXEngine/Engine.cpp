@@ -71,6 +71,7 @@
 #include "ObjectTravelInfo.h"
 #include "Packages/HX/HXGame.h"
 #include "Packages/EngineI/UGamePlatform.h"
+#include "Packages/RF/RFGame.h"
 #include "Packages/DXOgg/UDXOgg.h"
 #include "Packages/HX/UHX.h"
 #include "UI/PropertyWindow/PropertyWindow.h"
@@ -428,6 +429,18 @@ void Engine::Run()
 		window->LockCursor();
 	}
 
+	// What a script's event is passed its out values by, before the first
+	// map's login calls one
+	objprop = GC::Alloc<UObjectProperty>(NameString(), nullptr, ObjectFlags::NoFlags);
+	vecprop = GC::Alloc<UStructProperty>(NameString(), nullptr, ObjectFlags::NoFlags);
+	colorprop = GC::Alloc<UStructProperty>(NameString(), nullptr, ObjectFlags::NoFlags);
+	// A Color, as a package's struct property of one is typed
+	// (UStructProperty::Load): CursorRequested's out color is copied into the
+	// event's own Color, which takes no plain struct (ToColor), where a
+	// vector or a rotator takes one
+	colorprop->ValueType = ExpressionValueType::ValueColor;
+	rotprop = GC::Alloc<UStructProperty>(NameString(), nullptr, ObjectFlags::NoFlags);
+
 	// The Entry level, as the original's Init loads it for a client: a
 	// client that loses its server goes back there (ReturnToEntry).
 	if (!dedicated)
@@ -497,16 +510,6 @@ void Engine::Run()
 	}
 	LauncherLine::Get().Ready();
 	gamePlatform = UGamePlatform::Create();
-
-	objprop = GC::Alloc<UObjectProperty>(NameString(), nullptr, ObjectFlags::NoFlags);
-	vecprop = GC::Alloc<UStructProperty>(NameString(), nullptr, ObjectFlags::NoFlags);
-	colorprop = GC::Alloc<UStructProperty>(NameString(), nullptr, ObjectFlags::NoFlags);
-	// A Color, as a package's struct property of one is typed
-	// (UStructProperty::Load): CursorRequested's out color is copied into the
-	// event's own Color, which takes no plain struct (ToColor), where a
-	// vector or a rotator takes one
-	colorprop->ValueType = ExpressionValueType::ValueColor;
-	rotprop = GC::Alloc<UStructProperty>(NameString(), nullptr, ObjectFlags::NoFlags);
 
 	if (const char* stress = std::getenv("DXE_GC_STRESS"))
 		GarbageStressFrames = std::max(std::atoi(stress), 0);
@@ -1407,6 +1410,9 @@ void Engine::Draw(float realTimeElapsed, float levelElapsed, const NetPendingLev
 		action = LevelInfo->LevelAction();
 		LevelInfo->LevelAction() = LEVACT_Precaching;
 	}
+	// RF's draws it as a frame mid-load, its loading screen kept over it
+	const bool painting = precaching && BeginProgressFrame();
+	const vec3 flashScale = ProgressFlashScale, flashFog = ProgressFlashFog;
 
 	// The console ticks as the draw begins, after the level's tick and by
 	// the real time since the last draw, as the original's
@@ -1422,6 +1428,8 @@ void Engine::Draw(float realTimeElapsed, float levelElapsed, const NetPendingLev
 	viewport->SetViewportRect(0, 0, window->GetPixelWidth(), window->GetPixelHeight());
 	render->DrawGame(levelElapsed);
 	X87::Single = false;
+	if (painting)
+		EndProgressFrame(flashScale, flashFog);
 	if (precaching)
 	{
 		LevelInfo->LevelAction() = action;
@@ -1437,6 +1445,36 @@ void Engine::Draw(float realTimeElapsed, float levelElapsed, const NetPendingLev
 // draw begins, as every frame's draw ticks it (UConsole::PreRender); no other
 // clock moves, and no event is taken: input mid-load could start a travel or
 // a save.
+// RF's asks its console, which takes the scale halved, as the device is given
+// it, and may change the frame's flash (URFGameEngine::ProgressDraw, RF.dll
+// 0x1000df70); the flash before it kept to be put back
+bool Engine::BeginProgressFrame()
+{
+	UPlayerPawn* player = viewport ? viewport->Actor() : nullptr;
+	if (!player)
+		return false;
+	ProgressFlashScale = player->FlashScale();
+	ProgressFlashFog = player->FlashFog();
+	vec3 fog = player->FlashFog(), scale = player->FlashScale() * 0.5f;
+	if (!RFGameEngine::PrePaintProgress(LoadingURL, fog, scale))
+		return false;
+	auto held = [](const vec3& v) { return vec3(std::clamp(v.x, 0.0f, 1.0f), std::clamp(v.y, 0.0f, 1.0f), std::clamp(v.z, 0.0f, 1.0f)); };
+	player->FlashScale() = held(scale) * 2.0f;
+	player->FlashFog() = held(fog);
+	PaintingProgress = true;
+	return true;
+}
+
+void Engine::EndProgressFrame(const vec3& flashScale, const vec3& flashFog)
+{
+	PaintingProgress = false;
+	if (UPlayerPawn* player = viewport ? viewport->Actor() : nullptr)
+	{
+		player->FlashScale() = flashScale;
+		player->FlashFog() = flashFog;
+	}
+}
+
 void Engine::PaintProgress()
 {
 	UPlayerPawn* player = viewport ? viewport->Actor() : nullptr;
@@ -1447,14 +1485,14 @@ void Engine::PaintProgress()
 	vec3 flashFog = player->FlashFog();
 	player->FlashScale() = vec3(0.1f);
 	player->FlashFog() = vec3(0.0f);
+	BeginProgressFrame();
 	X87::Single = true;
 	render->BeginFrameStats();
 	TickConsole(0.0f);
 	viewport->SetViewportRect(0, 0, window->GetPixelWidth(), window->GetPixelHeight());
 	render->DrawGame(0.0f);
 	X87::Single = false;
-	player->FlashScale() = flashScale;
-	player->FlashFog() = flashFog;
+	EndProgressFrame(flashScale, flashFog);
 }
 
 // The original's map load, before anything of the new map is read
@@ -1534,6 +1572,7 @@ bool Engine::LoadMap(const UnrealURL& url, const std::map<std::string, std::stri
 
 	// The loading screen. None at the start, with no level yet: the
 	// original's Init loads its first map before it has a viewport.
+	LoadingURL = url.ToString();
 	if (Level && !LaunchInfo.dedicatedServer)
 		PaintLoading(asClient);
 
@@ -2033,6 +2072,7 @@ bool Engine::LoadFromSaveFile(const UnrealURL& url)
 
 	// The loading screen, as the original's load of a save is a map's
 	// load; none for an empty slot.
+	LoadingURL = deusExMapName + "." + packages->GetSaveExtension() + "?load?loadonly?loadgame";
 	if (Level && !LaunchInfo.dedicatedServer)
 		PaintLoading(false);
 
@@ -2595,7 +2635,8 @@ bool Engine::DeleteSaveGameFiles(const std::string& folder) const
 void Engine::DeleteGame(int32_t slot) const
 {
 	packages->CloseStreams();
-	const std::string name = SaveNumberedFolderName(slot);
+	// RF's (RF.dll 0x1000ac30) removes the quick save's too
+	const std::string name = RFGameEngine::Active() ? SaveSlotFolderName(slot) : SaveNumberedFolderName(slot);
 	std::error_code ec;
 	Directory::removeTree(Directory::resolveCase(packages->GetSaveFolderPath() / name), ec);
 	packages->RemoveSaveInfoPackage(name);
@@ -2918,8 +2959,10 @@ bool Engine::SaveCurrentLevel(int32_t slot, const std::string& folderName)
 	// SAVING on the screen first, at every save, the quick save's too, as
 	// the original's SaveCurrentLevel (DeusEx.dll 0x1000fac0) marks the
 	// level saving and paints it; the action none again at the end.
+	// RF's paints none for its automatic saves
 	LevelInfo->LevelAction() = LEVACT_Saving;
-	PaintProgress();
+	if (!RFGameEngine::Active() || (slot != -1 && slot != -3 && slot != -5 && slot != -6))
+		PaintProgress();
 
 	// The folder made with the folders it is in, as the original's
 	// MakeDirectory makes the whole tree, and found in any case
@@ -4120,8 +4163,11 @@ bool Engine::PreLogin(const std::string& options, const std::string& address, st
 // ini's [URL] Class, each loaded as a PlayerPawn's class, one that is not
 // passed over (StaticLoadClass of APlayerPawn, warning nothing); with none,
 // the original's fatal LoadPlayerClass. A client's name opens a package of
-// the server's own paths, as the original's load does (bugs.md NET.45).
-UClass* Engine::LoadPlayerClass(const UnrealURL& url)
+// the server's own paths, as the original's load does (bugs.md NET.45), but
+// of the packages its map has alone (the original's sandbox): any other
+// class is passed over, the client having no way to be told of it. A
+// client's with none is refused, by choice, where the original stops.
+UClass* Engine::LoadPlayerClass(const UnrealURL& url, NetPackageMap* sandbox)
 {
 	UClass* playerPawn = packages->FindClass("Engine.PlayerPawn");
 	auto load = [&](const std::string& name) -> UClass* {
@@ -4130,8 +4176,12 @@ UClass* Engine::LoadPlayerClass(const UnrealURL& url)
 		UClass* cls = packages->FindClass(name);
 		for (UClass* c = cls; c; c = static_cast<UClass*>(c->BaseStruct))
 		{
-			if (c == playerPawn)
+			if (c != playerPawn)
+				continue;
+			if (!sandbox || sandbox->ObjectToIndex(cls) != -1)
 				return cls;
+			LogMessage("Net: player class " + name + " is in no package of the server's list");
+			return nullptr;
 		}
 		return nullptr;
 	};
@@ -4141,13 +4191,20 @@ UClass* Engine::LoadPlayerClass(const UnrealURL& url)
 		return cls;
 	if (UClass* cls = load(packages->GetIniValue("system", "URL", "Class")))
 		return cls;
+	if (sandbox)
+		return nullptr;
 	Exception::Throw(LocalizeMessage("Engine", "Errors", "LoadPlayerClass", "Failed to load player class"));
 }
 
-UPlayerPawn* Engine::SpawnPlayActor(UObject* player, uint8_t remoteRole, const UnrealURL& url, std::string& error)
+UPlayerPawn* Engine::SpawnPlayActor(UObject* player, uint8_t remoteRole, const UnrealURL& url, std::string& error, NetPackageMap* sandbox)
 {
 	auto stringProp = GC::Alloc<UStrProperty>("", nullptr, ObjectFlags::NoFlags);
-	UClass* pawnClass = LoadPlayerClass(url);
+	UClass* pawnClass = LoadPlayerClass(url, sandbox);
+	if (!pawnClass)
+	{
+		error = LocalizeMessage("Engine", "Errors", "LoadPlayerClass", "Failed to load player class");
+		return nullptr;
+	}
 
 	ScriptString scriptError = UTF8ToScript(error);
 	UPlayerPawn* pawn = UObject::Cast<UPlayerPawn>(CallEvent(LevelInfo->Game(), EventName::Login, {
@@ -4210,6 +4267,9 @@ void Engine::TickConsole(float firstElapsed)
 // go so.
 float Engine::GetMaxTickRate()
 {
+	// RF's (RF.dll 0x10006520): 200 with a viewport, whatever it plays
+	if (RFGameEngine::Active() && !LaunchInfo.dedicatedServer)
+		return 200.0f;
 	int maxTickRate = (LevelNetDriver && LevelNetDriver->ServerConnection) ? LevelNetDriver->ServerConnection->CurrentNetSpeed / 64 : 0;
 	if (LevelNetDriver && !LevelNetDriver->ServerConnection && LaunchInfo.dedicatedServer)
 		maxTickRate = std::clamp(LaunchInfo.lanPlay ? LevelNetDriver->LanServerMaxTickRate : LevelNetDriver->NetServerMaxTickRate, 10, 120);
@@ -5175,7 +5235,7 @@ bool Engine::GameEngineExec(const std::string& line, ExecOutput& out)
 		// sign, whatever follows the digits dropped -- and its description
 		// empty, so the save takes the level's Title; any other form is taken,
 		// doing nothing.
-		if (!rest.empty() && rest[0] >= '0' && rest[0] <= '9')
+		if (!rest.empty() && ((rest[0] >= '0' && rest[0] <= '9') || (rest[0] == '-' && RFGameEngine::Active())))
 		{
 			SaveGameInfo.SaveGameSlot = SlotNumber(rest);
 			SaveGameInfo.SaveGameDescription.clear();
@@ -5188,7 +5248,8 @@ bool Engine::GameEngineExec(const std::string& line, ExecOutput& out)
 		// Its DELETEGAME, which the Load and Save Game screens delete a save
 		// with, read alike (0x1000ee8a-0x1000ee9a): DELETEGAME -1, the quick
 		// save's row's, and +71 do nothing.
-		if (!rest.empty() && rest[0] >= '0' && rest[0] <= '9')
+		// RF's takes a negative slot too, the quick save's among them
+		if (!rest.empty() && ((rest[0] >= '0' && rest[0] <= '9') || (rest[0] == '-' && RFGameEngine::Active())))
 			DeleteGame(SlotNumber(rest));
 		return true;
 	}
@@ -5651,13 +5712,38 @@ bool Engine::ObjectExec(const std::string& line, ExecOutput& out)
 		}
 		if (!cls)
 		{
+			// The mods' launcher's own System, whose settings are Core.System's
+			// here and the text folders its own (dx-reverse-info launcher.md):
+			// Revision's scripts ask it which mode plays
+			std::string nativeName = className.ToString();
+			if (size_t dot = nativeName.rfind('.'); StrTools::equals_ignore_case(dot == std::string::npos ? nativeName : nativeName.substr(dot + 1), "LaunchSystem") && RFGameEngine::Active())
+			{
+				if (StrTools::equals_ignore_case(propertyToken, "OverrideLocalizationPaths"))
+				{
+					Array<std::string> folders;
+					if (!set)
+					{
+						std::string text = "(";
+						for (const std::string& folder : packages->GetIniValues("system", "RevisionInternal.LaunchSystem", "OverrideLocalizationPaths"))
+							text += (text.size() > 1 ? ",\"" : "\"") + folder + "\"";
+						out.Log(text + ")");
+					}
+					else if (ParseStringList(ArgsFrom(rest, 2), folders))
+					{
+						packages->SetIniValues("system", "RevisionInternal.LaunchSystem", "OverrideLocalizationPaths", folders);
+						FlushConfig();
+					}
+					return true;
+				}
+				nativeName = "System";
+			}
 			// The original's C++ classes no package of the game's holds --
 			// WinDrv.WindowsClient, Galaxy's, the render devices',
 			// IpDrv.TcpNetDriver, Core.System, Engine.Input --, by their path
 			// or their name alone, as its StaticExec finds them: their
 			// defaults, as the Advanced Options show and set them
 			// (NativeConfigClasses; bugs.md D.81)
-			if (const NativeConfigClass* native = FindNativeConfigClassAnyPackage(className.ToString()))
+			if (const NativeConfigClass* native = FindNativeConfigClassAnyPackage(nativeName))
 			{
 				std::string text;
 				if (!set)
@@ -6326,6 +6412,10 @@ Array<std::string> Engine::GameEngineList(const std::string& key)
 	if (it != GameEngineLists.end())
 		return it->second;
 	std::string gameEngine = packages->GetIniValue("system", "Engine.Engine", "GameEngine", "Engine.GameEngine");
+	// Revision's has no section of its own: Deus Ex's game engine's, which
+	// it extends
+	if (const NativeConfigClass* cls = FindNativeConfigClass(gameEngine))
+		gameEngine = NativeConfigSource(cls, key)->Name;
 	return packages->GetIniValues("system", gameEngine, key);
 }
 

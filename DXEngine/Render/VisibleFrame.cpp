@@ -144,7 +144,7 @@ void VisibleFrame::Process(const vec3& location, const mat4& worldToView, const 
 // faces are so, glass buried in solid on 06_HongKong_WanChai_Underworld.
 void VisibleFrame::ProcessMoverMirrors()
 {
-	if (PortalDepth >= 3)
+	if (PortalDepth >= engine->render->MaxFrameDepth)
 		return;
 
 	// Only the level's movers with a mirrored face (RenderSubsystem::MirrorMovers)
@@ -1127,7 +1127,7 @@ void VisibleFrame::ProcessFiledSurface(int index, bool behind)
 	for (int j = 0; j < numverts; j++)
 		points[MirrorFlag ? numverts - 1 - j : j] = (toWorld * vec4(corners[j], 1.0f)).xyz();
 
-	bool occludes = (PolyFlags & PF_NoOcclude) == 0 || ((PolyFlags & PF_Mirrored) && PortalDepth < 3);
+	bool occludes = (PolyFlags & PF_NoOcclude) == 0 || ((PolyFlags & PF_Mirrored) && PortalDepth < engine->render->MaxFrameDepth);
 	if (!Clipper.CheckSurface(points, numverts, occludes))
 		return;
 
@@ -1229,7 +1229,7 @@ void VisibleFrame::ProcessNodeSurface(BspNode* node, bool front)
 	// A sky's and a warp zone's frames open three deep at most, as a
 	// mirror's, as the original's OccludeBsp opens them (Render.dll
 	// 0x10b173d0, Recursion < 3); deeper, the surface is drawn as it is
-	if (PortalDepth < 3)
+	if (PortalDepth < engine->render->MaxFrameDepth)
 	{
 		if ((PolyFlags & (PF_FakeBackdrop | PF_Invisible)) == PF_FakeBackdrop)
 		{
@@ -1333,7 +1333,7 @@ void VisibleFrame::ProcessNodeSurface(BspNode* node, bool front)
 		// zone's counted, as the original's (Render.dll OccludeBsp
 		// 0x10b173d0, Recursion < 3); deeper, it is drawn as any surface. A
 		// one-sided mirror seen from behind was passed over above.
-		else if ((PolyFlags & PF_Mirrored) && PortalDepth < 3)
+		else if ((PolyFlags & PF_Mirrored) && PortalDepth < engine->render->MaxFrameDepth)
 		{
 			// A translucent mirror is a shiny surface: with the render
 			// device's ShinySurfaces off, the original draws it solid and

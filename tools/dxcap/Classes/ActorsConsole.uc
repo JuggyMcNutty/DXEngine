@@ -2,7 +2,8 @@
 // ActorsConsole: a class's actors in the level, in both engines
 // (docs/DEVELOPMENT.md, scripted runs): for a class of a mod's own, which no
 // console here can name at compile time. On the TargetMap, when one is
-// named, the menu's map left for it 3 s in; then, from First s of the level
+// named, the menu's map left for it 3 s in, or by Via's URL (?loadgame=9)
+// from the menu's map; then, from First s of the level
 // (5 by default), Counts times (4) Every s (1), how many actors there are of
 // each class in ClassNames ("Package.Class,...") or a child of
 // it, and of the first Shown of them (3) the values of Props ("Name,..."),
@@ -12,6 +13,7 @@
 class ActorsConsole extends Console;
 
 var config string TargetMap;
+var config string Via;
 var config string ClassNames;
 var config string Props;
 var config float First;
@@ -20,7 +22,8 @@ var config int Counts;
 var config int Shown;
 
 var int Phase, Done;
-var float RunTime, MapTime, NextCount;
+var float RunTime, MapTime, MapStart, NextCount;
+var bool bStarted;
 
 function string TakeWord(out string List)
 {
@@ -98,6 +101,22 @@ event Tick(float Delta)
 	if (Shown == 0)
 		Shown = 3;
 
+	if (Via != "" && Phase == 0)
+	{
+		// a URL opened from the map the run starts on
+		if (RunTime > 3.0)
+		{
+			Phase = 1;
+			P.ConsoleCommand("open " $ Via);
+		}
+		return;
+	}
+	if (Via != "" && Phase == 1)
+	{
+		if (P.Level.Outer.Name == 'DX')
+			return;
+		Phase = 2;
+	}
 	if (TargetMap != "" && !(string(P.Level.Outer.Name) ~= TargetMap))
 	{
 		if (Phase == 0 && RunTime > 3.0)
@@ -107,10 +126,18 @@ event Tick(float Delta)
 		}
 		return;
 	}
-	MapTime += Delta;
+	// the first frame of a slow map carries its loading in Delta
+	if (P.Level.TimeSeconds == MapTime)
+		return;
+	if (NextCount == 0 && !bStarted)
+	{
+		bStarted = True;
+		MapStart = P.Level.TimeSeconds;
+	}
+	MapTime = P.Level.TimeSeconds;
 	if (NextCount == 0)
 		NextCount = First;
-	if (MapTime < NextCount)
+	if (MapTime - MapStart < NextCount)
 		return;
 	if (Done >= Counts)
 	{

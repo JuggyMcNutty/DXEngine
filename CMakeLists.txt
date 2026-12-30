@@ -259,6 +259,8 @@ set(DXCOMMON_SOURCES
 	DXEngine/Native/NGamePlatform.h
 	DXEngine/Native/NDXOgg.cpp
 	DXEngine/Native/NDXOgg.h
+	DXEngine/Native/NTNM.cpp
+	DXEngine/Native/NTNM.h
 	DXEngine/Native/NDumpLocation.cpp
 	DXEngine/Native/NDumpLocation.h
 	DXEngine/Native/NDeusExSaveInfo.cpp
@@ -531,6 +533,10 @@ set(DXCOMMON_SOURCES
 	DXEngine/Packages/EngineI/UGamePlatform.h
 	DXEngine/Packages/DXOgg/UDXOgg.cpp
 	DXEngine/Packages/DXOgg/UDXOgg.h
+	DXEngine/Packages/TNM/UTNM.cpp
+	DXEngine/Packages/TNM/UTNM.h
+	DXEngine/Packages/RF/RFGame.cpp
+	DXEngine/Packages/RF/RFGame.h
 	DXEngine/Packages/DeusEx/UDeusExLevelInfo.h
 	DXEngine/Packages/DeusEx/UDeusExPlayer.cpp
 	DXEngine/Packages/DeusEx/UDeusExPlayer.h

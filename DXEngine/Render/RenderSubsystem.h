@@ -19,6 +19,9 @@ class RenderSubsystem
 public:
 	RenderSubsystem(RenderDevice* renderdevice);
 
+	// How many frames deep a mirror or a warp zone opens one: Render.dll's 3
+	int MaxFrameDepth = 3;
+
 	void PreRenderWindows(UCanvas* canvas);
 	void PostRenderWindows(UCanvas* canvas);
 	void DrawWindowInfo(UFont* font, UWindow* window, int depth, float& curY);

@@ -537,9 +537,20 @@ void NObject::Dot_VectorVector(const vec3& A, const vec3& B, float& ReturnValue)
 	ReturnValue = (float)R(R(R((double)A.z * B.z) + R((double)A.y * B.y)) + R((double)A.x * B.x));
 }
 
-void NObject::DynamicLoadObject(const std::string& ObjectName, UObject* ObjectClass, std::optional<bool> MayFail, UObject*& ReturnValue)
+void NObject::DynamicLoadObject(const std::string& GivenName, UObject* ObjectClass, std::optional<bool> MayFail, UObject*& ReturnValue)
 {
 	ReturnValue = nullptr;
+
+	// ini:<section>.<key> stands for the name the system ini gives there, as
+	// the original's ResolveName reads it: Revision's server finds the
+	// console and root window it holds its clients to by it
+	std::string ObjectName = GivenName;
+	if (ObjectName.size() > 4 && StrTools::equals_ignore_case(ObjectName.substr(0, 4), "ini:"))
+	{
+		const size_t dot = ObjectName.rfind('.');
+		ObjectName = dot == std::string::npos || dot < 4 ? std::string() :
+			engine->packages->GetIniValue("system", ObjectName.substr(4, dot - 4), ObjectName.substr(dot + 1));
+	}
 
 	if (!ObjectName.empty())
 	{
@@ -566,7 +577,7 @@ void NObject::DynamicLoadObject(const std::string& ObjectName, UObject* ObjectCl
 
 	if (!ReturnValue && (!MayFail || *MayFail == false))
 	{
-		LogMessage("Object.DynamicLoadObject: could not load '" + ObjectName + "'");
+		LogMessage("Object.DynamicLoadObject: could not load '" + GivenName + "'");
 	}
 }
 

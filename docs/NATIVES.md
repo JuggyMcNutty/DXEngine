@@ -4522,8 +4522,8 @@ engine's), and play their opening from that profile as the launcher starts
 it, each its own intro, its game class and player class its own (a run of
 each on lavapipe, 45 s, no error but those below), as HX does.
 
-A mod with native code of its own does not play as it ships, but HX and, as far
-as it is done, Revision (below): a native its packages declare for its own DLL stops the game at its first
+A mod with native code of its own does not play as it ships, but HX, Revision
+and The Nameless Mod (below): a native its packages declare for its own DLL stops the game at its first
 call ("Unknown native function"), as `natives_audit.py --mod` lists them
 ([how it is known](#how-it-is-known)) and the engine's own `--audit-natives`
 ([running it](ENGINE.md#running-it)), which DXLauncher asks before it makes a
@@ -4729,8 +4729,72 @@ Nameless Mod shares in part:
 - **Its pointer**: a mouse move of more than 2 is not doubled, as its
   `Extension.dll` has it.
 
-Not there yet: what `RF.dll` and `RenderExt.dll` change in the engine; its loading screens, its other modes, its saves against the
-original's and its net play are not run.
+- **Its game engine's rest**
+  ([rf-dll.md](https://github.com/JuggyMcNutty/dx-reverse-info/blob/main/rf-dll.md)),
+  when `GameEngine=` is Revision's or `RF.RFGameEngine`: a window's class
+  changed or refused by the root before it is made (`MutateNewChild`), and the
+  window handed to it before its `InitWindow` (`ModifyNewChild`); the
+  interface's scale by its `ScaleMode`; a loading screen of the map's own, drawn
+  by its console (`PrePaintProgress`, `PaintProgress`) over the load and the
+  precaching after it (`RevLoadConsole`: the same pictures); 200 frames a second at
+  most; negative slots saved and deleted, no SAVING drawn for its automatic
+  saves.
+- **Its renderer's one setting that shows**
+  ([renderext-dll.md](https://github.com/JuggyMcNutty/dx-reverse-info/blob/main/renderext-dll.md)),
+  when `Render=` is `RenderExt.RenderExt`: how many mirrors deep a frame opens
+  (`MaxFrameRecursion`). Its tables' sizes are no matter here: DXEngine's have
+  none.
+- **Its modes** (Biomod, Shifter, Human Revolution, Vanilla): `GET` and `SET
+  LaunchSystem`, by which its scripts know the mode and its Gameplay Mode
+  changes it, are `Core.System`'s settings here, and its text folders
+  (`OverrideLocalizationPaths`) come before any other.
+
+43 of its menus and eight of the player's screens give the same tree of windows
+in both engines, place, size and text (`WindowsConsole`: the disk's free space
+and the connection speed's text alone differ). Each engine loads the other's save, and three saves of a
+playthrough on 1.7.5, with the same actors, items and health (`SaveConsole`,
+`LoadConsole`, `ActorsConsole`). Each mode's Liberty Island has the same pawns,
+movers, decorations and items, but for what is random, a pocket's food and
+credits and the flies (`ActorsConsole`). Each of its 110 maps, the campaign's and the
+arenas', challenges and survival, opens in both engines with the same actors of
+each class 3 s in, but for what comes by chance or by the frame, rain, drips,
+smoke and flies (`TourConsole`).
+
+Its net play crosses both ways, each engine hosting the other's client:
+deathmatch, team deathmatch and survival, the client's walk, death, score and
+respawn alike on both sides (`MatchConsole`). Its server holds a client to the
+console and root window its own ini names, by `DynamicLoadObject` of an
+`ini:<section>.<key>` name, and a server's `ServerActors` come from the game
+engine's section, Deus Ex's where Revision's has none. With New Vision on, the
+original's client joins no server
+([a conformed package](#multiplayer)); DXEngine's does.
+
+
+**The Nameless Mod** (2.0, the Workshop's) starts from its own `System`, named
+`TNM2`, on the game's own game engine and renderer. What DXEngine carries of its
+DLLs
+([tnmnative-dll.md](https://github.com/JuggyMcNutty/dx-reverse-info/blob/main/tnmnative-dll.md)),
+by its own natives alone, 34:
+
+- **`TNMNative`**: the clock, a sound modifier on every sound (volume, radius and
+  pitch), regular expressions, the log of its own. By choice, the log's files
+  are written in the engine's own folder, and a wrong expression is logged and
+  finds nothing, fatal in the original.
+- **`TNMFU`**: the interface's scale by the player's setting, a hit's texture,
+  the free disk space. `PatchUnlitSurfaces` does nothing: DXEngine draws an unlit
+  surface with no light map as it is.
+- **`TNMSaveBugHotfix`** records that it is on: what it mends in the original's
+  save, a level's info taken for another's, is not so here.
+
+29 of its menus and eight of the player's screens are the original's in tree,
+place and text but for the version's text, the free space, the connection speed's
+text and its Render Device: that lists the original's driver DLLs that load, none
+here, and shows its first name (the device is DXLauncher's to choose). Saves cross
+as Revision's do, and its 109 maps open with the same actors, as Revision's.
+
+Its net play is the stock game's, its own menus for it out of use: a stock
+server holds a client to `DeusExRootWindow`, which The Nameless Mod's never is, so
+its client is sent away in both engines, whichever hosts (`MatchConsole`).
 
 A mod with none gets the original's loader and natives:
 
@@ -5756,6 +5820,10 @@ every line the control channel hands on, is refused (`FAILURE CHALLENGE`),
 by choice, a guard: the original's server takes both and stops with a
 critical error, `Failed to load player class`
 ([joining](https://github.com/JuggyMcNutty/dx-reverse-info/blob/main/network.md#joining)).
+A player class of a package the server's list has not is passed over for the
+inis' classes, as the original's; with none of those on the list either, the
+client is refused, by choice, where the original stops with that error (a
+`TNM.Trestkon` on a stock deathmatch, `MatchConsole`).
 
 ## Not needed for single player
 

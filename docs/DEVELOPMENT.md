@@ -801,6 +801,7 @@ their own (`DXCAP_SYSTEM`).
 |---|---|
 | `import` | Makes each mod a profile of DXLauncher's in `build/dxcap/mods-home`. Both engines are given that profile's inis (`DXCAP_SOURCE_INI`), the original the mod's own DLLs beside its exe (`DXCAP_MOD_DLLS`). |
 | `rando` | Gives the Randomizer's run the harness's package compiled against its `DeusEx.u` (`DXCAP_PACKAGE_DIR`). |
+| `revcap` | Compiles `DXRevCap.u` (`tools/dxcap/Revision`), a console made from Revision's own, which its loading screens want: `RevLoadConsole` opens `Opens`' maps in turn and shoots each frame drawn mid-load, run with `DXCAP_INI="Engine.Engine:Console=DXRevCap.RevLoadConsole DXRevCap.RevLoadConsole:Opens=<map>,..."`. |
 | `own` | Makes Revision's and The Nameless Mod's inis from their own defaults, in `build/mods-own/<mod>`, with a save folder, a cache and an engine's folder of the run's own there. The original spins at its start on the Workshop folder's whole path, so it is given a short link to it. |
 | `side <console>` | Runs each under a console class, `IntroConsole` for its menu's flyby and `ModStartConsole` for a new game's first map, at 4:3 and 60 frames a second, its shots' pairs in `build/mods-side/<console>`. It draws where `tools/dxcap.sh` does: the desktop's display unless `DXCAP_DISPLAY` names another ([the display](#the-display)). |
 | `hxfix` | Builds HXFix (`reference/mods/deus-ex-coop-main`) with HX's `HCC.exe` and lays out HX's folder with it as HXFix's installer does, a profile of it. |
@@ -813,7 +814,19 @@ their own (`DXCAP_SYSTEM`).
   so `own` sets every one, and the view the original runs in has empty folders for the mod's.
 - **`ActorsConsole`** logs a class's actors, by its name in the ini, their places and any
   properties, in both engines, as a class of a mod's own wants:
-  `DXCAP_CONFIG="ClassNames=Precipitation.Raindrop Props=LifeSpan"`.
+  `DXCAP_CONFIG="ClassNames=Precipitation.Raindrop Props=LifeSpan"`. `TargetMap` or `Via` (a URL,
+  `?loadgame=9`) leaves the menu first; the count waits on the map's own clock.
+- **`WindowsConsole`** opens each window class of `Windows` in turn, by `MenuOpener` on an actor's
+  tick: Revision's root window stops the original when a window is made from a console's, which runs
+  inside the draw. Each window's tree and texts are logged and it is shot.
+- **`TourConsole`** opens each map of `Maps`, `More` and `Rest`, counts its actors by class 3 s in
+  and shoots it: a campaign's maps in both engines.
+- **`MatchConsole`** is either end of a net game, its host with `Serve=True Map=<map>
+  GameType=<class>`, its client without: one class, since Revision's server drops a client whose
+  console is another, and `DXCapture` among the ini's `ServerPackages`, so the class crosses. New
+  Vision's paths are out of both inis, which the original's client refuses.
+- **`CommandsConsole`** runs `Commands`, apart by `#`, `_` for a blank and `~` for a double quote,
+  and logs each one's answer.
 
 ### Running the original
 

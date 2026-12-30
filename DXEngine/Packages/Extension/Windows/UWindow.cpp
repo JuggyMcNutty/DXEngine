@@ -1,6 +1,8 @@
 
 #include "Precomp.h"
 #include "UWindow.h"
+#include "Packages/TNM/UTNM.h"
+#include "Packages/RF/RFGame.h"
 #include "GC/ObjectTable.h"
 #include "Packages/HX/UHX.h"
 #include "UGC.h"
@@ -142,6 +144,10 @@ float UWindow::GetVirtualScale()
 			multiplier = windowScale;
 		return (float)multiplier;
 	}
+	if (int scale = RFGameEngine::UIScale(width, height))
+		return (float)scale;
+	if (int scale = TNMHooks::Get().PlayerUIScale())
+		return (float)scale;
 	return (float)std::max(std::min(width / 640, height / 480), 1);
 }
 
@@ -1255,6 +1261,9 @@ UObject* UWindow::NewChild(UObject* NewClass, std::optional<bool> bShow)
 	// 0x1004df70) answers None (a mod's PushWindow of an unset class)
 	if (!childClass)
 		return nullptr;
+	RFGameEngine::MutateNewChild(this, childClass);
+	if (!childClass)
+		return nullptr;
 	auto child = UObject::Cast<UWindow>(transient->NewObject(transient->MakeUniqueObjectName(childClass), childClass, ObjectFlags::Transient));
 	// Made in its parent, as CreateNewWindow constructs it there, so its
 	// path runs through the parents to the root and the player's pawn
@@ -1314,6 +1323,7 @@ UObject* UWindow::NewChild(UObject* NewClass, std::optional<bool> bShow)
 	// its layout, so its VisibilityChanged and ConfigurationChanged reach it
 	// after its DestroyWindow.
 	child->MakerLock++;
+	RFGameEngine::ModifyNewChild(this, child);
 	child->InitWindow();
 	if (show)
 		child->SetVisibility(true);

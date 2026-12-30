@@ -152,7 +152,7 @@ static CollisionHitList HXMultiLineCheck(ULevel* level, ULevelInfo* levelInfo, c
 // UHXLevel::FindTexture (HX.dll 0x100529a0): a level's hit gives the surface
 // of the polygon the line crossed, a mover's the surface of its brush's node
 // it crossed; anything else no texture and flags 0
-static UTexture* HXFindTexture(ULevel* level, ULevelInfo* levelInfo, const CollisionHit& hit, int& flags)
+UTexture* HXFindTexture(ULevel* level, ULevelInfo* levelInfo, const CollisionHit& hit, int& flags)
 {
 	flags = 0;
 	if (!hit.Node || hit.Node->Surf < 0)

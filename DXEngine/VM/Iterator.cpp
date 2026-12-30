@@ -1,6 +1,9 @@
 
 #include "Precomp.h"
 #include "Iterator.h"
+#include "Native/NHX.h"
+#include "Packages/TNM/UTNM.h"
+#include "Packages/RF/RFGame.h"
 #include "GC/ObjectTable.h"
 #include "Packages/Core/UClass.h"
 #include "Utils/File.h"
@@ -488,6 +491,16 @@ bool TraceTextureIterator::Next()
 	*HitNorm = hit.Normal;
 	UTexture* texture = nullptr;
 	*flags = 0;
+	if (TNMHooks::Get().TraceTexture || RFGameEngine::Active())
+	{
+		// The Nameless Mod's (TNMFU.dll 0x10003150) and RF's (RF.dll
+		// 0x1000c410): the polygon crossed, a
+		// mover's too, and no group for a texture in its package alone
+		texture = HXFindTexture(engine->Level, engine->LevelInfo, hit, *flags);
+		*TexName = texture ? texture->Name : NameString();
+		*TexGroup = texture && texture->Outer() ? texture->Outer()->Name : NameString();
+		return true;
+	}
 	if (hit.Actor == engine->LevelInfo && hit.Node)
 	{
 		// The node the line meets the level at, as the original's BSP check

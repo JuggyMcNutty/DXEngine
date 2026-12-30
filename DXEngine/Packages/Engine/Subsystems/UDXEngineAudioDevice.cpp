@@ -11,6 +11,7 @@
 #include "Packages/Engine/Actors/Info/ULevelInfo.h"
 #include "Packages/Engine/Actors/Info/UZoneInfo.h"
 #include "Packages/Engine/Resources/UMusic.h"
+#include "Packages/TNM/UTNM.h"
 #include "Packages/Engine/Resources/USound.h"
 #include "Packages/Engine/Resources/Level/ULevel.h"
 #include "Packages/Core/UClass.h"
@@ -882,6 +883,16 @@ void UDXEngineAudioDevice::UpdateReverb()
 
 bool UDXEngineAudioDevice::PlaySound(UActor* Actor, int Id, USound* Sound, vec3 Location, float Volume, float Radius, float Pitch, bool isTalk)
 {
+	// The Nameless Mod's sound modifier, on each sound as Galaxy is given it
+	if (const TNMHooks& tnm = TNMHooks::Get(); tnm.Sound && tnm.SoundEnabled)
+	{
+		if (Radius <= 0.0f)
+			Radius = 800.0f;
+		Volume *= tnm.Volume;
+		Radius *= tnm.Radius;
+		Pitch *= tnm.Pitch;
+	}
+
 	// A radius of 0 or less is 800 in Deus Ex's Actor.PlaySound (Engine.dll
 	// 0x103e1f60, engine-dll.md#sounds): a script that plays a sound with no
 	// radius of its own is heard 800 units out, not the 1,500 DXEngine let

@@ -8,6 +8,7 @@
 #   tools/dxcap/mods.sh import            each mod a profile in build/dxcap/mods-home
 #   tools/dxcap/mods.sh rando             DXCapture.u compiled against the
 #                                         Randomizer's DeusEx.u (build/dxcap-rando)
+#   tools/dxcap/mods.sh revcap                compile DXRevCap.u, a console made from Revision's
 #   tools/dxcap/mods.sh hxfix             HXFix.u built with HX's HCC (build/hxfix),
 #                                         an HX folder with it as its installer
 #                                         leaves one (build/hxcoop/HX), its profile
@@ -72,6 +73,39 @@ cmd_import() {
         cli --game="$R/gamefiles" --import --mod="$HOME_DIR/data/dxlauncher/mods/$m" --profile="$m" | grep -v '^\['
     done
     cli --mods | grep -E '^[a-z]|natives|does not play'
+}
+
+# DXRevCap.u, the console made from Revision's own (tools/dxcap/Revision),
+# compiled in a folder with Revision's System beside the harness's UCC
+cmd_revcap() {
+    local cap="$R/build/dxcap" rc="$R/build/dxcap-rev" from="$R/gamefiles/Revision/System" f
+    [ -f "$cap/System/UCC.exe" ] || die "tools/dxcap.sh setup first"
+    [ -f "$from/Revision.u" ] || die "no Revision in gamefiles"
+    rm -rf "$rc"
+    mkdir -p "$rc/System" "$rc/DXRevCap/Classes"
+    cp -a "$cap/System/." "$rc/System/"
+    rm -f "$rc"/System/*.u "$rc"/System/DXCap*
+    for f in "$cap"/System/*.u; do case "${f##*/}" in DXCap*|DXRev*) ;; *) ln -s "$(readlink -f "$f")" "$rc/System/" ;; esac; done
+    for f in "$from"/*.u "$from"/*.dll; do ln -sf "$f" "$rc/System/"; done
+    for f in Textures Sounds Music Maps; do ln -sfn "$(readlink -f "$cap/$f")" "$rc/$f"; done
+    cp "$HERE"/Revision/Classes/*.uc "$rc/DXRevCap/Classes/"
+    python3 -I - "$rc/System/DeusEx.ini" "$from/../" <<'PY'
+import re, sys
+p, rev = sys.argv[1:]
+s = open(p, encoding='latin1', newline='').read()
+nl = '\r\n' if '\r\n' in s else '\n'
+z = 'Z:' + rev.replace('/', '\\')
+paths = ''.join('Paths=%s%s%s' % (z, d, nl) for d in ('Textures\\*.utx', 'Sounds\\*.uax', 'HDTP\\Textures\\*.utx', 'HDTP\\System\\*.u'))
+s = re.sub(r'(?m)^(Paths=\.\.\\System)', lambda m: paths + m[1], s, count=1)
+more = ''.join('EditPackages=%s%s' % (n, nl) for n in ('EngineI', 'RevisionUI', 'DXOgg', 'Precipitation', 'MoreTriggers', 'RF', 'RevisionDeco', 'RevisionPawn', 'Revision', 'DXRevCap'))
+s = re.sub(r'(?m)^EditPackages=DXCapture\r?\n', lambda m: more, s)
+open(p, 'w', encoding='latin1', newline='').write(s)
+PY
+    (cd "$rc/System" && env WINEPREFIX="$cap/prefix" WINEDEBUG=-all "$WINE" UCC.exe make > "$rc/ucc.out" 2>&1) || true
+    grep -aE "Error|error\(s\)" "$rc/System/UCC.log" >&2 || true
+    [ -f "$rc/System/DXRevCap.u" ] || die "UCC made no DXRevCap.u -- $rc/System/UCC.log"
+    cp "$rc/System/DXRevCap.u" "$cap/System/"
+    say "compiled: build/dxcap/System/DXRevCap.u"
 }
 
 cmd_rando() {
@@ -307,6 +341,7 @@ cmd="${1:-help}"; shift || true
 case "$cmd" in
     import) cmd_import ;;
     rando) cmd_rando ;;
+    revcap) cmd_revcap ;;
     hxfix) cmd_hxfix ;;
     own) cmd_own ;;
     side) cmd_side "$@" ;;
