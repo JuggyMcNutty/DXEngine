@@ -117,6 +117,16 @@ public:
 		return V((float)Round(scale * x), (float)Round(scale * y), (float)Round(scale * z));
 	}
 
+	// A move made a velocity: each axis's float times one over the time, the
+	// reciprocal at the x87's precision, as the original's physics divide
+	// (physFalling, Engine.dll 0x103d0a50)
+	template<typename V>
+	static inline V Per(const V& move, double time)
+	{
+		double over = Round(1.0 / time);
+		return V((float)(move.x * over), (float)(move.y * over), (float)(move.z * over));
+	}
+
 	// An int times a float made an int by _ftol (ftol), the product as the
 	// x87 holds it: the original's rotator times a float (Core.dll
 	// 0x101395e0: fild, fmul, _ftol). rot(10, 20, 30) * 0.7 is (7, 14, 21)

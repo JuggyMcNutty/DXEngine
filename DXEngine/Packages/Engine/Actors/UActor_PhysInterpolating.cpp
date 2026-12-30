@@ -27,10 +27,11 @@
 // and the actor get InterpolateEnd, and the Target steps on past the points
 // with bSkipNextPath; running backwards the actor gets InterpolateEnd(None)
 // as well. The tick's velocity is the move over the tick.
-static float Splerp(float t)
+// Its sum in doubles, kept as a float, as the original's
+static float Splerp(double t)
 {
-	float s = t * t;
-	return s * s * (1.0f / 16.0f) - s * 0.5f + 1.0f;
+	double s = t * t;
+	return (float)(s * s * 0.0625 - s * 0.5 + 1.0);
 }
 
 static Rotator Scaled(const Rotator& r, float w)
@@ -66,9 +67,10 @@ void UActor::TickInterpolating(float elapsed)
 			}
 		}
 
-		float newAlpha = alpha + rateModifier * PhysRate() * timeLeft;
-		float a = clamp(newAlpha, 0.0f, 1.0f);
-		PhysAlpha() = a;
+		double reach = (double)rateModifier * PhysRate() * timeLeft + alpha;
+		float newAlpha = (float)reach;
+		double a = newAlpha >= 1.0f ? 1.0 : reach < 0.0 ? 0.0 : (double)newAlpha;
+		PhysAlpha() = (float)a;
 
 		if (target && next)
 		{
@@ -78,16 +80,21 @@ void UActor::TickInterpolating(float elapsed)
 			UInterpolationPoint* nextnext = next->Next();
 			if (prev && nextnext)
 			{
-				float w0 = Splerp(a + 1.0f), w1 = Splerp(a), w2 = Splerp(a - 1.0f), w3 = Splerp(a - 2.0f);
-				float rw = 1.0f / (w0 + w1 + w2 + w3);
-				location = (prev->Location() * w0 + target->Location() * w1 + next->Location() * w2 + nextnext->Location() * w3) * rw;
+				float w0 = Splerp(a + 1.0), w1 = Splerp(a), w2 = Splerp(a - 1.0), w3 = Splerp(a - 2.0);
+				float rw = (float)(1.0 / ((double)w3 + w2 + w1 + w0));
+				// Three of the four summed first, Z's sum in doubles, then the
+				// last and the weights', each a float (physPathing, Engine.dll
+				// 0x103dd8a0)
+				vec3 location3 = prev->Location() * w0 + target->Location() * w1 + next->Location() * w2;
+				location3.z = (float)((double)w1 * target->Location().z + (double)w0 * prev->Location().z + (double)w2 * next->Location().z);
+				location = (location3 + nextnext->Location() * w3) * rw;
 				Rotator sum = Scaled(prev->Rotation(), w0) + Scaled(target->Rotation(), w1) + Scaled(next->Rotation(), w2) + Scaled(nextnext->Rotation(), w3);
 				rotation = Scaled(sum, rw);
 			}
 			else
 			{
-				location = next->Location() * a + target->Location() * (1.0f - a);
-				rotation = Scaled(next->Rotation(), a) + Scaled(target->Rotation(), 1.0f - a);
+				location = next->Location() * (float)a + target->Location() * (float)(1.0 - a);
+				rotation = Scaled(next->Rotation(), (float)a) + Scaled(target->Rotation(), (float)(1.0 - a));
 			}
 			TryMoveHeldOff(location - Location());
 			if (bDeleteMe())
@@ -139,5 +146,5 @@ void UActor::TickInterpolating(float elapsed)
 	}
 
 	if (elapsed > 0.0f)
-		Velocity() = (Location() - OldLocation()) / elapsed;
+		Velocity() = X87::Per(Location() - OldLocation(), elapsed);
 }

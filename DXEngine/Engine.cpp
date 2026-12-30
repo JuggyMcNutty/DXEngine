@@ -1958,8 +1958,15 @@ void Engine::BeginPlay(const UnrealURL& url)
 		{
 			UActor* actor = Level->Actors[i];
 			ULevelInfo* info = UObject::TryCast<ULevelInfo>(actor);
-			if (actor && !actor->bDeleteMe())
-				actor->Region() = info && info == actor->Level() ? info->OwnRegion() : actor->FindRegion();
+			if (!actor || actor->bDeleteMe())
+				continue;
+			// A pawn's feet and head too: left as the map saved them, its
+			// first step told it that they had changed zone, a splash and a
+			// noise with it
+			if (info && info == actor->Level())
+				actor->Region() = info->OwnRegion();
+			else
+				actor->InitActorZone();
 		}
 
 		// The original's level start has every actor 10 s undrawn, whatever

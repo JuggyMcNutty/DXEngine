@@ -229,6 +229,8 @@ void Lockstep::MapLoad()
 	if (!On)
 		return;
 	fputs("L\n", Out);
+	Layouts.clear();
+	Shadows.clear();
 	SetRandomState(Hash("load"));
 	SetDrawRandomState(Hash("render"));
 	LevelTick = 0;
@@ -289,5 +291,12 @@ void Lockstep::EndActor(UActor* actor, unsigned int kept)
 void Lockstep::Event(UObject* object, const std::string& name)
 {
 	if (InLevel && name != "Tick" && name != "PlayerTick" && UObject::TryCast<UActor>(object))
+	{
 		fprintf(Out, "E %s %s\n", object->Name.ToString().c_str(), name.c_str());
+		if (name == "HitWall" || name == "Landed" || name == "BumpWall" || name == "FootZoneChange" || name == "Bump")
+		{
+			UActor* a = static_cast<UActor*>(object);
+			fprintf(Out, "V %s %s at %.6f,%.6f,%.6f going %.6f,%.6f,%.6f\n", a->Name.ToString().c_str(), name.c_str(), a->Location().x, a->Location().y, a->Location().z, a->Velocity().x, a->Velocity().y, a->Velocity().z);
+		}
+	}
 }

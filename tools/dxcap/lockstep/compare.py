@@ -17,7 +17,7 @@ IGNORE = re.compile(r'''^(ColLocation\.[XYZ]|LightDataPtr|MeshDataPtr|NetTag|Oth
  HeadRegion\.iLeaf|Region\.iLeaf|LatentActor|CollisionTag|LightingTag|ExtraTag|SpecialTag|XLevel|RenderInterface|
  RenderIteratorClass|ObjectInternal.*|StateFrame|Class|Name|Outer|ObjectFlags|bTicked|bLightChanged|bDynamicLight|
  LODBias|Touching.*ZZ|TimeStamp|Millisecond|Second|Minute|Hour|Day|DayOfWeek|Month|Year|EngineVersion|MinNetVersion|
- AIProfile.*|cycleIndex|BodyIndex|AvgPhysicsTime|SpecialCostPtr|nextNavigationPoint|FrameRate)$''', re.X)
+ AIProfile.*|cycleIndex|BodyIndex|EventManager|Transition|Player|playingSoundId|lastPhoneme|nextPhoneme|AvgPhysicsTime|SpecialCostPtr|nextNavigationPoint|FrameRate)$''', re.X)
 
 
 def path(p):
@@ -30,7 +30,7 @@ def maps(p):
     tick = None
     name = None
     obj = None
-    pending = []; draws = []
+    pending = []; draws = []; moves = []
     with open(path(p), encoding='latin-1') as f:
         for line in f:
             c = line[0]
@@ -44,12 +44,14 @@ def maps(p):
                 tick['objs'].append((n, cls, c == '+', obj))
             elif c == 'E':
                 pending.append(line[2:])
+            elif c == 'V':
+                moves.append(line[2:])
             elif c == 'R':
                 draws.append(line[2:].lower())
             elif c == 'T':
-                tick = {'n': int(line.split()[1]), 'count': int(line.split()[2]), 'objs': [], 'events': pending, 'draws': draws,
+                tick = {'n': int(line.split()[1]), 'count': int(line.split()[2]), 'objs': [], 'events': pending, 'draws': draws, 'moves': moves,
                         'first': int(line.split()[3])}
-                pending = []; draws = []
+                pending = []; draws = []; moves = []
             elif c == '@':
                 n = line[2:]
                 if tick['n'] == 1 or not out or out[-1][0].lower() != n.lower():
@@ -192,6 +194,9 @@ def actor(o, ta, tb):
         eb = [e.split(' ', 1)[1] for e in kb['events'] if e.lower().startswith(n + ' ')]
         if ea or eb:
             print('t%d %s events %s / %s' % (t, '  ' if ea == eb else '**', ea, eb))
+        for who, k in (('original', ka), ('dxe', kb)):
+            for m in k['moves']:
+                if m.lower().startswith(n + ' '): print('t%d    %s: %s' % (t, who, m.split(' ', 1)[1]))
         for p in sorted(set(pa) | set(pb)):
             if IGNORE.match(p): continue
             a, b = pa.get(p), pb.get(p)

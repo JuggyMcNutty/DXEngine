@@ -285,7 +285,12 @@ static void Trace(Obj o, Obj fn)
 {
 	const char* f = ObjName(fn);
 	if (!IsProbing(o, F(fn, 0x20, int)) || (F(o, 0x28, unsigned) & 0x80)) return;
-	if (strcmp(f, "Tick") && strcmp(f, "PlayerTick")) fprintf(Out, "E %s %s\n", ObjName(o), f);
+	if (strcmp(f, "Tick") && strcmp(f, "PlayerTick")) {
+		fprintf(Out, "E %s %s\n", ObjName(o), f);
+		// Where and how fast, for what physics sends
+		if (!strcmp(f, "HitWall") || !strcmp(f, "Landed") || !strcmp(f, "BumpWall") || !strcmp(f, "FootZoneChange") || !strcmp(f, "Bump"))
+			fprintf(Out, "V %s %s at %.6f,%.6f,%.6f going %.6f,%.6f,%.6f\n", ObjName(o), f, F(o, 0x114, float), F(o, 0x118, float), F(o, 0x11c, float), F(o, 0x144, float), F(o, 0x148, float), F(o, 0x14c, float));
+	}
 }
 static void __fastcall ActorEvent(Obj o, int edx, Obj fn, void* parms, void* result)
 {
@@ -337,9 +342,14 @@ static Obj __fastcall OnLoadMap(Obj engine, int edx, void* url, void* pending, v
 {
 	*GTimestampP = 0;
 	if (Out) fprintf(Out, "L\n");
+	// A class may go with its map, another take its place
+	memset(Layouts, 0, sizeof Layouts);
+	memset(Shadows, 0, sizeof Shadows);
 	Main = Hash("load"); Draw = Hash("render");
 	LevelTick = 0;
 	Obj r = LoadMapOld(engine, url, pending, travel, error);
+	memset(Layouts, 0, sizeof Layouts);
+	memset(Shadows, 0, sizeof Shadows);
 	Loaded = 1;
 	return r;
 }
