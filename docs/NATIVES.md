@@ -4696,6 +4696,13 @@ keypad in that player's view from before the call in each of the six runs
 watched: HX's or HXFix's own. What `HX.dll` does that DXEngine does not yet:
 none known.
 
+HX's 80 maps open with the same actors in both engines (`TourConsole`), each
+player at a start of its own by chance. In 04_NYC_Hotel two of those stand inside
+the reach of the trigger that sends Paul away, by a fraction of a unit at the end
+of the fall to the floor: he is gone or not by the length of the frame the player
+lands in, in either engine (`PlaceConsole` with `Fall`: the same falls send him
+away in both).
+
 **Revision** (1.7.5, Steam's) starts from its own `System` (`--system`): its menu
 and a new game's first map play side by side with the original's
 (`IntroConsole`, `ModStartConsole`, by `tools/dxcap/mods.sh side`), every native
