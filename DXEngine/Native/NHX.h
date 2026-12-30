@@ -5,7 +5,7 @@
 class ULevel;
 class ULevelInfo;
 class UTexture;
-struct CollisionHit;
+class CollisionHit;
 
 // The texture of the polygon a trace's hit crossed, a level's or a mover's,
 // and its PolyFlags; none for any other actor
