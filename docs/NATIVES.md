@@ -4523,9 +4523,7 @@ call ("Unknown native function"), as `natives_audit.py --mod` lists them
 ([how it is known](#how-it-is-known)) and the engine's own `--audit-natives`
 ([running it](ENGINE.md#running-it)), which DXLauncher asks before it makes a
 mod a profile, and what its DLLs change in the engine
-itself is not there. An active mod's code -- Revision's, The Nameless Mod's,
-Vanilla? Madder.'s -- is its developers' work, which DXEngine takes on only
-with their permission.
+itself is not there.
 
 **HX**, the co-op mod abandoned since its 0.9.89.4 of 2019, is the one whose
 code DXEngine carries: what its `HX.dll` does
