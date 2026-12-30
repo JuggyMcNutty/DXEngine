@@ -260,8 +260,33 @@ cmd_side() {
                     export DXCAP_MOD_DLLS="$R/gamefiles/System/OpenGlDrv.dll" ;;
             esac
             [ -z "${DXCAP_SYSTEM:-}" ] || export DXCAP_SOURCE_INI="$p/original.ini"
+            # The original writes the paths it looks in to buffers of 256 on its
+            # stack and crashes past them (a package it does not find, on
+            # paths this deep): short names on the prefix's X: for the original
+            if [ -z "${DXCAP_SYSTEM:-}" ]; then
+                ln -sfn "$HOME_DIR/data/dxlauncher/mods" "$R/build/dxcap/m"
+                python3 -I - "$p/DeusEx.ini" "$out/$id-original.ini" "$HOME_DIR" <<'PY'
+import sys
+src, dst, home = sys.argv[1:]
+out = []
+for line in open(src, encoding='latin1', newline=''):
+    key, eq, value = line.partition('=')
+    if eq and value.startswith(home):
+        rest = value[len(home):]
+        mods = '/data/dxlauncher/mods/'
+        rest = 'X:/m/' + rest[len(mods):] if rest.startswith(mods) else 'X:/mods-home' + rest
+        line = key + eq + rest.replace('/', '\\')
+    out.append(line)
+open(dst, 'w', encoding='latin1', newline='').writelines(out)
+PY
+                export DXCAP_SOURCE_INI="$out/$id-original.ini"
+            fi
             "$DXE/tools/dxcap.sh" original "$console" "$secs" > "$out/$id-original.txt" 2>&1 || true
             [ -z "${DXCAP_SYSTEM:-}" ] || { export DXCAP_SOURCE_INI="$p/dxe.ini" DXCAP_USERDIR="$p/engine"; unset DXCAP_SETTINGS; }
+            [ -n "${DXCAP_SYSTEM:-}" ] || export DXCAP_SOURCE_INI="$p/DeusEx.ini"
+            # On an Xvfb, Mesa's Vulkan on the CPU: with no settings the
+            # software device draws, with no coronas, as SoftDrv's ini has it
+            [ -n "${DXCAP_SYSTEM:-}" ] || [ -z "${DXCAP_DISPLAY:-}" ] || export DXCAP_SETTINGS="${DXCAP_SETTINGS:-$DXE/tools/dxcap/lavapipe-settings.json}"
             "$DXE/tools/dxcap.sh" dxe "$console" DX.dx "$secs" > "$out/$id-dxe.txt" 2>&1 || true
         )
         o=$(ls -dt "$R"/build/dxcap/runs/original-"$console"-* | head -1)

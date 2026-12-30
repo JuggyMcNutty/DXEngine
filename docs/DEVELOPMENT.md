@@ -807,6 +807,10 @@ their own (`DXCAP_SYSTEM`).
 | `hxfix` | Builds HXFix (`reference/mods/deus-ex-coop-main`) with HX's `HCC.exe` and lays out HX's folder with it as HXFix's installer does, a profile of it. |
 | `coop` | Hosts HX's co-op from that profile with HXFix's game and joins it from a second DXEngine on Xvfb, or with `original` from the original's `HX.exe` under Wine (its game folder `build/hxfix`'s), the client's join and HXFix's package logged. |
 
+- **The original's paths are kept short**: it writes a path to a buffer of 256 characters on its
+  stack and ends without a word past it, as a mod's package it looks for on this deep a folder's
+  paths did. `side` gives it the mods' folders by a link on the prefix's `X:` (`X:\m\<mod>`),
+  DXEngine their own.
 - **Steam's `Revision.exe`** starts only under Steam's client; `TNM.exe`, the same build, runs
   under its name (`DXCAP_EXE_FILE`).
 - **No run writes a player's saves**: the mod's launcher reads its save folder from a section of its
