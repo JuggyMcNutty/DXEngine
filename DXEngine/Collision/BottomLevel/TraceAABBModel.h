@@ -1,6 +1,7 @@
 #pragma once
 
 #include "HullBevel.h"
+#include "OverlapAABBModel.h"
 #include "Packages/Engine/Resources/Level/ULevel.h"
 
 class TraceAABBModel
@@ -13,14 +14,13 @@ public:
 	// actorBrush's) bounded by their boxes as the original's are; the hit's
 	// Fraction the walk's time of this trace, 0 for a start inside. A trace
 	// of no length enters no hull, every plane running along it.
-	// With objectToWorld, the model is an actor's brush placed in the world
-	// by it: each plane is turned into the world, as the original's walk
+	// With placed, the model is an actor's brush standing in the world
+	// there: each plane is turned into the world, as the original's walk
 	// turns its owner's by the owner's coordinates (Engine.dll 0x103f42f0),
 	// and the box, the trace and the hits' normals are the world's.
-	CollisionHitList Trace(UModel* model, const vec3& start, const vec3& end, const vec3& extents, bool actorBrush, const mat4* objectToWorld = nullptr);
+	CollisionHitList Trace(UModel* model, const vec3& start, const vec3& end, const vec3& extents, bool actorBrush, const BrushPlanes* placed = nullptr);
 
 private:
-	dvec4 NodePlane(const BspNode* node) const;
 	vec4 WalkPlane(const BspNode* node) const;
 	void Walk(int iParent, int iNode, bool outside, CollisionHitList& hits);
 	void TraceHull(BspNode* node, CollisionHitList& hits);
@@ -171,10 +171,6 @@ private:
 	// start
 	float HitTime = 2.0f;
 
-	// The placement's turn of a plane: its normal by the inverse transpose
-	// of the linear part (one column each for X, Y and Z), its distance
-	// moved by the translation
-	bool Placed = false;
-	dvec3 PlaneAxes[3];
-	dvec3 Translation;
+	// Where the actor's brush stands; none, the level's own
+	const BrushPlanes* Placed = nullptr;
 };

@@ -7,23 +7,11 @@
 // A box takes no node flags, as the original's box check reads none (Engine.dll
 // 0x103f42f0; dx-reverse-info/engine-dll.md, traces): an NF_NotVisBlocking
 // surface stops it as any other, a line's trace alone keeping its flag
-CollisionHitList TraceAABBModel::Trace(UModel* model, const vec3& start, const vec3& end, const vec3& extents, bool actorBrush, const mat4* objectToWorld)
+CollisionHitList TraceAABBModel::Trace(UModel* model, const vec3& start, const vec3& end, const vec3& extents, bool actorBrush, const BrushPlanes* placed)
 {
 	Model = model;
 	ActorBrush = actorBrush;
-	Placed = objectToWorld != nullptr;
-	if (Placed)
-	{
-		const mat4& m = *objectToWorld;
-		dvec3 a0(m.matrix[0], m.matrix[1], m.matrix[2]);
-		dvec3 a1(m.matrix[4], m.matrix[5], m.matrix[6]);
-		dvec3 a2(m.matrix[8], m.matrix[9], m.matrix[10]);
-		double det = dot(a0, cross(a1, a2));
-		PlaneAxes[0] = cross(a1, a2) / det;
-		PlaneAxes[1] = cross(a2, a0) / det;
-		PlaneAxes[2] = cross(a0, a1) / det;
-		Translation = dvec3(m.matrix[12], m.matrix[13], m.matrix[14]);
-	}
+	Placed = placed;
 	// The trace as the original's check is given it, in floats: the start,
 	// the end the caller asked for (the multi-hit check's cut end for an
 	// actor's brush), and the box
@@ -86,23 +74,16 @@ void TraceAABBModel::Walk(int iParent, int iNode, bool outside, CollisionHitList
 		TraceHull(&Model->Nodes[iParent], hits);
 }
 
-dvec4 TraceAABBModel::NodePlane(const BspNode* node) const
-{
-	dvec4 plane((double)node->PlaneX, (double)node->PlaneY, (double)node->PlaneZ, (double)node->PlaneW);
-	if (!Placed)
-		return plane;
-	dvec3 normal = PlaneAxes[0] * plane.x + PlaneAxes[1] * plane.y + PlaneAxes[2] * plane.z;
-	double length = std::sqrt(dot(normal, normal));
-	return dvec4(normal / length, (plane.w + dot(normal, Translation)) / length);
-}
-
 // A node's plane as the walk and the hulls test it, in floats: the level's
-// as its BSP keeps it, a brush's turned into the world
+// as its BSP keeps it, a brush's turned into the world, a scaled one's made a
+// unit's again for the hit's normal
 vec4 TraceAABBModel::WalkPlane(const BspNode* node) const
 {
+	vec4 plane(node->PlaneX, node->PlaneY, node->PlaneZ, node->PlaneW);
 	if (!Placed)
-		return vec4(node->PlaneX, node->PlaneY, node->PlaneZ, node->PlaneW);
-	return vec4(NodePlane(node));
+		return plane;
+	plane = Placed->Plane(plane);
+	return Placed->IsUnit() ? plane : plane / length(plane.xyz());
 }
 
 // A solid leaf's hull (0x103f42f0): its planes, at most 64, each flipped

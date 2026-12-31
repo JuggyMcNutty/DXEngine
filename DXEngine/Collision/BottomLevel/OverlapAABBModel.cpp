@@ -2,6 +2,7 @@
 #include "OverlapAABBModel.h"
 #include "HullBevel.h"
 #include "Packages/Engine/Resources/Level/UModel.h"
+#include "Packages/Engine/Actors/Brush/UBrush.h"
 #include "Math/coords.h"
 #include <cmath>
 #include <cstring>
@@ -16,8 +17,12 @@
 // rotator, as InverseRotation turns them --, each times the scale for a
 // vector and over it for a plane, alike for the stock brushes' MainScale of
 // 1 or -1
-BrushPlanes::BrushPlanes(const vec3& location, const Rotator& rotation, const vec3& scale, const vec3& postScale, const vec3& prePivot) : Location(location), PostScale(postScale), PrePivot(prePivot)
+BrushPlanes::BrushPlanes(UBrush* brush, const vec3& location, const Rotator& rotation) : Location(location), PostScale(brush->PostScale().Scale), PrePivot(brush->PrePivot())
 {
+	const vec3& scale = brush->MainScale().Scale;
+	Unit = std::abs(scale.x) == 1.0f && std::abs(scale.y) == 1.0f && std::abs(scale.z) == 1.0f && PostScale == vec3(1.0f);
+	ToWorld = brush->ToWorldAt(location, rotation);
+	TurnedOrigin = CoreCoords::TransformVector(ToWorld.Origin, ToWorld);
 	Coords turn = Coords::InverseRotation(rotation);
 	XAxis = turn.XAxis / scale;
 	YAxis = turn.YAxis / scale;
@@ -30,17 +35,20 @@ BrushPlanes::BrushPlanes(const vec3& location, const Rotator& rotation, const ve
 // The brush's plane where the brush stands: the normal dotted with each axis
 // and over PostScale along the world's axes, W the place's dot with the new
 // normal less PrePivot's with the old -- the plane the brush's points on it
-// go to. With a MainScale of 1 or -1 and no PostScale it is the original's
-// TransformPlaneByOrtho (Core.dll 0x1011a000) with the owner's ToWorld. The
+// go to. With a MainScale of 1 or -1 and no PostScale it is worked as the
+// original's TransformPlaneByOrtho (Core.dll 0x1011a000) with the owner's
+// ToWorld, whose sums the box walks' own planes share (0x103f4328). The
 // original's checks meet a brush with a PostScale where its points are, as
 // its filing puts them: on DXMP_CMD, where the ortho plane PostScale
 // stretches would fill a box 2,300 units across round DeusExMover10, a bot
 // door scaled to 6 by 80 by 80, the original's lines from within it meet
 // RepairBot2 and the walls beyond and never the door (PostScaleConsole), as
-// the door's own place gives. W in doubles, within a bit of the original's
-// chain of floats.
+// the door's own place gives. A scaled brush's W is in doubles, within a bit
+// of the original's chain of floats.
 vec4 BrushPlanes::Plane(const vec4& p) const
 {
+	if (Unit)
+		return CoreCoords::TransformPlaneByOrtho(p, ToWorld, TurnedOrigin);
 	vec4 world;
 	world.x = (XAxis.y * p.y + XAxis.z * p.z) + p.x * XAxis.x;
 	world.y = (YAxis.y * p.y + YAxis.z * p.z) + p.x * YAxis.x;
@@ -57,6 +65,8 @@ vec4 BrushPlanes::Plane(const vec4& p) const
 // times the turned and mirrored normal along the world's axes
 vec3 BrushPlanes::HitNormal(const vec3& n) const
 {
+	if (Unit)
+		return CoreCoords::TransformVector(n, ToWorld);
 	vec3 turned;
 	turned.x = (TurnX.y * n.y + TurnX.z * n.z) + n.x * TurnX.x;
 	turned.y = (TurnY.y * n.y + TurnY.z * n.z) + n.x * TurnY.x;

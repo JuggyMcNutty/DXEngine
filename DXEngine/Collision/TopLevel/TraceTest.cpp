@@ -345,7 +345,7 @@ static bool MoverLineWalk(UMover* mover, const vec3& start, const vec3& end, boo
 	UModel* brush = mover->Brush();
 	if (!brush || brush->Nodes.empty())
 		return false;
-	BrushPlanes planes(mover->Location(), mover->Rotation(), mover->MainScale().Scale, mover->PostScale().Scale, mover->PrePivot());
+	BrushPlanes planes(mover, mover->Location(), mover->Rotation());
 	Array<BspNode> world = brush->Nodes;
 	for (BspNode& node : world)
 	{
@@ -372,9 +372,9 @@ static bool MoverLineWalk(UMover* mover, const vec3& start, const vec3& end, boo
 // the walk's time of that trace, the plane's normal and the node.
 static bool MoverBoxCheck(UMover* mover, const vec3& start, const vec3& end, const vec3& extents, CollisionHit& hit)
 {
-	mat4 objectToWorld = mover->ToWorldMatrix(mover->Location(), mover->Rotation());
+	BrushPlanes planes(mover, mover->Location(), mover->Rotation());
 	TraceAABBModel tracemodel;
-	CollisionHitList hits = tracemodel.Trace(mover->Brush(), start, end, extents, true, &objectToWorld);
+	CollisionHitList hits = tracemodel.Trace(mover->Brush(), start, end, extents, true, &planes);
 	if (hits.empty())
 		return false;
 	hit = hits.front();

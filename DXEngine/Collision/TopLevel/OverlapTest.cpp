@@ -179,7 +179,7 @@ Array<UActor*> OverlapTester::EncroachingActors(UActor* actor, const vec3& locat
 	ivec3 start, end;
 	CollisionSystem::BoxCells(lo, hi, start, end);
 
-	BrushPlanes planes(location, rotation, brushActor->MainScale().Scale, brushActor->PostScale().Scale, brushActor->PrePivot());
+	BrushPlanes planes(brushActor, location, rotation);
 	Array<UActor*> hits;
 
 	VisitActorsInBox(start, end, [&](UActor* testActor) {
