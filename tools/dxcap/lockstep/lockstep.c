@@ -475,6 +475,10 @@ static Obj __fastcall OnLoadMap(Obj engine, int edx, void* url, void* pending, v
 		Obj c = GObjects[0][i];
 		if (c && !strcmp(ObjName(F(c, 0x24, Obj)), "Class")) F(c, 1160, int) = 0;
 	}
+	// The worlds drawn (DrawWorld 0x10b1cbed), by which a walk picks the nodes
+	// whose boxes it tests
+	HMODULE render = GetModuleHandleA("Render.dll");
+	if (render) F(render, 0x5a700, int) = 0;
 	LevelTick = 0;
 	Draws = 0;
 	InLevelTick = 1;

@@ -40,6 +40,8 @@ void VisibleFrame::Process(const vec3& location, const mat4& worldToView, const 
 	Device = engine->render->Device;
 	FrameCounter = engine->render->FrameCounter++;
 	SceneIndex = FrameCounter - engine->render->SceneFirstFrame;
+	if (portalDepth == 0)
+		engine->render->WorldCounter++;
 	MirrorFlag = mirrorFlag;
 	PortalDepth = portalDepth;
 	DeusExOrder = true;
@@ -59,13 +61,13 @@ void VisibleFrame::Process(const vec3& location, const mat4& worldToView, const 
 	// One grid row per row of the image: finer only costs, coarser could lose
 	// what shows through a one-pixel gap. A portal's frame is the same size,
 	// so the spans it inherits are in the same grid.
+	ViewZone = viewZone >= 0 ? viewZone : FindZoneAt(location);
 	Clipper.SetViewportSize(Frame.X, Frame.Y);
-	Clipper.Setup(Frame.Projection * Frame.WorldToView * Frame.ObjectToWorld, portalSpans, portalPlane);
+	Clipper.Setup(Frame.Projection * Frame.WorldToView * Frame.ObjectToWorld, portalSpans, portalPlane, ViewZone);
 	Clipper.SetView(location, Frame.WorldToView, FrustumTanX);
 
 	ViewLocation = vec4(location, 1.0f);
 	PortalPlane = portalPlane;
-	ViewZone = viewZone >= 0 ? viewZone : FindZoneAt(location);
 	SeenZoneMask = 0;
 	ViewRotation = viewRotation;
 
@@ -90,6 +92,8 @@ void VisibleFrame::Process(const vec3& location, const mat4& worldToView, const 
 	Cuts.clear();
 	FragmentStack.clear();
 	ViewToWorld = mat3::inverse(mat3(Frame.WorldToView));
+	for (int i = 0; i < 4; i++)
+		ViewCorners[i] = ViewToWorld * vec3(i & 1 ? FrustumTanX : -FrustumTanX, i & 2 ? FrustumTanY : -FrustumTanY, 1.0f);
 
 	// Before the BSP walk: the clipper's spans fill as surfaces draw, so a
 	// test after it would cull everything; here it clips items to the view
@@ -785,7 +789,7 @@ void VisibleFrame::TestFragment(int index)
 				x0 = std::max(x0, x);
 		}
 		if (told)
-			Lockstep::DrawnLine(" " + std::to_string(y) + ": " + std::to_string(x0) + " to " + std::to_string(x1) + ", free" + Clipper.FreeSpans(y));
+			Lockstep::DrawnLine(" " + std::to_string(y) + ": " + std::to_string(x0) + " to " + std::to_string(x1) + ", free" + Clipper.FreeText(y));
 		if (x0 < x1 && Clipper.IsVisible((int16_t)y, (int16_t)x0, (int16_t)x1))
 		{
 			proxy.Actor->LastRenderTime() = Now;
@@ -797,11 +801,9 @@ void VisibleFrame::TestFragment(int index)
 void VisibleFrame::TestLeafFragments(size_t first, size_t count, bool outside, int zone)
 {
 	// Pieces that come to a leaf inside solid are not drawn, nor are those
-	// in a zone no visible portal has led to yet: the original tests each
-	// piece against its zone's own span buffer, which such a zone lacks.
-	// A view from outside every zone, zone 0's, has the one buffer for them
-	// all: the original masks each zone's number by the view's (0x10b173d0).
-	if (!outside || !ZoneSeen(zone))
+	// in a zone no visible portal has led to yet, or one all filled: each is
+	// tested against its zone's own spans (0x10b173d0).
+	if (!outside || !ChooseZone(zone))
 	{
 		for (size_t i = 0; Lockstep::On && i < count; i++)
 		{
@@ -815,9 +817,21 @@ void VisibleFrame::TestLeafFragments(size_t first, size_t count, bool outside, i
 		TestFragment(FragmentStack[first + i]);
 }
 
-bool VisibleFrame::ZoneSeen(int zone) const
+// The grid of what is seen in a zone, false with nothing of it left to show.
+// A view from outside every zone, zone 0's, has the one for them all: the
+// original masks each zone's number by the view's (0x10b173d0).
+bool VisibleFrame::ChooseZone(int zone)
 {
-	return ViewZone == 0 || (zone >= 0 && (size_t)zone < ZoneSeenFrame.size() && ZoneSeenFrame[zone] == FrameCounter);
+	return Clipper.ChooseZone(ViewZone == 0 ? 0 : zone);
+}
+
+// A surface drawn that leaves nothing of its zone to show has the walk pass
+// over the subtrees that hold no other zone seen (0x10b173d0), until another
+// portal shows it again
+void VisibleFrame::DropFilledZone(int zone)
+{
+	if (!ChooseZone(zone))
+		SeenZoneMask &= ~(1ULL << (zone & 63));
 }
 
 void VisibleFrame::MarkZoneSeen(int zone)
@@ -1005,13 +1019,26 @@ void VisibleFrame::ProcessNode(int nodeIndex, size_t fragFirst, size_t fragCount
 	// Skip node if its AABB is not visible -- and what came down into its
 	// space with it, as the original drops it. A filed node has none. Its
 	// rectangle worked out ahead, where it was (WalkAhead), its test here.
+	// One whose box hid when last tested is tested; any other in one world
+	// drawn of 16, by its index, and taken as showing in the rest, as the
+	// original's (0x10b17b0d): the walk goes on into some that are hidden,
+	// and an actor there may count as drawn.
 	bool levelNode = nodeIndex < levelNodes;
-	if (node->RenderBound != -1)
+	uint8_t* flags = levelNode ? &model->Nodes[nodeIndex].NodeFlags : nullptr;
+	if (node->RenderBound != -1 && flags && !(*flags & NF_BoxOccluded) && ((nodeIndex ^ engine->render->WorldCounter) & 15) != 0)
+	{
+		AheadUsed->Visited(nodeIndex, true);
+	}
+	else if (node->RenderBound != -1)
 	{
 		const BspClipper::BoxRect* box = levelNode ? AheadUsed->Box(nodeIndex) : nullptr;
-		bool visible = box ? Clipper.TestBox(*box) : Clipper.IsAABBVisible(model->Bounds[node->RenderBound]);
+		uint64_t zones = ViewZone == 0 ? ~0ull : node->ZoneMask & SeenZoneMask;
+		bool visible = box ? Clipper.TestBox(*box, zones) : Clipper.IsAABBVisible(model->Bounds[node->RenderBound], zones);
 		if (levelNode)
+		{
 			AheadUsed->Visited(nodeIndex, visible);
+			*flags = visible ? *flags & ~NF_BoxOccluded : *flags | NF_BoxOccluded;
+		}
 		if (!visible)
 			return;
 	}
@@ -1091,6 +1118,21 @@ void VisibleFrame::ProcessNode(int nodeIndex, size_t fragFirst, size_t fragCount
 	}
 	FragmentStack.resize(nearFirst);
 
+	// The zones left to show asked again, the near side drawn; and nothing of
+	// the plane or beyond it shows where all four corners of the view look
+	// away from it (0x10b173d0)
+	bool looksAway = true;
+	for (const vec3& corner : ViewCorners)
+	{
+		float along = dot(corner, plane.xyz());
+		looksAway = looksAway && (swapFrontAndBack ? along < 0.0f : along > 0.0f);
+	}
+	if (looksAway || (ViewZone != 0 && (node->ZoneMask & SeenZoneMask) == 0))
+	{
+		FragmentStack.resize(base);
+		return;
+	}
+
 	// Draw surfaces on this plane: the level's own, then a mover's polygon
 	// filed in it, which hangs at the chain's end
 	int poly = nodeIndex;
@@ -1139,9 +1181,6 @@ void VisibleFrame::ProcessFiledSurface(int index, bool behind)
 	if (node.NumVertices < 3 || node.Surf < 0)
 		return;
 	const BspSurface& surface = collision.LineSurface(node.Surf);
-	// As one of the level's own (ProcessNodeSurface)
-	if (!ZoneSeen(behind ? node.Zone0 : node.Zone1))
-		return;
 	UMover* mover = UObject::TryCast<UMover>(surface.BrushActor);
 	if (!mover || mover->bDeleteMe() || !mover->Brush())
 		return;
@@ -1156,7 +1195,11 @@ void VisibleFrame::ProcessFiledSurface(int index, bool behind)
 		visactor.Process(this, mover);
 	}
 
+	// As one of the level's own (ProcessNodeSurface)
+	int zone = behind ? node.Zone0 : node.Zone1;
 	uint32_t PolyFlags = surface.PolyFlags;
+	if (!ChooseZone(zone) || (ViewZone == 0 && (PolyFlags & PF_Portal)))
+		return;
 	if (!(PolyFlags & (PF_TwoSided | PF_Portal)) && behind)
 		return;
 	if (surface.Material)
@@ -1181,17 +1224,29 @@ void VisibleFrame::ProcessFiledSurface(int index, bool behind)
 			size_t before = portal.Spans.size();
 			Clipper.CheckPortal(points, numverts, portal.Spans);
 			if (portal.Spans.size() != before)
-				portal.MirrorZone = behind ? node.Zone0 : node.Zone1;
+				portal.MirrorZone = zone;
+			DropFilledZone(zone);
 			return;
 		}
 	}
 
-	bool occludes = (PolyFlags & PF_NoOcclude) == 0 || ((PolyFlags & PF_Mirrored) && PortalDepth < engine->render->MaxFrameDepth);
-	if (!Clipper.CheckSurface(points, numverts, occludes))
-		return;
-
 	if (PolyFlags & PF_Portal)
+	{
+		ZoneSpans.clear();
+		if (FillsSpans(PolyFlags))
+			Clipper.CheckPortal(points, numverts, ZoneSpans);
+		else
+			ZoneSpans = Clipper.ProjectPortal(points, numverts);
+		if (ZoneSpans.empty())
+			return;
 		MarkPortalSeen(node, behind);
+	}
+	else if (!Clipper.CheckSurface(points, numverts, FillsSpans(PolyFlags)))
+	{
+		return;
+	}
+	if (!(PolyFlags & PF_Invisible))
+		DropFilledZone(zone);
 
 	// The decals on its surface that show on this fragment, counted as drawn
 	// (VisibleDecal::StampDecals)
@@ -1201,8 +1256,18 @@ void VisibleFrame::ProcessFiledSurface(int index, bool behind)
 		VisibleDecal::StampDecals(this, *decals, base, normal, mover, points, numverts);
 }
 
-// A portal some of which shows, from a zone seen, has the zone beyond it seen:
-// its render time is what stasis and the AI events read for actors there.
+// Whether a surface takes what it shows through from its zone's spans, as the
+// original's (0x10b173d0): an opaque one, a mirror, and an invisible zone
+// portal, whose zone ends at it
+bool VisibleFrame::FillsSpans(uint32_t polyFlags)
+{
+	return (polyFlags & PF_NoOcclude) == 0 || (polyFlags & PF_Mirrored) ||
+		(polyFlags & (PF_Portal | PF_Invisible)) == (PF_Portal | PF_Invisible);
+}
+
+// A portal some of which shows, from a zone seen, has the zone beyond it seen
+// through what shows (ZoneSpans): its render time is what stasis and the AI
+// events read for actors there.
 void VisibleFrame::MarkPortalSeen(const BspNode& node, bool behind)
 {
 	auto& zones = engine->Level->Model->Zones;
@@ -1210,6 +1275,7 @@ void VisibleFrame::MarkPortalSeen(const BspNode& node, bool behind)
 	if ((size_t)zone < zones.size())
 		zones[zone].LastRenderTime = engine->LevelInfo->TimeSeconds();
 	MarkZoneSeen(zone);
+	Clipper.GiveSpans(zone, ZoneSpans);
 }
 
 void VisibleFrame::ProcessNodeSurface(BspNode* node, bool front)
@@ -1248,8 +1314,19 @@ void VisibleFrame::ProcessNodeSurface(BspNode* node, bool front)
 
 	// A surface seen from a zone not seen itself has no spans to show in, and
 	// from outside every zone a zone portal is passed over (0x10b17fdc)
-	if (!ZoneSeen(front ? node->Zone0 : node->Zone1) || (ViewZone == 0 && (PolyFlags & PF_Portal)))
+	int nearZone = front ? node->Zone0 : node->Zone1;
+	if (!ChooseZone(nearZone) || (ViewZone == 0 && (PolyFlags & PF_Portal)))
 		return;
+	// The grid drops a zone it leaves nothing of once the surface is drawn,
+	// a sky's, a warp zone's and a mirror's among them; an invisible one's
+	// return comes before it, as the original's
+	struct ZoneEnd
+	{
+		VisibleFrame* frame;
+		int zone;
+		bool drawn = false;
+		~ZoneEnd() { if (drawn) frame->DropFilledZone(zone); }
+	} zoneEnd{ this, nearZone };
 
 	// A one-sided surface seen from behind is passed over first, a sky, a
 	// warp zone and a mirror among them, by the surface's own flags: the
@@ -1341,6 +1418,7 @@ void VisibleFrame::ProcessNodeSurface(BspNode* node, bool front)
 						portal.Spans.swap(SkySpans);
 						Portals.push_back(std::move(portal));
 					}
+					zoneEnd.drawn = true;
 				}
 				return;
 			}
@@ -1369,6 +1447,7 @@ void VisibleFrame::ProcessNodeSurface(BspNode* node, bool front)
 				{
 					gatherPoints();
 					Array<PortalSpan> spans = Clipper.CheckPortal(points, numverts);
+					zoneEnd.drawn = !spans.empty();
 					if (!spans.empty())
 					{
 						for (auto& p : Portals)
@@ -1408,6 +1487,7 @@ void VisibleFrame::ProcessNodeSurface(BspNode* node, bool front)
 			{
 				gatherPoints();
 				Array<PortalSpan> spans = Clipper.CheckPortal(points, numverts);
+				zoneEnd.drawn = !spans.empty();
 				if (!spans.empty())
 				{
 					// One frame for the mirrors of one plane seen from one
@@ -1441,8 +1521,20 @@ void VisibleFrame::ProcessNodeSurface(BspNode* node, bool front)
 
 	// Its rows worked out ahead, where they were (WalkAhead), else here from
 	// its points
-	bool solid = (PolyFlags & PF_NoOcclude) == 0;
-	if (const BspClipper::PolygonRows* rows = AheadUsed->Polygon((int)(node - model->Nodes.data())))
+	bool solid = FillsSpans(PolyFlags);
+	if (PolyFlags & PF_Portal)
+	{
+		ZoneSpans.clear();
+		gatherPoints();
+		if (solid)
+			Clipper.CheckPortal(points, numverts, ZoneSpans);
+		else
+			ZoneSpans = Clipper.ProjectPortal(points, numverts);
+		if (ZoneSpans.empty())
+			return;
+		MarkPortalSeen(*node, front);
+	}
+	else if (const BspClipper::PolygonRows* rows = AheadUsed->Polygon((int)(node - model->Nodes.data())))
 	{
 		if (!Clipper.CheckSurface(*rows, numverts, solid))
 			return;
@@ -1453,9 +1545,6 @@ void VisibleFrame::ProcessNodeSurface(BspNode* node, bool front)
 		if (!Clipper.CheckSurface(points, numverts, solid))
 			return;
 	}
-
-	if (PolyFlags & PF_Portal)
-		MarkPortalSeen(*node, front);
 
 	// Its decals that ClipDecal leaves some of on it, counted as drawn, an
 	// invisible surface's too, as the original's draw lists keep one: a
@@ -1471,6 +1560,7 @@ void VisibleFrame::ProcessNodeSurface(BspNode* node, bool front)
 
 	if (PolyFlags & PF_Invisible)
 		return;
+	zoneEnd.drawn = true;
 
 	if ((PolyFlags & (PF_Translucent | PF_Modulated)) == 0 && (PolyFlags & PF_Occlude) != PF_Occlude)
 	{

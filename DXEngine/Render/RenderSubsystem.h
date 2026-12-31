@@ -119,6 +119,7 @@ public:
 
 	int TextureFrameCounter = 0;
 	int FrameCounter = 0;
+	int WorldCounter = 0;      // the worlds drawn, a scene's every frame one's: which nodes' boxes a walk tests (VisibleFrame::ProcessNode)
 	int SceneFirstFrame = 0;   // the main view's FrameCounter: a frame's place in the scene counts from it
 
 	// The threads a scene's meshes are worked out on ahead of their draws

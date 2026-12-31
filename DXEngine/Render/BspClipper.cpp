@@ -20,9 +20,6 @@ int16_t BspClipper::PixelFloor(float v, int limit)
 	return (int16_t)PixelClamp(v, (float)limit);
 }
 
-// The rows made by the first Setup or SetViewportSize, at the frame's size:
-// a portal's frame, made anew each time it is drawn, made its 4K grid's
-// 2,160 rows first, then gave the most of them up
 BspClipper::BspClipper()
 {
 }
@@ -53,20 +50,21 @@ void BspClipper::SetViewportSize(int width, int height)
 {
 	ViewportWidth = std::clamp(width, 1, (int)MaxWidth);
 	ViewportHeight = std::clamp(height, 1, (int)MaxHeight);
-	if ((int)Rows.size() != ViewportHeight)
-	{
-		Rows.resize(ViewportHeight);
-		Overflow.resize(ViewportHeight);
-	}
 }
 
 ClipSpan* BspClipper::RowSpans(int y, size_t& count)
 {
-	ClipRow& row = Rows[y];
+	if (y < Grid->Top || y >= Grid->Bottom)
+	{
+		static ClipSpan filled = { (int16_t)0x8000, (int16_t)0x7fff };
+		count = 1;
+		return &filled;
+	}
+	ClipRow& row = Grid->Rows[y];
 	if (row.Count == ClipRow::Spilled)
 	{
-		count = Overflow[y].size();
-		return Overflow[y].data();
+		count = Grid->Overflow[y].size();
+		return Grid->Overflow[y].data();
 	}
 	count = row.Count;
 	return row.Spans;
@@ -74,15 +72,16 @@ ClipSpan* BspClipper::RowSpans(int y, size_t& count)
 
 void BspClipper::RowInsert(int y, size_t pos, ClipSpan span)
 {
-	ClipRow& row = Rows[y];
+	Grid->Free++;
+	ClipRow& row = Grid->Rows[y];
 	if (row.Count == ClipRow::Spilled)
 	{
-		Overflow[y].insert(Overflow[y].begin() + pos, span);
+		Grid->Overflow[y].insert(Grid->Overflow[y].begin() + pos, span);
 		return;
 	}
 	if (row.Count == ClipRow::InlineSpans)
 	{
-		Array<ClipSpan>& spilled = Overflow[y];
+		Array<ClipSpan>& spilled = Grid->Overflow[y];
 		spilled.assign(row.Spans, row.Spans + row.Count);
 		spilled.insert(spilled.begin() + pos, span);
 		row.Count = ClipRow::Spilled;
@@ -96,10 +95,11 @@ void BspClipper::RowInsert(int y, size_t pos, ClipSpan span)
 
 void BspClipper::RowErase(int y, size_t pos)
 {
-	ClipRow& row = Rows[y];
+	Grid->Free--;
+	ClipRow& row = Grid->Rows[y];
 	if (row.Count == ClipRow::Spilled)
 	{
-		Overflow[y].erase(Overflow[y].begin() + pos);
+		Grid->Overflow[y].erase(Grid->Overflow[y].begin() + pos);
 		return;
 	}
 	for (size_t i = pos + 1; i < row.Count; i++)
@@ -107,19 +107,123 @@ void BspClipper::RowErase(int y, size_t pos)
 	row.Count--;
 }
 
-void BspClipper::Setup(const mat4& world_to_projection, const Array<PortalSpan>& portalSpans, const vec4& portalPlane)
+bool BspClipper::ChooseZone(int zone)
+{
+	zone &= MaxZones - 1;
+	if (!(UsedZones & (1ull << zone)))
+		return false;
+	Grid = Zones[zone].get();
+	return Grid->Free > 0;
+}
+
+void BspClipper::GiveSpans(int zone, const Array<PortalSpan>& spans)
+{
+	if (spans.empty())
+		return;
+	zone &= MaxZones - 1;
+	std::unique_ptr<ZoneGrid>& grid = Zones[zone];
+	if (!grid)
+		grid = std::make_unique<ZoneGrid>();
+	Grid = grid.get();
+	if ((int)Grid->Rows.size() != ViewportHeight)
+	{
+		Grid->Rows.resize(ViewportHeight);
+		Grid->Overflow.resize(ViewportHeight);
+	}
+	int top = INT_MAX, bottom = INT_MIN;
+	for (const PortalSpan& span : spans)
+	{
+		top = std::min(top, (int)span.y);
+		bottom = std::max(bottom, (int)span.y + 1);
+	}
+	if (!(UsedZones & (1ull << zone)))
+	{
+		UsedZones |= 1ull << zone;
+		Grid->Free = 0;
+		Grid->Top = Grid->Bottom = top;
+	}
+	// The rows not made so far, wholly filled
+	auto fill = [&](int from, int to)
+	{
+		for (int y = from; y < to; y++)
+		{
+			Grid->Rows[y].Count = 1;
+			Grid->Rows[y].Spans[0] = { (int16_t)0x8000, (int16_t)0x7fff };
+		}
+	};
+	if (top < Grid->Top)
+	{
+		fill(top, Grid->Top);
+		Grid->Top = top;
+	}
+	if (bottom > Grid->Bottom)
+	{
+		fill(Grid->Bottom, bottom);
+		Grid->Bottom = bottom;
+	}
+	for (const PortalSpan& span : spans)
+		FreeSpan(span.y, span.x0, span.x1);
+}
+
+// A row's pixels from x0 to x1 left to show again: what fills them cut away
+void BspClipper::FreeSpan(int y, int16_t x0, int16_t x1)
+{
+	if (x0 >= x1)
+		return;
+	size_t count;
+	ClipSpan* line = RowSpans(y, count);
+	for (size_t pos = 0; pos < count && line[pos].x0 < x1;)
+	{
+		ClipSpan& span = line[pos];
+		if (span.x1 <= x0)
+		{
+			pos++;
+			continue;
+		}
+		bool left = span.x0 < x0, right = span.x1 > x1;
+		if (left && right)
+		{
+			ClipSpan rest = { x1, span.x1 };
+			span.x1 = x0;
+			RowInsert(y, pos + 1, rest);
+			return;
+		}
+		if (right)
+		{
+			span.x0 = x1;
+			return;
+		}
+		if (left)
+		{
+			span.x1 = x0;
+			pos++;
+			continue;
+		}
+		RowErase(y, pos);
+		line = RowSpans(y, count);
+	}
+}
+
+void BspClipper::Setup(const mat4& world_to_projection, const Array<PortalSpan>& portalSpans, const vec4& portalPlane, int viewZone)
 {
 	WorldToProjection = world_to_projection;
 	PortalPlane = portalPlane;
 
-	if ((int)Rows.size() != ViewportHeight)
+	viewZone &= MaxZones - 1;
+	UsedZones = 1ull << viewZone;
+	if (!Zones[viewZone])
+		Zones[viewZone] = std::make_unique<ZoneGrid>();
+	Grid = Zones[viewZone].get();
+	if ((int)Grid->Rows.size() != ViewportHeight)
 	{
-		Rows.resize(ViewportHeight);
-		Overflow.resize(ViewportHeight);
+		Grid->Rows.resize(ViewportHeight);
+		Grid->Overflow.resize(ViewportHeight);
 	}
+	Grid->Top = 0;
+	Grid->Bottom = Grid->Free = ViewportHeight;
 	ClipSpan left = { (int16_t)0x8000, 0 };
 	ClipSpan right = { (int16_t)ViewportWidth, (int16_t)0x7fff };
-	for (ClipRow& row : Rows)
+	for (ClipRow& row : Grid->Rows)
 	{
 		row.Count = 2;
 		row.Spans[0] = left;
@@ -470,15 +574,15 @@ bool BspClipper::DrawFan(const vec3* vertices, uint32_t count, bool solid)
 	return result;
 }
 
-bool BspClipper::IsAABBVisible(const BBox& bbox)
+bool BspClipper::IsAABBVisible(const BBox& bbox, uint64_t zones)
 {
 	// STAT OCCLUSION's: tested and timed, as the original's BoundVisible
 	// counts and clocks each box (Render.dll 0x10b1631e-0x10b17049)
 	StatClock clock(Stats.BoxTime, Timed);
-	return TestBox(ProjectBox(bbox));
+	return TestBox(ProjectBox(bbox), zones);
 }
 
-bool BspClipper::TestBox(const BoxRect& rect)
+bool BspClipper::TestBox(const BoxRect& rect, uint64_t zones)
 {
 	Stats.Boxes++;
 	switch (rect.Kind)
@@ -494,17 +598,28 @@ bool BspClipper::TestBox(const BoxRect& rect)
 		return false;
 	case BoxRect::EyeIn:
 		// The eye in it or at it, the original's box the eye is in
-		// (0x10b16542)
+		// (0x10b16542): the whole frame's rectangle
 		Stats.BoxIns++;
-		return true;
+		break;
 	default:
 		break;
 	}
 
+	for (uint64_t left = zones & UsedZones; left; left &= left - 1)
+	{
+		if (ChooseZone(std::countr_zero(left)) && BoxShows(rect))
+			return true;
+	}
+	Stats.BoxHidden++;
+	return false;
+}
+
+bool BspClipper::BoxShows(const BoxRect& rect)
+{
 	// A rectangle of no row, or whose every row the spans fill, is hidden,
 	// as the original's spans hide a box (FSpanBuffer::BoxIsVisible
 	// 0x10b21a20); one no pixel across shows where a span left holds it
-	for (int y = rect.TopY; y < rect.BottomY; y++)
+	for (int y = std::max<int>(rect.TopY, Grid->Top); y < std::min<int>(rect.BottomY, Grid->Bottom); y++)
 	{
 		size_t count;
 		const ClipSpan* line = RowSpans(y, count);
@@ -514,7 +629,6 @@ bool BspClipper::TestBox(const BoxRect& rect)
 				return true;
 		}
 	}
-	Stats.BoxHidden++;
 	return false;
 }
 
@@ -603,7 +717,7 @@ BspClipper::BoxRect BspClipper::ProjectBox(const BBox& bbox) const
 	return rect;
 }
 
-std::string BspClipper::FreeSpans(int y)
+std::string BspClipper::FreeText(int y)
 {
 	std::string text;
 	size_t count;

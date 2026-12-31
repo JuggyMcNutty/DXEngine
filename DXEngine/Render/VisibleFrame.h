@@ -187,13 +187,17 @@ public:
 	Array<int> NearFragments;
 	Array<int> ZoneSeenFrame;
 	mat3 ViewToWorld;
+	vec3 ViewCorners[4]; // the view's four corners' directions in the world
 	float FrustumTanX = 1.0f;       // the frame's half width and height over the depth
 	float FrustumTanY = 1.0f;
 	float Now = 0.0f;
 	void ProcessNodeSurface(BspNode* node, bool front);
 	void ProcessFiledSurface(int index, bool behind);
 	void MarkPortalSeen(const BspNode& node, bool behind);
-	bool ZoneSeen(int zone) const;
+	bool ChooseZone(int zone);
+	void DropFilledZone(int zone);
+	static bool FillsSpans(uint32_t polyFlags);
+	Array<PortalSpan> ZoneSpans; // what shows of the zone portal in hand
 	void ProcessRenderIterators();
 	void ProcessMoverMirrors();
 	void SortTranslucent();

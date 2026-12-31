@@ -10,6 +10,7 @@
 #include "Packages/Engine/Actors/UActor.h"
 #include "Packages/Engine/Resources/Level/ULevel.h"
 #include "Packages/Engine/Resources/Level/UModel.h"
+#include "Render/RenderSubsystem.h"
 #include "RenderDevice/RenderDevice.h"
 #include "Utils/Random.h"
 #include "VM/Frame.h"
@@ -247,6 +248,8 @@ void Lockstep::MapLoad()
 		if (UClass* cls = dynamic_cast<UClass*>(object))
 			cls->ClassUnique = 0;
 	}
+	if (engine->render)
+		engine->render->WorldCounter = 0;
 	SetRandomState(Hash("load"));
 	SetDrawRandomState(Hash("render"));
 	LevelTick = 0;

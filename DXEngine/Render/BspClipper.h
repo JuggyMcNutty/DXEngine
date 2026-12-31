@@ -2,6 +2,7 @@
 
 #include "Math/vec.h"
 #include "Math/FrustumPlanes.h"
+#include <memory>
 
 class BBox;
 class StatClock;
@@ -40,7 +41,20 @@ public:
 	void SetViewportSize(int width, int height);
 	enum { MaxWidth = 16384, MaxHeight = 16384 };
 
-	void Setup(const mat4& world_to_projection, const Array<PortalSpan>& portalSpans, const vec4& portalPlane);
+	// The view's zone's spans the frame's, or its portal's; every other
+	// zone's none
+	void Setup(const mat4& world_to_projection, const Array<PortalSpan>& portalSpans, const vec4& portalPlane, int viewZone);
+
+	// Each zone has a grid of its own, as the original's OccludeBsp keeps a
+	// span buffer for each of the 64 (Render.dll 0x10b173d0): a surface and
+	// an actor's proxy show through the spans of the zone they are seen in,
+	// and a zone portal gives what shows of it to the zone beyond
+	// (GiveSpans). What tests or fills the grid does the zone's chosen
+	// last; false where nothing of that zone is left to show.
+	enum { MaxZones = 64 };
+	bool ChooseZone(int zone);
+	// Spans given to a zone, a union with those it has (FSpanBuffer::MergeWith)
+	void GiveSpans(int zone, const Array<PortalSpan>& spans);
 
 	// The view a polygon is clipped and projected by (ProjectPolygon), after
 	// the frame's size: where it is seen from, its axes, x across, y down and
@@ -90,7 +104,7 @@ public:
 
 	// A box's rectangle, each side the pixel it falls in, the right and the
 	// bottom left out, as the original's BoundVisible makes it.
-	bool IsAABBVisible(const BBox& bbox);
+	bool IsAABBVisible(const BBox& bbox, uint64_t zones = ~0ull);
 
 	// The rectangle worked out from the view alone (ProjectBox), as the
 	// polygons' rows are, then tested against the grid (TestBox), counted
@@ -105,13 +119,14 @@ public:
 		int16_t X1 = 0;
 	};
 	BoxRect ProjectBox(const BBox& bbox) const;
-	bool TestBox(const BoxRect& rect);
+	// Through any of the zones whose bits are set
+	bool TestBox(const BoxRect& rect, uint64_t zones);
 
 	// Whether any of the row's pixels from x0 to x1 shows through the spans,
 	// with nothing filled or counted: the occlusion proxies' test, and a box's
 	bool IsVisible(int16_t y, int16_t x0, int16_t x1);
 	// What the spans leave free of a row, for the harness (Lockstep::DrawnLine)
-	std::string FreeSpans(int y);
+	std::string FreeText(int y);
 
 	Array<PortalSpan> CheckPortal(const vec3* vertices, uint32_t count);
 	// The same spans appended to spans, the polygon's from its points or its
@@ -120,8 +135,8 @@ public:
 	void CheckPortal(const PolygonRows& rows, uint32_t count, Array<PortalSpan>& spans);
 
 	// What of a polygon shows through the spans left, with nothing filled: a
-	// mover's mirror, which is no part of the BSP walk (VisibleFrame::
-	// ProcessMoverMirrors).
+	// mover's mirror the tracker does not file (VisibleFrame::
+	// ProcessMoverMirrors), and a zone portal that hides nothing.
 	Array<PortalSpan> ProjectPortal(const vec3* vertices, uint32_t count);
 
 	int numDrawSpans;
@@ -195,8 +210,20 @@ private:
 	void RowInsert(int y, size_t pos, ClipSpan span);
 	void RowErase(int y, size_t pos);
 
-	Array<ClipRow> Rows;
-	Array<Array<ClipSpan>> Overflow;
+	// A zone's grid: its rows from Top to Bottom made, any other wholly
+	// filled; Free the runs left to show in all of them
+	struct ZoneGrid
+	{
+		Array<ClipRow> Rows;
+		Array<Array<ClipSpan>> Overflow;
+		int Top = 0, Bottom = 0;
+		int Free = 0;
+	};
+	bool BoxShows(const BoxRect& rect);
+	void FreeSpan(int y, int16_t x0, int16_t x1);
+	std::unique_ptr<ZoneGrid> Zones[MaxZones];
+	uint64_t UsedZones = 0; // those given spans this frame
+	ZoneGrid* Grid = nullptr;
 	mat4 WorldToProjection;
 	vec4 PortalPlane = vec4(0.0f);
 
