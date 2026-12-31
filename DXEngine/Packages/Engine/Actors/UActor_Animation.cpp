@@ -71,6 +71,33 @@ NameString UActor::GetAnimGroup(const NameString& sequence)
 // bAnimNotify   - true if animation notify events should be fired when animating
 // bAnimFinished - true if AnimLast was reached and there's no looping
 
+// A sequence's rates and ends as the original works them out (execPlayAnim,
+// Engine.dll 0x103e0160), at the x87's precision (X87), each stored a float:
+// a script's rate a frame of it, its last frame, and the rate that tweens a
+// frame over a time
+static float RateOver(float rate, const MeshAnimSeq* seq)
+{
+	return (float)X87::Round(X87::Round((double)rate * seq->Rate) / seq->NumFrames);
+}
+
+static float LastFrame(int frames)
+{
+	return (float)X87::Round(1.0 - X87::Round(1.0 / frames));
+}
+
+static float TweenOver(int frames, double time)
+{
+	return (float)X87::Round(1.0 / X87::Round(frames * time));
+}
+
+// A velocity-scaled rate, under 0, at the actor's speed
+static double SpeedRate(float rate, const vec3& velocity)
+{
+	auto R = X87::Round;
+	double speed = R(std::sqrt(R(R(R((double)velocity.x * velocity.x) + R((double)velocity.y * velocity.y)) + R((double)velocity.z * velocity.z))));
+	return -R(speed * rate);
+}
+
 // The tween into a sequence, as the original's execPlayAnim (Engine.dll
 // 0x103e0160) and execLoopAnim (0x103e05e0) set it after the sequence's rate
 // and last frame. A one-frame sequence tweens its whole frame over the time
@@ -93,7 +120,7 @@ void UActor::TweenIntoAnim(const MeshAnimSeq* seq, float tweenTime, float noTwee
 	}
 	else if (tweenTime > 0.0f)
 	{
-		TweenRate() = 1.0f / (seq->NumFrames * tweenTime);
+		TweenRate() = TweenOver(seq->NumFrames, tweenTime);
 		AnimFrame() = -1.0f / seq->NumFrames;
 	}
 	else if (tweenTime == -1.0f)
@@ -102,9 +129,9 @@ void UActor::TweenIntoAnim(const MeshAnimSeq* seq, float tweenTime, float noTwee
 		if (OldAnimRate() > 0.0f)
 			TweenRate() = OldAnimRate();
 		else if (OldAnimRate() == 0.0f)
-			TweenRate() = 1.0f / (seq->NumFrames * 0.025f);
+			TweenRate() = TweenOver(seq->NumFrames, 0.025);
 		else
-			TweenRate() = std::max(length(Velocity()) * -OldAnimRate(), AnimRate() * 0.5f);
+			TweenRate() = (float)std::max(SpeedRate(OldAnimRate(), Velocity()), AnimRate() * 0.5);
 	}
 	else
 	{
@@ -136,8 +163,8 @@ void UActor::PlayAnim(const NameString& sequence, float rate, float tweenTime)
 	if (AnimSequence().IsNone())
 		tweenTime = 0.0f;
 	AnimSequence() = sequence;
-	AnimRate() = rate * seq->Rate / seq->NumFrames;
-	AnimLast() = 1.0f - 1.0f / seq->NumFrames;
+	AnimRate() = RateOver(rate, seq);
+	AnimLast() = LastFrame(seq->NumFrames);
 	bAnimFinished() = false;
 	bAnimLoop() = false;
 	bAnimNotify() = !seq->Notifys.empty();
@@ -217,8 +244,8 @@ void UActor::PlayBlendAnim(const NameString& sequenceName, float rate, float twe
 	if (BlendAnimSequence()[blendSlot].IsNone())
 		tweenTime = 0.0f;
 	BlendAnimSequence()[blendSlot] = sequenceName;
-	BlendAnimRate()[blendSlot] = rate * sequence->Rate / numFrames;
-	BlendAnimLast()[blendSlot] = 1.0f - 1.0f / numFrames;
+	BlendAnimRate()[blendSlot] = RateOver(rate, sequence);
+	BlendAnimLast()[blendSlot] = LastFrame(numFrames);
 
 	if (BlendAnimLast()[blendSlot] == 0.0f)
 	{
@@ -230,7 +257,7 @@ void UActor::PlayBlendAnim(const NameString& sequenceName, float rate, float twe
 	}
 	else if (tweenTime > 0.0f)
 	{
-		BlendTweenRate()[blendSlot] = 1.0f / (numFrames * tweenTime);
+		BlendTweenRate()[blendSlot] = TweenOver(numFrames, tweenTime);
 		BlendAnimFrame()[blendSlot] = -1.0f / numFrames;
 	}
 	else if (tweenTime == -1.0f)
@@ -240,9 +267,9 @@ void UActor::PlayBlendAnim(const NameString& sequenceName, float rate, float twe
 		if (oldRate > 0.0f)
 			BlendTweenRate()[blendSlot] = oldRate;
 		else if (oldRate == 0.0f)
-			BlendTweenRate()[blendSlot] = 1.0f / (numFrames * 0.025f);
+			BlendTweenRate()[blendSlot] = TweenOver(numFrames, 0.025);
 		else
-			BlendTweenRate()[blendSlot] = std::max(length(Velocity()) * -oldRate, BlendAnimRate()[blendSlot] * 0.5f);
+			BlendTweenRate()[blendSlot] = (float)std::max(SpeedRate(oldRate, Velocity()), BlendAnimRate()[blendSlot] * 0.5);
 	}
 	else
 	{
@@ -294,7 +321,7 @@ void UActor::TweenBlendAnim(const NameString& sequenceName, float time, int blen
 	OldBlendAnimRate()[blendSlot] = 0.0f;
 	if (time > 0.0f)
 	{
-		BlendTweenRate()[blendSlot] = 1.0f / (numFrames * time);
+		BlendTweenRate()[blendSlot] = TweenOver(numFrames, time);
 		BlendAnimFrame()[blendSlot] = -1.0f / numFrames;
 	}
 	else
@@ -327,12 +354,12 @@ void UActor::LoopAnim(const NameString& sequence, float rate, float tweenTime, f
 		return;
 	}
 
-	float minAnimRate = minRate == 0.0f ? 0.0f : seq->Rate / seq->NumFrames * minRate;
+	float minAnimRate = minRate == 0.0f ? 0.0f : (float)X87::Round(X87::Round((double)seq->Rate / seq->NumFrames) * minRate);
 	bool moving = AnimFrame() < 0.0f ? TweenRate() != 0.0f : AnimRate() != 0.0f;
 	if (AnimSequence() == sequence && bAnimLoop() && !AnimSequence().IsNone() && moving)
 	{
 		bAnimFinished() = false;
-		AnimRate() = rate * seq->Rate / seq->NumFrames;
+		AnimRate() = RateOver(rate, seq);
 		AnimMinRate() = minAnimRate;
 		vec4 old = SimAnim();
 		SimAnim().y = AnimRate() * 5000.0f;
@@ -347,8 +374,8 @@ void UActor::LoopAnim(const NameString& sequence, float rate, float tweenTime, f
 	if (AnimSequence().IsNone())
 		tweenTime = 0.0f;
 	AnimSequence() = sequence;
-	AnimRate() = rate * seq->Rate / seq->NumFrames;
-	AnimLast() = 1.0f - 1.0f / seq->NumFrames;
+	AnimRate() = RateOver(rate, seq);
+	AnimLast() = LastFrame(seq->NumFrames);
 	AnimMinRate() = minAnimRate;
 	bAnimFinished() = false;
 	bAnimNotify() = !seq->Notifys.empty();
@@ -387,7 +414,7 @@ void UActor::TweenAnim(const NameString& sequence, float tweenTime)
 	OldAnimRate() = 0.0f;
 	if (tweenTime > 0.0f)
 	{
-		TweenRate() = 1.0f / (seq->NumFrames * tweenTime);
+		TweenRate() = TweenOver(seq->NumFrames, tweenTime);
 		AnimFrame() = -1.0f / seq->NumFrames;
 	}
 	else
@@ -396,6 +423,25 @@ void UActor::TweenAnim(const NameString& sequence, float tweenTime)
 		AnimFrame() = 0.0f;
 	}
 	PackSimAnim(0.0f);
+}
+
+// The sums of the ticks below at the x87's precision (X87), what the original
+// stores of them floats: a frame, and the time a step leaves, that past where
+// it stopped over the step it took
+static float AnimStep(float from, double rate, float elapsed)
+{
+	return (float)X87::Round(X87::Round(rate * elapsed) + from);
+}
+
+static float TimePast(double to, float stop, float from, float elapsed)
+{
+	return (float)X87::Round(X87::Round(X87::Round(to - stop) * elapsed) / X87::Round(to - from));
+}
+
+// A rate, or for one under 0 the actor's speed's, never under least
+static double AnimRateAt(float rate, float least, const vec3& velocity)
+{
+	return rate < 0.0f ? std::max((double)least, SpeedRate(rate, velocity)) : (double)rate;
 }
 
 void UActor::TickAnimation(float elapsed)
@@ -427,12 +473,12 @@ void UActor::TickAnimation(float elapsed)
 		if (fromAnimTime >= 0.0f)
 		{
 			// If AnimRate is positive we are animating at a fixed rate. If it is negative we animate based on velocity (using AnimRate as a speed scale factor)
-			float animRate = (AnimRate() >= 0) ? AnimRate() : std::max(AnimMinRate(), -AnimRate() * length(Velocity()));
-			if (animRate == 0.0f)
+			double animRate = AnimRateAt(AnimRate(), AnimMinRate(), Velocity());
+			if (animRate == 0.0)
 				break;
 
 			// Find what time will we be at the end of the animation
-			float toAnimTime = fromAnimTime + animRate * elapsed;
+			float toAnimTime = AnimStep(fromAnimTime, animRate, elapsed);
 
 			// The pass stops at the earliest notify the step crosses, the time
 			// past it kept, its function called if the actor has one -- as
@@ -451,7 +497,7 @@ void UActor::TickAnimation(float elapsed)
 					}
 					if (first)
 					{
-						elapsed = elapsed * (toAnimTime - first->Time) / (toAnimTime - fromAnimTime);
+						elapsed = TimePast(toAnimTime, first->Time, fromAnimTime, elapsed);
 						AnimFrame() = first->Time;
 						if (FindEventFunction(this, first->Function))
 							CallEvent(this, first->Function);
@@ -478,7 +524,7 @@ void UActor::TickAnimation(float elapsed)
 				bool crossed = fromAnimTime < AnimLast();
 				if (toAnimTime >= 1.0f)
 				{
-					elapsed = elapsed * (toAnimTime - 1.0f) / (toAnimTime - fromAnimTime);
+					elapsed = TimePast(toAnimTime, 1.0f, fromAnimTime, elapsed);
 					AnimFrame() = 0.0f;
 				}
 				else
@@ -499,7 +545,7 @@ void UActor::TickAnimation(float elapsed)
 			// A non-looping animation stops at AnimLast, its rate 0 and
 			// finished, with AnimEnd; the time past it is kept, and the next
 			// pass ends on the rate
-			elapsed = elapsed * (toAnimTime - AnimLast()) / (toAnimTime - fromAnimTime);
+			elapsed = TimePast(toAnimTime, AnimLast(), fromAnimTime, elapsed);
 			AnimFrame() = AnimLast();
 			AnimRate() = 0.0f;
 			bAnimFinished() = true;
@@ -521,13 +567,13 @@ void UActor::TickAnimation(float elapsed)
 			// animation, the time as it was; reaching 0 it goes on with the
 			// time past it, finished with AnimEnd when there is no rate to go
 			// on at (0x103a1f26)
-			float toAnimTime = fromAnimTime + TweenRate() * elapsed;
-			if (toAnimTime < 0.0f)
+			double toAnimTime = X87::Round(X87::Round((double)elapsed * TweenRate()) + fromAnimTime);
+			if (toAnimTime < 0.0)
 			{
-				AnimFrame() = toAnimTime;
+				AnimFrame() = (float)toAnimTime;
 				break;
 			}
-			elapsed = elapsed * toAnimTime / (toAnimTime - fromAnimTime);
+			elapsed = TimePast(toAnimTime, 0.0f, fromAnimTime, elapsed);
 			AnimFrame() = 0.0f;
 
 			if (AnimRate() == 0.0f)
@@ -572,28 +618,26 @@ void UActor::TickBlendAnimation(float elapsed, int passes)
 
 			if (from < 0.0f)
 			{
-				float to = from + BlendTweenRate()[slot] * elapsed;
-				if (to < 0.0f)
+				double to = X87::Round(X87::Round((double)elapsed * BlendTweenRate()[slot]) + from);
+				if (to < 0.0)
 				{
-					BlendAnimFrame()[slot] = to;
+					BlendAnimFrame()[slot] = (float)to;
 					continue;
 				}
-				elapsed = elapsed * to / (to - from);
+				elapsed = TimePast(to, 0.0f, from, elapsed);
 				BlendAnimFrame()[slot] = 0.0f;
 				continue;
 			}
 
 			// The rate, or a velocity-scaled one
-			float rate = BlendAnimRate()[slot];
-			if (rate < 0.0f)
-				rate = std::max(BlendAnimMinRate()[slot], -rate * length(Velocity()));
-			float to = from + rate * elapsed;
+			double rate = AnimRateAt(BlendAnimRate()[slot], BlendAnimMinRate()[slot], Velocity());
+			float to = AnimStep(from, rate, elapsed);
 			if (to < last)
 			{
 				BlendAnimFrame()[slot] = to;
 				continue;
 			}
-			elapsed = elapsed * (to - last) / (to - from);
+			elapsed = TimePast(to, last, from, elapsed);
 			BlendAnimFrame()[slot] = last;
 			BlendAnimRate()[slot] = 0.0f;
 			if (RemoteRole() < ROLE_SimulatedProxy && !IsA("Weapon"))

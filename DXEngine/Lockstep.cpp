@@ -240,6 +240,12 @@ void Lockstep::MapLoad()
 	fputs("L\n", Out);
 	Layouts.clear();
 	Shadows.clear();
+	// Each class's count its objects are named by begun again (lockstep.c)
+	for (GCObject* object : GC::GetObjects(true))
+	{
+		if (UClass* cls = dynamic_cast<UClass*>(object))
+			cls->ClassUnique = 0;
+	}
 	SetRandomState(Hash("load"));
 	SetDrawRandomState(Hash("render"));
 	LevelTick = 0;

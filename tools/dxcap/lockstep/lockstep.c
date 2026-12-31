@@ -415,6 +415,14 @@ static Obj __fastcall OnLoadMap(Obj engine, int edx, void* url, void* pending, v
 	memset(Layouts, 0, sizeof Layouts);
 	memset(Shadows, 0, sizeof Shadows);
 	Main = Hash("load"); Draw = Hash("render");
+	// Each class's count its objects are named by (ClassUnique) begun again,
+	// so that both engines name what a map spawns alike: a script's class
+	// the original unloaded with its last map has begun again by itself
+	for (int i = 0; i < ((int*)GObjects)[1]; i++)
+	{
+		Obj c = GObjects[0][i];
+		if (c && !strcmp(ObjName(F(c, 0x24, Obj)), "Class")) F(c, 1160, int) = 0;
+	}
 	LevelTick = 0;
 	Draws = 0;
 	InLevelTick = 1;
