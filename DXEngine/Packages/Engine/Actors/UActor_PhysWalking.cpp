@@ -208,13 +208,13 @@ void UPawn::DeusExPhysWalking(float deltaTime, int iterations)
 		// bumps (BumpWall).
 		floor = XLevel()->Collision.TraceFirstHit(Location(), Location() + down, this, extent, colliding);
 		UActor* floorActor = floor.Fraction < 1.0f ? (floor.Actor ? floor.Actor : Level()) : nullptr;
-		float floorDist = reach * floor.Fraction;
-		if (floor.Fraction >= 1.0f || (floorActor == ActorBase() && floorDist <= 2.4f))
+		float floorDist = (float)X87::Round(X87::Round(MaxStepHeight() + 2.0) * floor.Fraction);
+		if (floor.Fraction >= 1.0f || (floorActor == ActorBase() && floorDist <= 2.4))
 		{
-			if (floorDist < 1.9f)
+			if (floorDist < 1.9)
 			{
 				vec3 normal = floor.Normal;
-				TryMoveHeldOff(vec3(0.0f, 0.0f, 2.1f - floorDist));
+				TryMoveHeldOff(vec3(0.0f, 0.0f, (float)(2.1 - floorDist)));
 				floor.Fraction = 0.0f;
 				floor.Normal = normal;
 			}
@@ -234,7 +234,7 @@ void UPawn::DeusExPhysWalking(float deltaTime, int iterations)
 			}
 		}
 
-		if (floor.Fraction >= 1.0f || floor.Normal.z < 0.7f)
+		if (floor.Fraction >= 1.0f || floor.Normal.z < 0.7)
 		{
 			// No floor, or one too steep.
 			if (bCanJump() && !mayFallAsked && IsEventEnabled(EventName::MayFall))
@@ -279,7 +279,7 @@ void UPawn::DeusExPhysWalking(float deltaTime, int iterations)
 			TryMoveHeldOff(desiredMove * remaining);
 			remaining = 0.0f;
 		}
-		else if (floor.Normal.z < 1.0f && floor.Normal.z * zone->ZoneGroundFriction() < 3.3f)
+		else if (floor.Normal.z < 1.0f && X87::Round((double)floor.Normal.z * zone->ZoneGroundFriction()) < 3.3)
 		{
 			float friction = std::max(zone->ZoneGroundFriction(), 0.5f);
 			vec3 slideMove = zone->ZoneGravity() * (deltaTime / (2.0f * friction) * deltaTime);

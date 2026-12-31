@@ -59,10 +59,8 @@ void VisibleFrame::Process(const vec3& location, const mat4& worldToView, const 
 	// what shows through a one-pixel gap. A portal's frame is the same size,
 	// so the spans it inherits are in the same grid.
 	Clipper.SetViewportSize(Frame.X, Frame.Y);
-	// A surface's pixel taken by its centre, as the original's span buffer
-	// takes it (BspClipper::SetPixelSample).
-	Clipper.SetPixelSample(0.5f);
 	Clipper.Setup(Frame.Projection * Frame.WorldToView * Frame.ObjectToWorld, portalSpans, portalPlane);
+	Clipper.SetView(location, Frame.WorldToView, FrustumTanX);
 
 	ViewLocation = vec4(location, 1.0f);
 	PortalPlane = portalPlane;
@@ -85,15 +83,12 @@ void VisibleFrame::Process(const vec3& location, const mat4& worldToView, const 
 		list.clear();
 	Portals.clear();
 
-	// The occlusion proxies are built in view space and set back in the
-	// world: the view's inverse, a rotation (mirrored in a mirror) and a move.
 	Now = engine->LevelInfo->TimeSeconds();
 	Proxies.clear();
 	Fragments.clear();
 	Cuts.clear();
 	FragmentStack.clear();
 	ViewToWorld = mat3::inverse(mat3(Frame.WorldToView));
-	ViewTranslation = vec3(Frame.WorldToView[12], Frame.WorldToView[13], Frame.WorldToView[14]);
 
 	// Before the BSP walk: the clipper's spans fill as surfaces draw, so a
 	// test after it would cull everything; here it clips items to the view
@@ -308,87 +303,26 @@ static BBox MakeMeshRenderBox(UActor* actor, UMesh* mesh)
 	return box;
 }
 
-// A box's screen rectangle as the original's URender::BoundVisible finds it
-// (x across and y down, over the depth): from its corners, running to the
-// frame's edge on a side some corner is beyond, the whole frame with the
-// viewer inside it; false when it is all behind the viewer or all beyond
-// one side.
-bool VisibleFrame::BoundRectangle(const BBox& box, float& minX, float& minY, float& maxX, float& maxY)
-{
-	vec3 eye = ViewLocation.xyz();
-	if (eye.x >= box.min.x && eye.x <= box.max.x && eye.y >= box.min.y && eye.y <= box.max.y && eye.z >= box.min.z && eye.z <= box.max.z)
-	{
-		minX = -FrustumTanX;
-		maxX = FrustumTanX;
-		minY = -FrustumTanY;
-		maxY = FrustumTanY;
-		return true;
-	}
-
-	int allOutside = 0xf, anyOutside = 0;
-	bool anyInFront = false, anyProjected = false;
-	for (int i = 0; i < 8; i++)
-	{
-		vec3 corner((i & 1) ? box.max.x : box.min.x, (i & 2) ? box.max.y : box.min.y, (i & 4) ? box.max.z : box.min.z);
-		vec4 v = Frame.WorldToView * vec4(corner, 1.0f);
-		if (v.z >= 0.0f)
-			anyInFront = true;
-		int outside = 0;
-		if (v.z * FrustumTanX + v.x < 0.0f) outside |= 1;
-		if (v.z * FrustumTanX - v.x < 0.0f) outside |= 2;
-		if (v.z * FrustumTanY + v.y < 0.0f) outside |= 4;
-		if (v.z * FrustumTanY - v.y < 0.0f) outside |= 8;
-		allOutside &= outside;
-		anyOutside |= outside;
-		if (v.z != 0.0f)
-		{
-			float x = v.x / v.z, y = v.y / v.z;
-			if (!anyProjected)
-			{
-				minX = maxX = x;
-				minY = maxY = y;
-				anyProjected = true;
-			}
-			else
-			{
-				minX = std::min(minX, x);
-				maxX = std::max(maxX, x);
-				minY = std::min(minY, y);
-				maxY = std::max(maxY, y);
-			}
-		}
-	}
-	if (!anyInFront || allOutside || !anyProjected)
-		return false;
-	if (anyOutside & 1) minX = -FrustumTanX;
-	if (anyOutside & 2) maxX = FrustumTanX;
-	if (anyOutside & 4) minY = -FrustumTanY;
-	if (anyOutside & 8) maxY = FrustumTanY;
-	minX = std::max(minX, -FrustumTanX);
-	maxX = std::min(maxX, FrustumTanX);
-	minY = std::max(minY, -FrustumTanY);
-	maxY = std::min(maxY, FrustumTanY);
-	return minX < maxX && minY < maxY;
-}
-
-bool VisibleFrame::SpriteRectangle(UActor* actor, float& minX, float& minY, float& maxX, float& maxY, float& z)
+bool VisibleFrame::SpriteRectangle(UActor* actor, ProxyRect& rect)
 {
 	ProxyCandidate candidate;
 	if (!MakeProxyCandidate(actor, candidate))
 	{
-		z = (Frame.WorldToView * vec4(actor->Location(), 1.0f)).z;
+		rect.Z = Clipper.ToView(actor->Location()).z;
 		return false;
 	}
-	return SpriteRectangle(candidate, minX, minY, maxX, maxY, z);
+	return SpriteRectangle(candidate, rect);
 }
 
-bool VisibleFrame::SpriteRectangle(ProxyCandidate& candidate, float& minX, float& minY, float& maxX, float& maxY, float& z)
+// An actor's rectangle as the original's FDynamicSprite::Setup makes it
+// (Render.dll 0x10b23910), its sums floats'
+bool VisibleFrame::SpriteRectangle(ProxyCandidate& candidate, ProxyRect& rect)
 {
 	// Only a mesh or a sprite has one: at the depth of the actor's location,
 	// none when that is behind the viewer.
-	vec4 location = Frame.WorldToView * vec4(candidate.Location, 1.0f);
-	z = location.z;
-	if (z < 0.0f)
+	vec3 location = Clipper.ToView(candidate.Location);
+	rect.Z = location.z;
+	if (location.z < 0.0f)
 		return false;
 
 	if (candidate.Mesh)
@@ -398,25 +332,35 @@ bool VisibleFrame::SpriteRectangle(ProxyCandidate& candidate, float& minX, float
 			candidate.MeshBox = MeshRenderBox(candidate.Actor, candidate.Actor->Mesh());
 			candidate.MeshBoxMade = true;
 		}
-		return BoundRectangle(candidate.MeshBox, minX, minY, maxX, maxY);
+		BspClipper::BoxRect box = Clipper.ProjectBox(candidate.MeshBox);
+		if (box.Kind == BspClipper::BoxRect::Behind || box.Kind == BspClipper::BoxRect::Outside)
+			return false;
+		rect.X1 = box.X0;
+		rect.X2 = box.X1;
+		rect.Y1 = box.TopY;
+		rect.Y2 = box.BottomY;
+		return rect.Y1 < rect.Y2;
 	}
 
 	// A sprite: the texture's size at the draw scale, around where the
-	// location lands; none nearer than a unit.
-	if (z <= 1.0f)
+	// location lands, each side rounded up; none nearer than a unit, nor
+	// whose right edge's pixel is the frame's first or before it, or whose
+	// left edge's is its last or past it (0x10b23c85-0x10b23c9a)
+	if (location.z <= 1.0f)
 		return false;
-	float halfWidth = candidate.HalfWidth;
-	float halfHeight = candidate.HalfHeight;
-	// None whose left edge's pixel, the column it rounds up to, is the
-	// frame's last or past it, as the original's has none (Render.dll
-	// 0x10b23c91-0x10b23c9a)
-	if (std::ceil(Frame.FX2 + (location.x - halfWidth) / z * (Frame.FX2 / FrustumTanX)) >= (float)(Frame.X - 1))
+	float scale = Clipper.ViewProjection() / location.z;
+	auto sides = [&](float middle, float half, int size, int& first, int& last)
+	{
+		first = std::clamp((int)std::ceil(std::clamp(middle - half, -1.0f, (float)size + 1.0f)), 0, size);
+		last = std::clamp((int)std::ceil(std::clamp(half + middle, -1.0f, (float)size + 1.0f)), 0, size);
+		if (first > last)
+			std::swap(first, last);
+	};
+	sides(location.x * scale + (float)Frame.X * 0.5f, candidate.HalfWidth * scale, Frame.X, rect.X1, rect.X2);
+	if (rect.X2 <= 0 || rect.X1 >= Frame.X - 1)
 		return false;
-	minX = std::max((location.x - halfWidth) / z, -FrustumTanX);
-	maxX = std::min((location.x + halfWidth) / z, FrustumTanX);
-	minY = std::max((location.y - halfHeight) / z, -FrustumTanY);
-	maxY = std::min((location.y + halfHeight) / z, FrustumTanY);
-	return minX < maxX && minY < maxY;
+	sides(location.y * scale + (float)Frame.Y * 0.5f, candidate.HalfHeight * scale, Frame.Y, rect.Y1, rect.Y2);
+	return rect.Y1 < rect.Y2;
 }
 
 // The polygon cut to the view's four sides, which all meet at the eye, so
@@ -582,7 +526,7 @@ void VisibleFrame::AddActorProxies()
 				return;
 			if (candidate.Actor->LastRenderTime() == Now)
 				return;
-			rect.Taken = SpriteRectangle(candidate, rect.MinX, rect.MinY, rect.MaxX, rect.MaxY, rect.Z);
+			rect.Taken = SpriteRectangle(candidate, rect);
 		};
 		const size_t perItem = 16;
 		int items = (int)((count + perItem - 1) / perItem);
@@ -603,7 +547,7 @@ void VisibleFrame::AddActorProxies()
 		{
 			const ProxyRect& rect = ProxyRects[i];
 			if (rect.Taken)
-				AddProxyRectangle(candidates[i].Actor, candidates[i].Mesh, rect.MinX, rect.MinY, rect.MaxX, rect.MaxY, rect.Z);
+				AddProxyRectangle(candidates[i].Actor, rect);
 		}
 		return;
 	}
@@ -649,38 +593,23 @@ void VisibleFrame::AddOcclusionProxy(UActor* actor)
 		return;
 
 	// Only a mesh or a sprite gets one, as the original's sprites.
-	float minX, minY, maxX, maxY, z;
-	if (!SpriteRectangle(actor, minX, minY, maxX, maxY, z))
-		return;
-	AddProxyRectangle(actor, actor->DrawType() == DT_Mesh, minX, minY, maxX, maxY, z);
+	ProxyRect rect;
+	if (SpriteRectangle(actor, rect))
+		AddProxyRectangle(actor, rect);
 }
 
-void VisibleFrame::AddProxyRectangle(UActor* actor, bool mesh, float minX, float minY, float maxX, float maxY, float z)
+void VisibleFrame::AddProxyRectangle(UActor* actor, const ProxyRect& rect)
 {
-	// In whole pixels, each side of a mesh's the pixel it falls in, of a
-	// sprite's rounded up, then the
-	// rectangle set back at that depth, however near the eye, as the
-	// original's FDynamicSprite sets it (Render.dll 0x10b233c0)
-	float scaleX = Frame.FX2 / FrustumTanX;
-	float scaleY = Frame.FY2 / FrustumTanY;
-	auto pixel = [&](float at, float tangent, float middle, float scale, int size)
-	{
-		if (at <= -tangent)
-			return 0;
-		if (at >= tangent)
-			return size;
-		float v = middle + at * scale;
-		return std::clamp((int)(mesh ? std::floor(v) : std::ceil(v)), 0, size);
-	};
+	// The rectangle set back in the world at its depth, however near the
+	// eye, as the original's FDynamicSprite sets it (Render.dll 0x10b233c0)
 	OcclusionProxy proxy;
 	proxy.Actor = actor;
-	proxy.X1 = pixel(minX, FrustumTanX, Frame.FX2, scaleX, Frame.X);
-	proxy.X2 = pixel(maxX, FrustumTanX, Frame.FX2, scaleX, Frame.X);
-	proxy.Y1 = pixel(minY, FrustumTanY, Frame.FY2, scaleY, Frame.Y);
-	proxy.Y2 = pixel(maxY, FrustumTanY, Frame.FY2, scaleY, Frame.Y);
-	if (proxy.Y1 >= proxy.Y2)
-		return;
-	auto toWorld = [&](int x, int y) { return ViewToWorld * (vec3(((float)x - Frame.FX2) / scaleX * z, ((float)y - Frame.FY2) / scaleY * z, z) - ViewTranslation); };
+	proxy.X1 = rect.X1;
+	proxy.X2 = rect.X2;
+	proxy.Y1 = rect.Y1;
+	proxy.Y2 = rect.Y2;
+	float scale = rect.Z / Clipper.ViewProjection();
+	auto toWorld = [&](int x, int y) { return Clipper.ToWorld(vec3(((float)x - (float)Frame.X * 0.5f) * scale, ((float)y - (float)Frame.Y * 0.5f) * scale, rect.Z)); };
 	proxy.Corners[0] = toWorld(proxy.X1, proxy.Y1);
 	proxy.Corners[1] = toWorld(proxy.X2, proxy.Y1);
 	proxy.Corners[2] = toWorld(proxy.X2, proxy.Y2);
@@ -850,7 +779,9 @@ void VisibleFrame::TestLeafFragments(size_t first, size_t count, bool outside, i
 	// Pieces that come to a leaf inside solid are not drawn, nor are those
 	// in a zone no visible portal has led to yet: the original tests each
 	// piece against its zone's own span buffer, which such a zone lacks.
-	if (!outside || zone < 0 || (size_t)zone >= ZoneSeenFrame.size() || ZoneSeenFrame[zone] != FrameCounter)
+	// A view from outside every zone, zone 0's, has the one buffer for them
+	// all: the original masks each zone's number by the view's (0x10b173d0).
+	if (!outside || (ViewZone != 0 && (zone < 0 || (size_t)zone >= ZoneSeenFrame.size() || ZoneSeenFrame[zone] != FrameCounter)))
 	{
 		for (size_t i = 0; Lockstep::On && i < count; i++)
 		{

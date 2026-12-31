@@ -42,21 +42,29 @@ public:
 
 	void Setup(const mat4& world_to_projection, const Array<PortalSpan>& portalSpans, const vec4& portalPlane);
 
-	// Where in a pixel the grid samples a polygon that covers it, from its
-	// upper left corner, in the frame's coordinates about its middle. The
-	// original's span buffer takes a surface's pixel by its lower right
-	// corner in coordinates about FX15, half a pixel past the middle: at its
-	// centre, 0.5. An occlusion proxy's rectangle, a sprite's rounded up, by
-	// its upper left corner, 0; a mesh's box rounded down, by its lower
-	// right, 1 (dx-reverse-info render-dll.md, a frame; which actors are
-	// drawn).
-	void SetPixelSample(float sample) { PixelSample = sample; }
+	// The view a polygon is clipped and projected by (ProjectPolygon), after
+	// the frame's size: where it is seen from, its axes, x across, y down and
+	// z ahead, and its sides' slopes. The grid takes a surface's pixel by its
+	// centre, a shade over (dx-reverse-info render-dll.md, a frame).
+	void SetView(const vec3& eye, const mat4& worldToView, float tanX);
+	// A point in the view's axes, and one of them in the world, in the
+	// original's order; the view's pixels at a unit's depth
+	vec3 ToView(const vec3& p) const
+	{
+		vec3 d = p - Eye;
+		return vec3(
+			(d.x * ViewAxes[0].x + d.y * ViewAxes[0].y) + d.z * ViewAxes[0].z,
+			(d.x * ViewAxes[1].x + d.y * ViewAxes[1].y) + d.z * ViewAxes[1].z,
+			(d.x * ViewAxes[2].x + d.y * ViewAxes[2].y) + d.z * ViewAxes[2].z);
+	}
+	vec3 ToWorld(const vec3& v) const { return Eye + (ViewAxes[0] * v.x + ViewAxes[1] * v.y + ViewAxes[2] * v.z); }
+	float ViewProjection() const { return Projection; }
 
 	bool CheckSurface(const vec3* vertices, uint32_t count, bool solid);
 
 	// A polygon of MaxPolygonVertices points or fewer as the grid takes it,
-	// worked out from the view alone -- clipped by the view's sides, its near
-	// plane and its portal's plane, projected, and each row's ends found
+	// worked out from the view alone -- clipped by the view's sides and its
+	// portal's plane, projected, and each row's ends found
 	// (ProjectPolygon), which reads only what the view's set-up wrote, so
 	// that a worker can work it out ahead of the walk (WalkAhead) -- then its
 	// rows filled in the walk's order (CheckSurface). What the projection
@@ -71,13 +79,11 @@ public:
 		int16_t BottomY = 0;
 		const int32_t* Ends = nullptr; // each row's two ends in turn
 	};
-	// ends: room for two a row of the frame (RowEnds); pixelSample the
-	// grid's (SetPixelSample); clock and stats the walk's own, timing its
-	// stages, else none
+	// ends: room for two a row of the frame (RowEnds); clock and stats the
+	// walk's own, timing its stages, else none
 	struct ClipperStats;
-	void ProjectPolygon(const vec3* vertices, uint32_t count, float pixelSample, PolygonRows& rows, int32_t* ends, StatClock* clock = nullptr, ClipperStats* stats = nullptr) const;
+	void ProjectPolygon(const vec3* vertices, uint32_t count, PolygonRows& rows, int32_t* ends, StatClock* clock = nullptr, ClipperStats* stats = nullptr) const;
 	size_t RowEnds() const { return (size_t)ViewportHeight * 2; }
-	float PixelSampleNow() const { return PixelSample; }
 	// The surface of count points as CheckSurface takes it, its rows worked
 	// out ahead: counted and filled the same
 	bool CheckSurface(const PolygonRows& rows, uint32_t count, bool solid);
@@ -191,7 +197,6 @@ private:
 
 	Array<ClipRow> Rows;
 	Array<Array<ClipSpan>> Overflow;
-	FrustumPlanes FrustumClip;
 	mat4 WorldToProjection;
 	vec4 PortalPlane = vec4(0.0f);
 
@@ -209,5 +214,7 @@ private:
 
 	int ViewportWidth = 4096;
 	int ViewportHeight = 2160;
-	float PixelSample = 0.5f;
+	vec3 Eye = vec3(0.0f);
+	vec3 ViewAxes[3];
+	float MiddleX = 0.0f, MiddleY = 0.0f, Projection = 1.0f, SlopeX = 1.0f, SlopeY = 1.0f;
 };

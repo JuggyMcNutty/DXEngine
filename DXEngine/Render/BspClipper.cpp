@@ -2,8 +2,11 @@
 #include "Precomp.h"
 #include "BspClipper.h"
 #include "Math/bbox.h"
+#include "Math/floating.h"
 #include "Utils/StatClock.h"
 #include <bit>
+#include <climits>
+#include <cmath>
 
 #ifndef NOSSE
 #include <immintrin.h>
@@ -107,7 +110,6 @@ void BspClipper::RowErase(int y, size_t pos)
 void BspClipper::Setup(const mat4& world_to_projection, const Array<PortalSpan>& portalSpans, const vec4& portalPlane)
 {
 	WorldToProjection = world_to_projection;
-	FrustumClip = FrustumPlanes(world_to_projection);
 	PortalPlane = portalPlane;
 
 	if ((int)Rows.size() != ViewportHeight)
@@ -240,7 +242,7 @@ bool BspClipper::DrawPolygon(const vec3* vertices, uint32_t count, bool solid)
 	if (LocalEnds.size() < RowEnds())
 		LocalEnds.resize(RowEnds());
 	PolygonRows rows;
-	ProjectPolygon(vertices, count, PixelSample, rows, LocalEnds.data(), &clock, &Stats);
+	ProjectPolygon(vertices, count, rows, LocalEnds.data(), &clock, &Stats);
 	return TakeRows(rows, count, solid);
 }
 
@@ -270,86 +272,107 @@ bool BspClipper::TakeRows(const PolygonRows& rows, uint32_t count, bool solid)
 	{
 		int16_t x0 = (int16_t)ends[0];
 		int16_t x1 = (int16_t)ends[1];
-		if (x1 < x0) std::swap(x0, x1);
 		result |= DrawSpan((int16_t)y, x0, x1, solid);
 	}
 	return result;
 }
 
-void BspClipper::ProjectPolygon(const vec3* vertices, uint32_t count, float pixelSample, PolygonRows& rows, int32_t* ends, StatClock* clock, ClipperStats* stats) const
+void BspClipper::SetView(const vec3& eye, const mat4& worldToView, float tanX)
+{
+	Eye = eye;
+	for (int i = 0; i < 3; i++)
+		ViewAxes[i] = vec3(worldToView[i], worldToView[4 + i], worldToView[8 + i]);
+	// The frame's figures as the original keeps them (Engine.dll
+	// FSceneNode::ComputeRenderSize 0x10372980)
+	float x = (float)ViewportWidth, y = (float)ViewportHeight;
+	MiddleX = (float)((x + 1.0001) * 0.5);
+	MiddleY = (float)((y + 1.0001) * 0.5);
+	Projection = x * 0.5f / tanX;
+	float over = 1.0f / Projection;
+	SlopeX = x * 0.5f * over;
+	SlopeY = y * 0.5f * over;
+}
+
+// A surface's polygon clipped by the view's sides and projected as the
+// original's ClipBspSurf does it (Render.dll 0x10b14cb0), and its rows' ends
+// as its raster setup steps them (0x10b19cc0): each edge from its upper end's
+// row, its column in whole 65536ths of a pixel, the first row one step on.
+// Two polygons' shared edge steps alike in both, so no pixel is left between
+// them. Its sums are floats', as its x87 is held to 24 bits while it draws.
+void BspClipper::ProjectPolygon(const vec3* vertices, uint32_t count, PolygonRows& rows, int32_t* ends, StatClock* clock, ClipperStats* stats) const
 {
 	rows = {};
 
-	// Each vertex in clip space with its distances to the six half-spaces
-	// ClipEdge clips by: the view's four sides, the near plane and the
-	// portal's plane. Each clip adds a vertex at most.
-	struct ClipVertex
-	{
-		vec4 pos;
-		float d[6];
-	};
-	ClipVertex bufferA[MaxPolygonVertices + 6];
-	ClipVertex bufferB[MaxPolygonVertices + 6];
-	ClipVertex* in = bufferA;
+	// Each side of the view passes through the eye, so there is no plane
+	// before it to clip by. Each clip adds a point at most.
+	vec3 bufferA[MaxPolygonVertices + 5];
+	vec3 bufferB[MaxPolygonVertices + 5];
+	float dist[MaxPolygonVertices + 5];
+	vec3* in = bufferA;
 	int n = (int)count;
-	bool needsClipping = false;
-	int outAll = 0x3f;
+	auto side = [&](const vec3& p, int k)
+	{
+		switch (k)
+		{
+		case 0: return p.z * SlopeX + p.x;
+		case 1: return p.z * SlopeX - p.x;
+		case 2: return p.z * SlopeY + p.y;
+		default: return p.z * SlopeY - p.y;
+		}
+	};
+	int outAny = 0, outAll = 15;
 	for (int i = 0; i < n; i++)
 	{
-		ClipVertex& v = in[i];
-		v.pos = WorldToProjection * vec4(vertices[i], 1.0f);
-		v.d[0] = v.pos.x + v.pos.w;
-		v.d[1] = v.pos.w - v.pos.x;
-		v.d[2] = v.pos.y + v.pos.w;
-		v.d[3] = v.pos.w - v.pos.y;
-		v.d[4] = v.pos.z + v.pos.w;
-		v.d[5] = dot(PortalPlane, vec4(vertices[i], 1.0f));
-		// Any distance not at least zero (a NaN too) means clipping; a
-		// half-space every vertex is out of leaves none of the polygon
+		vec3& v = in[i];
+		v = ToView(vertices[i]);
 		int out = 0;
-		for (int k = 0; k < 6; k++)
-			out |= !(v.d[k] >= 0.0f) ? 1 << k : 0;
-		needsClipping = needsClipping || out != 0;
+		for (int k = 0; k < 4; k++)
+			out |= std::signbit(side(v, k)) ? 1 << k : 0;
+		outAny |= out;
 		outAll &= out;
 	}
 	// Not wholly beyond one side, as the original's ClipBspSurf counts a
 	// surface its points' outcodes do not reject together (0x10b14f7e)
 	rows.Clips = outAll == 0;
-
-	if (needsClipping)
-	{
-		for (int p = 0; p < 6; p++)
-		{
-			ClipVertex* out = in == bufferA ? bufferB : bufferA;
-			int m = 0;
-			for (int i = 0; i < n; i++)
-			{
-				const ClipVertex& a = in[i];
-				const ClipVertex& b = in[i + 1 < n ? i + 1 : 0];
-				bool aInside = a.d[p] >= 0.0f;
-				bool bInside = b.d[p] >= 0.0f;
-				if (aInside)
-					out[m++] = a;
-				if (aInside != bInside && m < MaxPolygonVertices + 6)
-				{
-					float t = a.d[p] / (a.d[p] - b.d[p]);
-					ClipVertex& v = out[m++];
-					v.pos = a.pos * (1.0f - t) + b.pos * t;
-					for (int k = 0; k < 6; k++)
-						v.d[k] = a.d[k] * (1.0f - t) + b.d[k] * t;
-				}
-				if (m >= MaxPolygonVertices + 6)
-					break;
-			}
-			in = out;
-			n = m;
-			if (n < 3)
-				return;
-		}
-	}
-
-	if (n < 1)
+	if (outAll != 0)
 		return;
+
+	// By each side some point is out of, then by a mirror's or a warp zone's
+	// plane, the points' distances from it taken in the world
+	bool portal = PortalPlane.x != 0.0f || PortalPlane.y != 0.0f || PortalPlane.z != 0.0f;
+	for (int k = 0; k < 5; k++)
+	{
+		if (k < 4 ? !(outAny & (1 << k)) : !portal)
+			continue;
+		if (k == 4)
+		{
+			vec3 plane(dot(ViewAxes[0], PortalPlane.xyz()), dot(ViewAxes[1], PortalPlane.xyz()), dot(ViewAxes[2], PortalPlane.xyz()));
+			float w = dot(Eye, PortalPlane.xyz()) + PortalPlane.w;
+			for (int i = 0; i < n; i++)
+				dist[i] = dot(in[i], plane) + w;
+		}
+		else
+		{
+			for (int i = 0; i < n; i++)
+				dist[i] = side(in[i], k);
+		}
+		vec3* out = in == bufferA ? bufferB : bufferA;
+		int m = 0;
+		for (int i = 0, before = n - 1; i < n && m < MaxPolygonVertices + 4; before = i++)
+		{
+			if (!std::signbit(dist[before]))
+				out[m++] = in[before];
+			if (std::signbit(dist[before]) != std::signbit(dist[i]))
+			{
+				float t = dist[before] / (dist[before] - dist[i]);
+				out[m++] = (in[i] - in[before]) * t + in[before];
+			}
+		}
+		in = out;
+		n = m;
+		if (n < 3)
+			return;
+	}
 
 	// Given to the rows, as the original counts each polygon its raster
 	// setup is given (0x10b19e31, 0x10b19e7f)
@@ -357,92 +380,69 @@ void BspClipper::ProjectPolygon(const vec3* vertices, uint32_t count, float pixe
 	if (clock)
 		clock->Next(stats->RasterTime);
 
-	// To the viewport, as DrawTriangle maps a vertex: y runs down in clip
-	// space here, and so do the grid's rows, the original's way up, its
-	// roundings to a row's edge the original's too
-	float halfWidth = (float)ViewportWidth * 0.5f;
-	float halfHeight = (float)ViewportHeight * 0.5f;
-	float sx[MaxPolygonVertices + 6];
-	float sy[MaxPolygonVertices + 6];
-	int top = 0;
-	int bottom = 0;
+	// On the frame, about a middle half a pixel and a shade on, and each
+	// point's row, the nearest to half a pixel over it
+	float sx[MaxPolygonVertices + 5];
+	float sy[MaxPolygonVertices + 5];
+	int row[MaxPolygonVertices + 5];
+	int top = INT_MAX, bottom = INT_MIN;
 	for (int i = 0; i < n; i++)
 	{
-		float invw = 1.0f / in[i].pos.w;
-		sx[i] = 0.0f + halfWidth * (1.0f + in[i].pos.x * invw);
-		sy[i] = 0.0f + halfHeight * (1.0f + in[i].pos.y * invw);
-		if (sy[i] < sy[top])
-			top = i;
-		if (sy[i] > sy[bottom])
-			bottom = i;
+		float over = Projection / in[i].z;
+		sx[i] = in[i].x * over + MiddleX;
+		sy[i] = in[i].y * over + MiddleY;
+		row[i] = fistp(sy[i] - 0.5f);
+		top = std::min(top, row[i]);
+		bottom = std::max(bottom, row[i]);
 	}
-
-	// A pixel is in when its sample point is (PixelSample): the rows whose
-	// sample lines cross the polygon, each from where its edges cross that
-	// line, the span floored, the right end left out.
-	float bias = 1.0f - pixelSample;
-	int16_t clipright = ViewportWidth;
-	int16_t topY = PixelFloor(sy[top] + bias, ViewportHeight);
-	int16_t bottomY = PixelFloor(sy[bottom] + bias, ViewportHeight);
-	if (topY >= bottomY)
+	// Past the frame's top or bottom every point is taken at its own row,
+	// held to the frame (0x10b19d95)
+	if (top < 0 || bottom > ViewportHeight)
+	{
+		top = std::clamp(top, 0, ViewportHeight);
+		bottom = std::clamp(bottom, 0, ViewportHeight);
+		for (int i = 0; i < n; i++)
+		{
+			row[i] = std::clamp(row[i], 0, ViewportHeight);
+			sy[i] = (float)row[i];
+		}
+	}
+	if (top >= bottom)
 		return;
 	// Over a row of the grid: the original's accepted, whose rectangle its
 	// spans show (0x10b19e7f)
 	rows.RasterAccepts = true;
-	rows.TopY = topY;
-	rows.BottomY = bottomY;
+	rows.TopY = (int16_t)top;
+	rows.BottomY = (int16_t)bottom;
 	rows.Ends = ends;
-
-	// The two chains from the top vertex down, one each way round. An edge
-	// takes the rows whose sample lines it crosses, its x stepped from where
-	// it crosses its first one, as DrawClippedTriangle steps it.
-	struct Chain
-	{
-		int vertex, dir, endRow;
-		float pos, step;
-	};
-	auto startEdge = [&](Chain& c, int16_t row)
-	{
-		while (true)
-		{
-			int next = (c.vertex + c.dir + n) % n;
-			c.endRow = PixelFloor(sy[next] + bias, ViewportHeight);
-			if (row < c.endRow || next == bottom)
-			{
-				float dy = sy[next] - sy[c.vertex];
-				c.step = dy != 0.0f ? (sx[next] - sx[c.vertex]) / dy : 0.0f;
-				c.pos = sx[c.vertex] + c.step * (row + pixelSample - sy[c.vertex]) + bias;
-				return;
-			}
-			c.vertex = next;
-		}
-	};
-	Chain left = { top, 1, 0, 0.0f, 0.0f };
-	Chain right = { top, -1, 0, 0.0f, 0.0f };
-	startEdge(left, topY);
-	startEdge(right, topY);
 	if (clock)
 		clock->Next(stats->SpanTime);
 
-	// The rows' ends, each converted to an integer and stored, read back
-	// only when the rows are given to the grid (TakeRows)
-	float limit = (float)clipright;
-	for (int16_t y = topY; y < bottomY; y++, ends += 2)
+	// The edges going up the frame end the rows on one side, those going
+	// down on the other: which is the left the polygon's winding tells
+	std::fill(ends, ends + 2 * (size_t)(bottom - top), 0);
+	double area = 0.0;
+	for (int i = 0, before = n - 1; i < n; before = i++)
 	{
-		if (y >= left.endRow && left.vertex != bottom)
+		area += (double)sx[before] * sy[i] - (double)sx[i] * sy[before];
+		if (row[i] == row[before])
+			continue;
+		bool down = row[i] > row[before];
+		int a = down ? before : i, b = down ? i : before;
+		float step = (sx[b] - sx[a]) * 65536.0f / (sy[b] - sy[a]);
+		uint32_t x = (uint32_t)fistp((((float)row[a] - sy[a]) * step + sx[a] * 65536.0f) - 0.5f);
+		uint32_t dx = (uint32_t)fistp(step - 0.5f);
+		int32_t* end = ends + 2 * (size_t)(row[a] - top) + (down ? 1 : 0);
+		for (int y = row[a]; y < row[b]; y++, end += 2)
 		{
-			left.vertex = (left.vertex + left.dir + n) % n;
-			startEdge(left, y);
+			x += dx;
+			*end = std::clamp((int32_t)x >> 16, 0, ViewportWidth);
 		}
-		if (y >= right.endRow && right.vertex != bottom)
-		{
-			right.vertex = (right.vertex + right.dir + n) % n;
-			startEdge(right, y);
-		}
-		ends[0] = PixelClamp(left.pos, limit);
-		ends[1] = PixelClamp(right.pos, limit);
-		left.pos += left.step;
-		right.pos += right.step;
+	}
+	if (area < 0.0)
+	{
+		for (int32_t* end = ends, *last = ends + 2 * (size_t)(bottom - top); end < last; end += 2)
+			std::swap(end[0], end[1]);
 	}
 }
 
@@ -484,7 +484,7 @@ bool BspClipper::TestBox(const BoxRect& rect)
 	switch (rect.Kind)
 	{
 	case BoxRect::Behind:
-		// Wholly behind the near plane, the original's box behind the eye
+		// Wholly behind the eye
 		// (0x10b16652)
 		Stats.BoxBacks++;
 		return false;
@@ -501,13 +501,16 @@ bool BspClipper::TestBox(const BoxRect& rect)
 		break;
 	}
 
-	// A rectangle of no pixel, or whose every row the spans fill, is
-	// hidden, as the original's spans hide a box (0x10b1701c).
-	if (rect.TopY < rect.BottomY && rect.X0 < rect.X1)
+	// A rectangle of no row, or whose every row the spans fill, is hidden,
+	// as the original's spans hide a box (FSpanBuffer::BoxIsVisible
+	// 0x10b21a20); one no pixel across shows where a span left holds it
+	for (int y = rect.TopY; y < rect.BottomY; y++)
 	{
-		for (int y = rect.TopY; y < rect.BottomY; y++)
+		size_t count;
+		const ClipSpan* line = RowSpans(y, count);
+		for (size_t pos = 0; pos + 1 < count && line[pos].x1 < rect.X1; pos++)
 		{
-			if (IsVisible(y, rect.X0, rect.X1))
+			if (line[pos].x1 < line[pos + 1].x0 && rect.X0 < line[pos + 1].x0)
 				return true;
 		}
 	}
@@ -515,88 +518,84 @@ bool BspClipper::TestBox(const BoxRect& rect)
 	return false;
 }
 
+// A box's rectangle as the original's URender::BoundVisible makes it (Render.dll
+// 0x10b162e0): the whole frame with the eye in the box, none with it all
+// behind the eye or all beyond one side; else its corners' projections, one
+// behind the eye projected as it comes, each side some corner is beyond run to
+// the frame's edge. Its sums are floats', in the original's order.
 BspClipper::BoxRect BspClipper::ProjectBox(const BBox& bbox) const
 {
 	BoxRect rect;
-
-	// First quickly check if we can rule it out using the frustum planes
-	int bits = FrustumClip.testIntersecting(bbox);
-	if (bits == -1) // outside
-	{
-		rect.Kind = FrustumClip.outside(0, bbox) ? BoxRect::Behind : BoxRect::Outside;
-		return rect;
-	}
-
-	if (bits & (1 << 0)) // Near plane intersecting with bbox
+	vec3 d[2] = { bbox.min - Eye, bbox.max - Eye };
+	if (!(d[0].x > 0.0f) && !(d[1].x < 0.0f) && !(d[0].y > 0.0f) && !(d[1].y < 0.0f) && !(d[0].z > 0.0f) && !(d[1].z < 0.0f))
 	{
 		rect.Kind = BoxRect::EyeIn;
+		rect.BottomY = (int16_t)ViewportHeight;
+		rect.X1 = (int16_t)ViewportWidth;
 		return rect;
 	}
 
-	// Perform visibility check of the bounding box itself using the spans:
-
-	// Vertices of the AABB
-	vec4 verts[8] =
+	// Each axis's share of each view axis, for the box's two ends
+	vec3 share[3][2];
+	for (int axis = 0; axis < 3; axis++)
 	{
-		WorldToProjection * vec4(bbox.min.x, bbox.min.y, bbox.min.z, 1.0f),
-		WorldToProjection * vec4(bbox.max.x, bbox.min.y, bbox.min.z, 1.0f),
-		WorldToProjection * vec4(bbox.min.x, bbox.max.y, bbox.min.z, 1.0f),
-		WorldToProjection * vec4(bbox.max.x, bbox.max.y, bbox.min.z, 1.0f),
-		WorldToProjection * vec4(bbox.min.x, bbox.min.y, bbox.max.z, 1.0f),
-		WorldToProjection * vec4(bbox.max.x, bbox.min.y, bbox.max.z, 1.0f),
-		WorldToProjection * vec4(bbox.min.x, bbox.max.y, bbox.max.z, 1.0f),
-		WorldToProjection * vec4(bbox.max.x, bbox.max.y, bbox.max.z, 1.0f)
-	};
-
-	float viewport_x = 0.0f;
-	float viewport_y = 0.0f;
-	float viewport_width = (float)ViewportWidth;
-	float viewport_height = (float)ViewportHeight;
-
-	// Map to 2D viewport:
-	for (int j = 0; j < 8; j++)
+		for (int end = 0; end < 2; end++)
+			share[axis][end] = vec3(d[end].x * ViewAxes[axis].x, d[end].y * ViewAxes[axis].y, d[end].z * ViewAxes[axis].z);
+	}
+	const vec3* ahead = share[2];
+	if (!(ahead[0].x >= 0.0f || ahead[0].y >= 0.0f || ahead[0].z >= 0.0f || ahead[1].x >= 0.0f || ahead[1].y >= 0.0f || ahead[1].z >= 0.0f))
 	{
-		auto& v = verts[j];
-
-		// Calculate normalized device coordinates:
-		v.w = 1.0f / v.w;
-		v.x *= v.w;
-		v.y *= v.w;
-		v.z *= v.w;
-
-		// Apply viewport scale to get screen coordinates:
-		v.x = viewport_x + viewport_width * (1.0f + v.x) * 0.5f;
-		v.y = viewport_y + viewport_height * (1.0f + v.y) * 0.5f;
+		rect.Kind = BoxRect::Behind;
+		return rect;
 	}
 
-	// Find the 2D bounding box
-
-	vec2 min2d = verts[0].xy();
-	vec2 max2d = verts[0].xy();
-	for (int j = 1; j < 8; j++)
+	vec3 corners[8];
+	int all = 15, any = 0;
+	for (int i = 0; i < 8; i++)
 	{
-		min2d.x = std::min(min2d.x, verts[j].x);
-		min2d.y = std::min(min2d.y, verts[j].y);
-		max2d.x = std::max(max2d.x, verts[j].x);
-		max2d.y = std::max(max2d.y, verts[j].y);
+		auto along = [&](const vec3* ends)
+		{
+			float x = ends[i & 1].x, y = ends[(i >> 1) & 1].y, z = ends[i >> 2].z;
+			return i < 4 ? (x + y) + z : i < 6 ? (x + z) + y : x + (y + z);
+		};
+		vec3& v = corners[i];
+		v = vec3(along(share[0]), along(share[1]), along(share[2]));
+		int out = 0;
+		if (v.z * SlopeX + v.x < 0.0f) out |= 1;
+		if (v.z * SlopeX - v.x < 0.0f) out |= 2;
+		if (v.z * SlopeY + v.y < 0.0f) out |= 4;
+		if (v.z * SlopeY - v.y < 0.0f) out |= 8;
+		all &= out;
+		any |= out;
+	}
+	if (all != 0)
+	{
+		rect.Kind = BoxRect::Outside;
+		return rect;
 	}
 
-	// if we are intersecting with any of the sides then include the entire edge
-	if (bits & (1 << 2)) min2d.x = 0;
-	if (bits & (1 << 3)) max2d.x = (float)ViewportWidth;
-	if (bits & (1 << 4)) max2d.y = (float)ViewportHeight;
-	if (bits & (1 << 5)) min2d.y = 0;
-
-	// Check if any of it can be seen: each side the pixel it falls in, the
-	// right and the bottom left out, as the original's BoundVisible makes a
-	// box's rectangle (dx-reverse-info render-dll.md, which actors are
-	// drawn), whatever a polygon's sample point.
+	float halfX = (float)ViewportWidth * 0.5f, halfY = (float)ViewportHeight * 0.5f;
+	int left = INT_MAX, right = INT_MIN, top = INT_MAX, bottom = INT_MIN;
+	for (const vec3& v : corners)
+	{
+		float over = Projection / v.z;
+		int x = fistp((over * v.x + halfX) - 0.5f);
+		int y = fistp((over * v.y + halfY) - 0.5f);
+		left = std::min(left, x);
+		right = std::max(right, x);
+		top = std::min(top, y);
+		bottom = std::max(bottom, y);
+	}
+	if (any & 1) left = std::min(left, 0);
+	if (any & 2) right = std::max(right, ViewportWidth);
+	if (any & 4) top = std::min(top, 0);
+	if (any & 8) bottom = std::max(bottom, ViewportHeight);
 
 	rect.Kind = BoxRect::Rect;
-	rect.TopY = PixelFloor(min2d.y, ViewportHeight);
-	rect.BottomY = PixelFloor(max2d.y, ViewportHeight);
-	rect.X0 = PixelFloor(min2d.x, ViewportWidth);
-	rect.X1 = PixelFloor(max2d.x, ViewportWidth);
+	rect.X0 = (int16_t)std::clamp(left, 0, ViewportWidth);
+	rect.X1 = (int16_t)std::clamp(right, 0, ViewportWidth);
+	rect.TopY = (int16_t)std::clamp(top, 0, ViewportHeight);
+	rect.BottomY = (int16_t)std::clamp(bottom, 0, ViewportHeight);
 	return rect;
 }
 
@@ -1010,7 +1009,7 @@ bool BspClipper::DrawClippedTriangle(const vec4* const* vertices, bool solid)
 	int16_t clipbottom = ViewportHeight;
 
 	// A pixel by its sample point, as DrawPolygon takes it
-	float bias = 1.0f - PixelSample;
+	float bias = 0.5f;
 	int16_t topY = PixelFloor(sortedVertices[0]->y + bias, clipbottom);
 	int16_t midY = PixelFloor(sortedVertices[1]->y + bias, clipbottom);
 	int16_t bottomY = PixelFloor(sortedVertices[2]->y + bias, clipbottom);
@@ -1025,7 +1024,7 @@ bool BspClipper::DrawClippedTriangle(const vec4* const* vertices, bool solid)
 	float longDX = sortedVertices[2]->x - sortedVertices[0]->x;
 	float longDY = sortedVertices[2]->y - sortedVertices[0]->y;
 	float longStep = longDX / longDY;
-	float longPos = sortedVertices[0]->x + longStep * (y + PixelSample - sortedVertices[0]->y) + bias;
+	float longPos = sortedVertices[0]->x + longStep * (y + 0.5f - sortedVertices[0]->y) + bias;
 
 	bool result = false;
 
@@ -1034,7 +1033,7 @@ bool BspClipper::DrawClippedTriangle(const vec4* const* vertices, bool solid)
 		float shortDX = sortedVertices[1]->x - sortedVertices[0]->x;
 		float shortDY = sortedVertices[1]->y - sortedVertices[0]->y;
 		float shortStep = shortDX / shortDY;
-		float shortPos = sortedVertices[0]->x + shortStep * (y + PixelSample - sortedVertices[0]->y) + bias;
+		float shortPos = sortedVertices[0]->x + shortStep * (y + 0.5f - sortedVertices[0]->y) + bias;
 
 		while (y < midY)
 		{
@@ -1055,7 +1054,7 @@ bool BspClipper::DrawClippedTriangle(const vec4* const* vertices, bool solid)
 		float shortDX = sortedVertices[2]->x - sortedVertices[1]->x;
 		float shortDY = sortedVertices[2]->y - sortedVertices[1]->y;
 		float shortStep = shortDX / shortDY;
-		float shortPos = sortedVertices[1]->x + shortStep * (y + PixelSample - sortedVertices[1]->y) + bias;
+		float shortPos = sortedVertices[1]->x + shortStep * (y + 0.5f - sortedVertices[1]->y) + bias;
 
 		while (y < bottomY)
 		{

@@ -678,16 +678,26 @@ CollisionHit UActor::TryMove(const vec3& delta, bool dryRun, bool isOwnBaseBlock
 	return FinishMove(delta * blockingHit.Fraction, hits, blockingHit, Location() + delta * blockingHit.Fraction);
 }
 
+// A move's length, a float, and its direction: each axis times a float, one
+// over the length's root before it is stored (0x10399377-0x103993b0)
+static vec3 MoveDirection(const vec3& delta, float& size)
+{
+	auto R = X87::Round;
+	double root = R(std::sqrt(R(R(R((double)delta.z * delta.z) + R((double)delta.y * delta.y)) + R((double)delta.x * delta.x))));
+	size = (float)root;
+	return delta * (float)R(1.0 / root);
+}
+
 // ULevel::MoveActor (Engine.dll 0x103990e0, dx-reverse-info/engine-dll.md,
 // moving): the move is traced 2 units past its end; one that something
 // blocks moves (its length + 2) x the hit's time − 2 along it, so it stops 2
 // short of the hit, or does not move at all when that is 2 or less.
 vec3 UActor::HeldOffDelta(const vec3& delta)
 {
-	float size = (float)std::sqrt(((double)delta.z * delta.z + (double)delta.y * delta.y) + (double)delta.x * delta.x);
+	float size;
+	vec3 dir = MoveDirection(delta, size);
 	if (!(size > 0.0f))
 		return delta;
-	vec3 dir = X87::Per(delta, size);
 	return vec3(
 		(float)((double)(dir.x + dir.x) + delta.x),
 		(float)((double)delta.y + (double)(dir.y + dir.y)),
@@ -703,9 +713,11 @@ float UActor::HeldOffFraction(const vec3& delta, float tracedFraction, vec3* mov
 		*moved = delta;
 	if (tracedFraction >= 1.0f)
 		return 1.0f;
-	float size = (float)std::sqrt(((double)delta.z * delta.z + (double)delta.y * delta.y) + (double)delta.x * delta.x);
-	float dist = (float)(((double)size + 2.0) * tracedFraction);
-	if (!(size > 0.0f && dist > 2.0f))
+	float size;
+	vec3 dir = MoveDirection(delta, size);
+	double along = X87::Round(X87::Round((double)size + 2.0) * tracedFraction);
+	float dist = (float)along;
+	if (!(size > 0.0f && along > 2.0))
 	{
 		if (moved)
 			*moved = vec3(0.0f);
@@ -713,7 +725,6 @@ float UActor::HeldOffFraction(const vec3& delta, float tracedFraction, vec3* mov
 	}
 	if (moved)
 	{
-		vec3 dir = X87::Per(delta, size);
 		vec3 traced = HeldOffDelta(delta);
 		*moved = traced * tracedFraction - dir * 2.0f;
 	}

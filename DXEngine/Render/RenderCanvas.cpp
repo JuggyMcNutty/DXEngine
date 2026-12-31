@@ -394,8 +394,12 @@ void RenderSubsystem::DrawActor(UActor* actor, bool ClearZ, bool hideAfter, cons
 	// its sprite has a rectangle on the scene's frame, whatever is in
 	// front of it -- an NPC the vision augmentation draws through a wall
 	// counts as drawn. GC.DrawActor and Canvas.DrawActor both come here.
-	float minX, minY, maxX, maxY, z;
-	if (sceneFrame.SpriteRectangle(actor, minX, minY, maxX, maxY, z))
+	const SceneNode& drawn = sceneFrame.Frame;
+	float tanX = (float)std::tan(radians(drawn.FovAngle) * 0.5f);
+	sceneFrame.Clipper.SetViewportSize(drawn.X, drawn.Y);
+	sceneFrame.Clipper.SetView(sceneFrame.ViewLocation.xyz(), drawn.WorldToView, tanX);
+	VisibleFrame::ProxyRect rect;
+	if (sceneFrame.SpriteRectangle(actor, rect))
 		actor->LastRenderTime() = engine->LevelInfo->TimeSeconds();
 
 	// The actor draws as if not hidden. Canvas.DrawActor leaves it hidden,

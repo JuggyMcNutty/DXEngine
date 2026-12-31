@@ -197,7 +197,7 @@ bool VisibleMesh::DrawMesh(VisibleFrame* frame, UActor* actor, MeshPass pass)
 		if (!held)
 			held = pawn->SelectedItem();
 		UMesh* heldMesh = held ? held->ThirdPersonMesh() : nullptr;
-		if (heldMesh && attachmentTris.size() >= 3 && (!Wire || WireTriangleInView(frame)))
+		if (heldMesh && attachmentTris.size() >= 3 && HoldingTriangleInView(frame))
 		{
 			// Find attachment triangle location in the world:
 			const vec3& v0 = attachmentTris[0];
@@ -231,25 +231,30 @@ bool VisibleMesh::DrawMesh(VisibleFrame* frame, UActor* actor, MeshPass pass)
 			heldStyle = ownStyle;
 			// Its own rotation the original zeroes for the draw and leaves so
 			// (0x10b25080), with bFirstFrame: what the weapon's script then
-			// spawns with no turn of its own, its shot's blood, faces north
-			held->Rotation() = Rotator(0, 0, 0);
-			held->bFirstFrame() = false;
+			// spawns with no turn of its own, its shot's blood, faces north.
+			// A pawn the original does not draw, given to the depth buffer
+			// to hide here (VisibleActor::Process), keeps its weapon's
+			if (pawn->LastRenderTime() == frame->Now)
+			{
+				held->Rotation() = Rotator(0, 0, 0);
+				held->bFirstFrame() = false;
+			}
 		}
 	}
 
 	return needsTranslucentPass;
 }
 
-// Whether the original's DrawLodMesh finds the weapon triangle in view when
-// drawing wire (Render.dll 0x10b0ea80): it tests each corner's outcode
-// against the view's sides as ever, but a wire mesh's corners are in the
-// world's axes, not the view's, so a corner is out by where it lies from the
-// world's origin, a view up its Z axis -- nearly always, the world's
-// distances dwarfing the heights -- and a triangle wholly out past one side
-// holds nothing. The sides' slopes are the frame's PrjXM, PrjXP, PrjYM and
-// PrjYP, each of them positive (Engine.dll FSceneNode::ComputeRenderSize
-// 0x10372980).
-bool VisibleMesh::WireTriangleInView(VisibleFrame* frame)
+// Whether the original's DrawLodMesh finds the weapon triangle in view, by
+// its corners' outcodes against the view's sides (Render.dll 0x10b0f1b7): a
+// triangle wholly out past one side holds nothing, so a pawn at the frame's
+// edge draws no weapon and leaves its rotation as it is. A wire mesh's
+// corners are in the world's axes, not the view's, so a corner is out by where
+// it lies from the world's origin, a view up its Z axis -- nearly always, the
+// world's distances dwarfing the heights. The sides' slopes are the frame's
+// PrjXM, PrjXP, PrjYM and PrjYP, each of them positive (Engine.dll
+// FSceneNode::ComputeRenderSize 0x10372980).
+bool VisibleMesh::HoldingTriangleInView(VisibleFrame* frame)
 {
 	const SceneNode& node = frame->Frame;
 	float t = (float)std::tan(radians(node.FovAngle) * 0.5f);
@@ -258,7 +263,7 @@ bool VisibleMesh::WireTriangleInView(VisibleFrame* frame)
 	int all = 15;
 	for (int i = 0; i < 3; i++)
 	{
-		const vec3& p = attachmentTris[i];
+		vec3 p = Wire ? attachmentTris[i] : (node.WorldToView * vec4(attachmentTris[i], 1.0f)).xyz();
 		int out = (std::signbit(p.z * prjXM + p.x) ? 1 : 0) | (std::signbit(p.z * prjYM + p.y) ? 2 : 0) |
 			(std::signbit(p.z * prjYP - p.y) ? 4 : 0) | (std::signbit(p.z * prjXP - p.x) ? 8 : 0);
 		all &= out;

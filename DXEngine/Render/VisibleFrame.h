@@ -99,8 +99,14 @@ public:
 	// render box through BoundVisible, a sprite's texture at its draw scale,
 	// none for a location behind the viewer or another draw type. In the
 	// view's x across and y up over the depth; z the location's depth.
-	bool SpriteRectangle(UActor* actor, float& minX, float& minY, float& maxX, float& maxY, float& z);
-	bool SpriteRectangle(ProxyCandidate& candidate, float& minX, float& minY, float& maxX, float& maxY, float& z);
+	struct ProxyRect
+	{
+		int X1, Y1, X2, Y2; // in whole pixels, the right and the bottom left out
+		float Z;            // the depth of the actor's location
+		bool Taken;
+	};
+	bool SpriteRectangle(UActor* actor, ProxyRect& rect);
+	bool SpriteRectangle(ProxyCandidate& candidate, ProxyRect& rect);
 	// The actor as a candidate, false for none: no mesh or sprite to draw
 	static bool MakeProxyCandidate(UActor* actor, ProxyCandidate& candidate);
 
@@ -166,14 +172,8 @@ public:
 	void AddActorProxies();
 	// A candidate's rectangle in this frame, worked out on the scene's
 	// workers (AddActorProxies): none when it takes no proxy here
-	struct ProxyRect
-	{
-		float MinX, MinY, MaxX, MaxY, Z;
-		bool Taken;
-	};
 	Array<ProxyRect> ProxyRects;
-	void AddProxyRectangle(UActor* actor, bool mesh, float minX, float minY, float maxX, float maxY, float z);
-	bool BoundRectangle(const BBox& box, float& minX, float& minY, float& maxX, float& maxY);
+	void AddProxyRectangle(UActor* actor, const ProxyRect& rect);
 	void ProcessNode(int nodeIndex, size_t fragFirst, size_t fragCount, bool outside);
 	void SplitFragments(size_t first, size_t count, const vec4& plane, bool viewerInFront);
 	void TestLeafFragments(size_t first, size_t count, bool outside, int zone);
@@ -187,7 +187,6 @@ public:
 	Array<int> NearFragments;
 	Array<int> ZoneSeenFrame;
 	mat3 ViewToWorld;
-	vec3 ViewTranslation = vec3(0.0f);
 	float FrustumTanX = 1.0f;       // the frame's half width and height over the depth
 	float FrustumTanY = 1.0f;
 	float Now = 0.0f;
