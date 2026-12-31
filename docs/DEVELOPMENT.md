@@ -594,6 +594,8 @@ folder:
   another. A tick that draws one number more parts in that actor's tick alone. Each class's
   count its objects are named by begins again with each map, so that a spawned actor has one name
   in both.
+- **The mouths**: a speaking pawn's next shape is one of the tick's and the pawn's own, where the
+  audio would write it by the real time its voice has played.
 - **What is written**: after each level tick, each property of each dynamic actor, goal and note
   that the tick changed, floats by their bits; the events sent, how many numbers each actor drew,
   and where each `HitWall`, `Bump`, `Landed` and `BumpWall` found it.
@@ -604,7 +606,8 @@ The original is held by a DLL, `lockstep.c`, put into its process by `lockrun.c`
 the jump thunks of `Core.dll`, `Engine.dll` and `Render.dll`; `tools/dxcap/lockstep/build.sh`
 builds both with llvm-mingw. DXEngine's side is `DXEngine/Lockstep.cpp` (`--lockstep=<file>`).
 
-`LockstepConsole` plays the maps: its header has its keys. A run of the two and their comparison:
+`LockstepConsole` plays the maps: it walks the player round, frobs and fires, holds each
+conversation, has pawns bark and stands on the triggers, saves and travels; its header has its keys. A run of the two and their comparison:
 
 ```sh
 tools/dxcap/lockstep/build.sh
@@ -618,7 +621,7 @@ python3 -I tools/dxcap/lockstep/compare.py build/dxcap/runs/original-... build/d
 the events only one engine sent. `--eps 0` asks for the same bits; `--actor`, `--from` and `--to`
 print one actor's ticks side by side; `--no-text` passes over a mod's own names and labels. Its
 `IGNORE` has the properties only one engine keeps, and the few that follow the machine: what a
-sound's channel or a lip-synced mouth is at. A file is gigabytes for a few maps; it is read as a
+sound's channel or the music is at. A file is gigabytes for a few maps; it is read as a
 stream, under `--memory`'s 4 GB.
 
 Two variables have both engines say more, for a tick that parts:

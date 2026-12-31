@@ -1358,12 +1358,11 @@ Differs by choice:
   Pro's) or a Vulkan device lacking `shaderClipDistance` -- by a discard in
   the mirror's frame alone. The original keeps what lies behind a mirror out
   with a span buffer per zone.
-- **A mover's mirror** opens a frame of its own, where the original shares
-  one between the mirrors of one plane. The walk clips the face by what is
-  drawn in front of it, as the original's, and a face none of which shows
-  opens none; a mover the tracker does not file (one spawned after the load)
-  has all of the face the frame shows, the depth test leaving out what lies in
-  front of it.
+- **A mirror on a mover the tracker does not file** (one spawned after the
+  load) has all of the face the frame shows, the depth test leaving out what
+  lies in front of it. Any other mover's is the original's: clipped by what
+  is drawn in front of it, no frame when none of it shows, and one frame
+  shared by the mirrors of one plane seen from one zone.
 
 ### Mesh detail
 
