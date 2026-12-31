@@ -445,6 +445,31 @@ static int __fastcall OnSetup(Obj sprite, int edx, Obj frame)
 	return r;
 }
 
+// LOCKSTEP_ROW's row of the frame on the tick LOCKSTEP_ROWTICK: each
+// surface's span of it as the walk takes it from its zone's span buffer
+// (FSpanBuffer::CopyFromRaster and CopyFromRasterUpdate), its node before it
+static int RowOf = -1, RowTick = -1;
+typedef int (__thiscall* ClipSurfFn)(Obj, int, void*);
+static ClipSurfFn ClipSurfOld;
+static int RowNode;
+static int __fastcall OnClipSurf(Obj render, int edx, int node, void* out) { RowNode = node; return ClipSurfOld(render, node, out); }
+typedef int (__thiscall* CopyFn)(int*, int*, int, int, int*);
+static CopyFn CopyOld, UpdateOld;
+static int Copied(CopyFn old, const char* solid, int* to, int* from, int top, int bottom, int* raster)
+{
+	if (Out && LevelTick == RowTick && RowOf >= top && RowOf < bottom)
+	{
+		fprintf(Out, "D row %d to %d%s, free", raster[2 * (RowOf - top)], raster[2 * (RowOf - top) + 1], solid);
+		if (RowOf >= from[0] && RowOf < from[1])
+			for (int* s = ((int**)from[3])[RowOf - from[0]]; s; s = (int*)s[2])
+				fprintf(Out, " %d-%d", s[0], s[1]);
+		fprintf(Out, " node %d\n", RowNode);
+	}
+	return old(to, from, top, bottom, raster);
+}
+static int __fastcall OnCopy(int* to, int edx, int* from, int top, int bottom, int* raster) { return Copied(CopyOld, "", to, from, top, bottom, raster); }
+static int __fastcall OnUpdate(int* to, int edx, int* from, int top, int bottom, int* raster) { return Copied(UpdateOld, " solid", to, from, top, bottom, raster); }
+
 static void Install(void);
 static int GLEVEL;
 static void __fastcall OnGameTick(Obj engine, int edx, float dt)
@@ -550,6 +575,7 @@ static void Install(void)
 		Import(m, RandThunk, DrawRand);
 		Import(m, FrandThunk, DrawFrand);
 		if (i == 1 && m && DrawnName) { PieceOld = Rethunk((char*)m + 0x1104, OnPiece); FilterOld = Rethunk((char*)m + 0x114a, OnFilter); SetupOld = Rethunk((char*)m + 0x10e6, OnSetup); }
+		if (i == 1 && m && RowOf >= 0) { ClipSurfOld = Rethunk((char*)m + 0x11fe, OnClipSurf); CopyOld = Rethunk((char*)m + 0x107d, OnCopy); UpdateOld = Rethunk((char*)m + 0x116d, OnUpdate); }
 	}
 }
 
@@ -581,6 +607,7 @@ BOOL WINAPI DllMain(HINSTANCE self, DWORD why, void* p)
 	PointReachableOld = Rethunk((char*)Engine + 0x2bcb, OnPointReachable);
 	TraceName = getenv("LOCKSTEP_TRACE");
 	if (TraceName && !*TraceName) TraceName = 0;
+	RowOf = Env("LOCKSTEP_ROW", -1); RowTick = Env("LOCKSTEP_ROWTICK", -1);
 	DrawnName = getenv("LOCKSTEP_DRAWN");
 	if (DrawnName && !*DrawnName) DrawnName = 0;
 	if (TraceName) MultiLineOld = Rethunk((char*)Engine + 0x2aa9, OnMultiLine);

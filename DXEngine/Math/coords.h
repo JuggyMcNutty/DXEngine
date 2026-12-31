@@ -374,6 +374,18 @@ struct CoreCoords
 		Transform(c, Sheer(s, -1.0));
 	}
 
+	// FCoords::Transpose (0x1011a140): the axes' transpose, the origin turned
+	// as a vector by the coords and negated
+	static Coords Transpose(const Coords& c)
+	{
+		Coords t;
+		t.Origin = -TransformVector(c.Origin, c);
+		t.XAxis = vec3(c.XAxis.x, c.YAxis.x, c.ZAxis.x);
+		t.YAxis = vec3(c.XAxis.y, c.YAxis.y, c.ZAxis.y);
+		t.ZAxis = vec3(c.XAxis.z, c.YAxis.z, c.ZAxis.z);
+		return t;
+	}
+
 	// FPlane::TransformPlaneByOrtho (0x1011a000): the normal dotted with each
 	// axis, Y's and Z's terms first; W less the coords' origin, turned as a
 	// vector (turnedOrigin, TransformVector(c.Origin, c)), dotted with the

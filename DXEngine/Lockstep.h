@@ -40,6 +40,9 @@ public:
 	// tests is written (VisibleFrame::TestFragment)
 	static bool Drawing(UActor* actor);
 	static void DrawnLine(const std::string& line);
+	// LOCKSTEP_ROW's row of the frame, each surface's span of it written on
+	// the tick LOCKSTEP_ROWTICK, or -1
+	static int DrawnRow();
 	static void Event(UObject* object, const std::string& name);
 
 private:

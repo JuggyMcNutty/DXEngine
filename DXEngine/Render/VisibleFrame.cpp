@@ -299,12 +299,18 @@ static BBox MakeMeshRenderBox(UActor* actor, UMesh* mesh)
 	vec3 scale = mesh->Scale * (actor->bParticles() ? 1.5f : actor->DrawScale());
 	vec3 low = (local.min - mesh->Origin) * scale - vec3(1.0f);
 	vec3 high = (local.max - mesh->Origin) * scale + vec3(1.0f);
-	mat4 toWorld = mat4::translate(actor->Location() + actor->PrePivot()) * Coords::Rotation(actor->Rotation()).ToMatrix() * Coords::Rotation(mesh->RotOrigin).ToMatrix();
+	// Its corners turned and placed in the original's sums (0x103a6ada-
+	// 0x103a6b83): a corner a hair over a pixel's edge counts the actor in
+	Coords coords = Coords::Identity();
+	CoreCoords::Unturn(coords, mesh->RotOrigin);
+	CoreCoords::Unturn(coords, actor->Rotation());
+	coords.Origin = actor->Location() + actor->PrePivot();
+	coords = CoreCoords::Transpose(coords);
 	BBox box;
 	for (int i = 0; i < 8; i++)
 	{
 		vec3 corner((i & 1) ? high.x : low.x, (i & 2) ? high.y : low.y, (i & 4) ? high.z : low.z);
-		vec3 p = (toWorld * vec4(corner, 1.0f)).xyz();
+		vec3 p = CoreCoords::TransformPoint(corner, coords);
 		if (i == 0)
 		{
 			box = BBox(p, p);
@@ -1276,6 +1282,13 @@ void VisibleFrame::MarkPortalSeen(const BspNode& node, bool behind)
 		zones[zone].LastRenderTime = engine->LevelInfo->TimeSeconds();
 	MarkZoneSeen(zone);
 	Clipper.GiveSpans(zone, ZoneSpans);
+	if (Lockstep::On && std::getenv("LOCKSTEP_DRAWN"))
+	{
+		std::string text = "portal of surface " + std::to_string(node.Surf) + " to zone " + std::to_string(zone) + ":";
+		for (size_t i = 0; i < ZoneSpans.size() && i < 4; i++)
+			text += " " + std::to_string(ZoneSpans[i].y) + ":" + std::to_string(ZoneSpans[i].x0) + "-" + std::to_string(ZoneSpans[i].x1);
+		Lockstep::DrawnLine(text + " of " + std::to_string(ZoneSpans.size()));
+	}
 }
 
 void VisibleFrame::ProcessNodeSurface(BspNode* node, bool front)

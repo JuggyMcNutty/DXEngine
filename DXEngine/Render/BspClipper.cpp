@@ -1,6 +1,7 @@
 
 #include "Precomp.h"
 #include "BspClipper.h"
+#include "Lockstep.h"
 #include "Math/bbox.h"
 #include "Math/floating.h"
 #include "Utils/StatClock.h"
@@ -372,6 +373,11 @@ bool BspClipper::TakeRows(const PolygonRows& rows, uint32_t count, bool solid)
 	// on the Xbox 360's in-order core
 	bool result = false;
 	const int32_t* ends = rows.Ends;
+	if (int row = Lockstep::DrawnRow(); row >= rows.TopY && row < rows.BottomY)
+	{
+		const int32_t* end = ends + 2 * (row - rows.TopY);
+		Lockstep::DrawnLine("row " + std::to_string(end[0]) + " to " + std::to_string(end[1]) + (solid ? " solid" : "") + ", free" + FreeText(row));
+	}
 	for (int y = rows.TopY; y < rows.BottomY; y++, ends += 2)
 	{
 		int16_t x0 = (int16_t)ends[0];
