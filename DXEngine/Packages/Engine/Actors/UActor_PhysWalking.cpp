@@ -283,8 +283,8 @@ void UPawn::DeusExPhysWalking(float deltaTime, int iterations)
 		{
 			float friction = std::max(zone->ZoneGroundFriction(), 0.5f);
 			vec3 slideMove = zone->ZoneGravity() * (deltaTime / (2.0f * friction) * deltaTime);
-			vec3 slide = slideMove - floor.Normal * dot(slideMove, floor.Normal);
-			if (dot(slide, slideMove) >= 0.0f)
+			vec3 slide;
+			if (X87::Slide(slideMove, floor.Normal, 0.0, slide, false))
 				TryMoveHeldOff(slide);
 			if (bDeleteMe())
 				return;

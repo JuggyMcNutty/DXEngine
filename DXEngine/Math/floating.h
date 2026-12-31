@@ -127,6 +127,32 @@ public:
 		return V((float)(move.x * over), (float)(move.y * over), (float)(move.z * over));
 	}
 
+	// Two vectors' product as the x87 holds it, unstored, the sum in the
+	// order y, z, x
+	template<typename V>
+	static inline double Dot(const V& a, const V& b)
+	{
+		return Round(Round(Round((double)a.y * b.y) + Round((double)a.z * b.z)) + Round((double)a.x * b.x));
+	}
+
+	// The rest of a blocked move slid along what it met: the move less its
+	// part along the normal, times the time left. Whether it does not turn
+	// back, which a walker head on into a wall, sliding next to nothing, has
+	// from the sums' last bits: each step stored as a float (physFalling,
+	// Engine.dll 0x103d0a50; physRolling, 0x103d4b80), or with keepX all but
+	// X's, which the product too takes unstored (stepUp, 0x103ce7bc;
+	// physFlying, physSwimming, moveSmooth).
+	template<typename V>
+	static inline bool Slide(const V& move, const V& normal, double time, V& slid, bool keepX)
+	{
+		double along = Dot(move, normal);
+		double left = Round(1.0 - time);
+		auto axis = [&](float m, float n) { return (float)Round((double)(float)Round((double)m - (float)Round(along * n)) * left); };
+		double x = keepX ? Round(Round(move.x - Round(along * normal.x)) * left) : axis(move.x, normal.x);
+		slid = V((float)x, axis(move.y, normal.y), axis(move.z, normal.z));
+		return Round(Round(Round((double)slid.y * move.y) + Round((double)slid.z * move.z)) + Round(x * move.x)) >= 0.0;
+	}
+
 	// An int times a float made an int by _ftol (ftol), the product as the
 	// x87 holds it: the original's rotator times a float (Core.dll
 	// 0x101395e0: fild, fmul, _ftol). rot(10, 20, 30) * 0.7 is (7, 14, 21)

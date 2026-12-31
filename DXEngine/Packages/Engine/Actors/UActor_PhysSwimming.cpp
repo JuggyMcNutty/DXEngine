@@ -89,8 +89,8 @@ void UPawn::DeusExPhysSwimming(float deltaTime, int iterations)
 			// TwoWallAdjust; each slide's Swim makes the time left over.
 			ProcessHitWall(hit.Normal, hit.Actor);
 			vec3 oldHitNormal = hit.Normal;
-			vec3 delta = (adjusted - hit.Normal * dot(adjusted, hit.Normal)) * (1.0f - hit.Fraction);
-			if (dot(delta, adjusted) >= 0.0f)
+			vec3 delta;
+			if (X87::Slide(adjusted, hit.Normal, hit.Fraction, delta, true))
 			{
 				float given = DeusExSwim(delta, hit);
 				remaining = remaining * (1.0f - hit.Fraction) * given;
@@ -224,8 +224,8 @@ void UPawn::DeusExStepUp(const vec3& gravDir, const vec3& desiredDir, vec3 delta
 		{
 			ProcessHitWall(hit.Normal, hit.Actor);
 			vec3 oldHitNormal = hit.Normal;
-			vec3 slide = (delta - hit.Normal * dot(delta, hit.Normal)) * (1.0f - hit.Fraction);
-			if (dot(slide, delta) >= 0.0f)
+			vec3 slide;
+			if (X87::Slide(delta, hit.Normal, hit.Fraction, slide, true))
 			{
 				TryMoveHeldOff(slide, hit);
 				if (hit.Fraction < 1.0f)
@@ -242,8 +242,8 @@ void UPawn::DeusExStepUp(const vec3& gravDir, const vec3& desiredDir, vec3 delta
 	TryMoveHeldOff(down, hit);
 	if (hit.Fraction < 1.0f && hit.Normal.z < 0.5f)
 	{
-		vec3 slide = (down - hit.Normal * dot(down, hit.Normal)) * (1.0f - hit.Fraction);
-		if (dot(slide, down) >= 0.0f)
+		vec3 slide;
+		if (X87::Slide(down, hit.Normal, hit.Fraction, slide, true))
 			TryMoveHeldOff(slide, hit);
 	}
 }

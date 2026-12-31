@@ -428,7 +428,7 @@ void UActor::ProcessHitWall(vec3 hitNormal, UActor* hitActor)
 			hitNormal.z = 0.0f;
 			dir.z = 0.0f;
 		}
-		if (dot(dir, hitNormal) > pawn->MinHitWall())
+		if (X87::Dot(dir, hitNormal) > pawn->MinHitWall())
 			return;
 		if (!IsEventEnabled(EventName::HitWall) && Physics() != PHYS_Falling)
 		{
@@ -452,23 +452,25 @@ void UActor::ProcessHitWall(vec3 hitNormal, UActor* hitActor)
 // under 1e-8 squared, so between two walls all but facing it slides nowhere.
 void UActor::TwoWallAdjust(const vec3& desiredDir, vec3& delta, const vec3& hitNormal, const vec3& oldHitNormal, float hitTime)
 {
-	if (dot(oldHitNormal, hitNormal) <= 0.0f)
+	auto R = X87::Round;
+	if (!(X87::Dot(oldHitNormal, hitNormal) > 0.0))
 	{
-		auto R = X87::Round;
 		const vec3& h = hitNormal;
 		const vec3& o = oldHitNormal;
 		vec3 newDir = X87::SafeNormal(vec3(
 			(float)R(R((double)h.y * o.z) - R((double)h.z * o.y)),
 			(float)R(R((double)o.x * h.z) - R((double)h.x * o.z)),
 			(float)R(R((double)h.x * o.y) - R((double)h.y * o.x))));
-		delta = newDir * (dot(delta, newDir) * (1.0f - hitTime));
-		if (dot(desiredDir, delta) < 0.0f)
+		double along = R(X87::Dot(delta, newDir) * R(1.0 - hitTime));
+		delta = vec3((float)R(newDir.x * along), (float)R(newDir.y * along), (float)R(newDir.z * along));
+		if (X87::Dot(desiredDir, delta) < 0.0)
 			delta = -delta;
 	}
 	else
 	{
-		delta = (delta - hitNormal * dot(delta, hitNormal)) * (1.0f - hitTime);
-		if (dot(delta, desiredDir) <= 0.0f)
+		vec3 move = delta;
+		X87::Slide(move, hitNormal, hitTime, delta, true);
+		if (!(X87::Dot(delta, desiredDir) > 0.0))
 			delta = vec3(0.0f);
 	}
 }
@@ -934,8 +936,8 @@ CollisionHit UActor::TryMoveSmooth(const vec3& delta)
 	CollisionHit first = TryMoveHeldOff(delta);
 	if (first.Fraction < 1.0f && !bDeleteMe())
 	{
-		vec3 adjusted = (delta - first.Normal * dot(delta, first.Normal)) * (1.0f - first.Fraction);
-		if (dot(adjusted, delta) >= 0.0f)
+		vec3 adjusted;
+		if (X87::Slide(delta, first.Normal, first.Fraction, adjusted, true))
 		{
 			vec3 oldHitNormal = first.Normal;
 			vec3 desiredDir = X87::SafeNormal(delta);

@@ -88,8 +88,8 @@ void UPawn::DeusExPhysFlying(float deltaTime)
 		{
 			ProcessHitWall(hit.Normal, hit.Actor);
 			vec3 oldHitNormal = hit.Normal;
-			vec3 delta = (adjusted - hit.Normal * dot(adjusted, hit.Normal)) * (1.0f - hit.Fraction);
-			if (dot(delta, adjusted) >= 0.0f)
+			vec3 delta;
+			if (X87::Slide(adjusted, hit.Normal, hit.Fraction, delta, true))
 			{
 				TryMoveHeldOff(delta, hit);
 				if (hit.Fraction < 1.0f)

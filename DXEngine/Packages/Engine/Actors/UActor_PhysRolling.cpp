@@ -72,8 +72,7 @@ void UActor::TickRolling(float deltaTime, int iterations)
 				{
 					vec3 oldDelta = delta;
 					vec3 oldHitNormal = hit.Normal;
-					delta = (delta - hit.Normal * dot(delta, hit.Normal)) * (1.0f - hit.Fraction);
-					if (dot(delta, oldDelta) >= 0.0f)
+					if (X87::Slide(oldDelta, hit.Normal, hit.Fraction, delta, false))
 					{
 						if (!move(delta))
 							return;
@@ -97,8 +96,8 @@ void UActor::TickRolling(float deltaTime, int iterations)
 		{
 			float friction = std::max(zone->ZoneGroundFriction(), 0.5f);
 			vec3 slide = zone->ZoneGravity() * deltaTime * (1.0f / (friction + friction)) * deltaTime;
-			vec3 along = slide - hit.Normal * dot(slide, hit.Normal);
-			if (dot(along, slide) >= 0.0f)
+			vec3 along;
+			if (X87::Slide(slide, hit.Normal, 0.0, along, false))
 			{
 				if (!move(along))
 					return;
@@ -111,10 +110,10 @@ void UActor::TickRolling(float deltaTime, int iterations)
 		{
 			if (!move(-(down * floorFraction)))
 				return;
-			// A step that moved nowhere makes this NaN in the original's
-			// arithmetic too: it then neither takes a velocity nor falls.
+			// A step of nothing makes this NaN, which the original holds to
+			// 1 as it does what is over it (0x103d566e): all its time spent.
 			float moved = length(vec2(Location().x - stepStart.x, Location().y - stepStart.y)) / length(stepMove);
-			if (moved >= 1.0f)
+			if (!(moved < 1.0f))
 				moved = 1.0f;
 			remaining += (1.0f - moved) * timeTick;
 			CallEvent(this, EventName::Falling);
