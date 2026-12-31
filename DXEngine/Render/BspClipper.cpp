@@ -576,8 +576,12 @@ BspClipper::BoxRect BspClipper::ProjectBox(const BBox& bbox) const
 
 	float halfX = (float)ViewportWidth * 0.5f, halfY = (float)ViewportHeight * 0.5f;
 	int left = INT_MAX, right = INT_MIN, top = INT_MAX, bottom = INT_MIN;
-	for (const vec3& v : corners)
+	// The last corner, the furthest along all three axes, never is: the
+	// original's loop takes the first twice (0x10b16f02-0x10b16f87), so a box
+	// whose edge on the frame is that corner's comes out short of it
+	for (int i = 0; i < 7; i++)
 	{
+		const vec3& v = corners[i];
 		float over = Projection / v.z;
 		int x = fistp((over * v.x + halfX) - 0.5f);
 		int y = fistp((over * v.y + halfY) - 0.5f);

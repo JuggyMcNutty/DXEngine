@@ -393,6 +393,42 @@ static void __fastcall OnPiece(Obj piece, int edx, int leaf, Obj frame, int* spa
 	PieceOld(piece, leaf, frame, spans, before, list);
 }
 
+// ... and each node its pieces come to on the way (0x10b23e30)
+typedef int (__thiscall* FilterFn)(Obj, int, Obj, int, int);
+static FilterFn FilterOld;
+static int __fastcall OnFilter(Obj piece, int edx, int view, Obj frame, int node, int outside)
+{
+	Obj sprite = F(piece, 16, Obj);
+	Obj actor = sprite ? F(sprite, 148, Obj) : 0;
+	// The frame's size and view, told as they change
+	static float eye[12];
+	static int size[4];
+	if (Out && (memcmp(size, (char*)frame + 168, sizeof size) || memcmp(eye, (char*)frame + 52, sizeof eye)))
+	{
+		memcpy(size, (char*)frame + 168, sizeof size);
+		memcpy(eye, (char*)frame + 52, sizeof eye);
+		fprintf(Out, "D frame %d by %d at %d,%d from %.6f,%.6f,%.6f along %.6f,%.6f,%.6f\n", size[0], size[1], size[2], size[3], eye[0], eye[1], eye[2], eye[9], eye[10], eye[11]);
+	}
+	if (Out && actor && !_stricmp(ObjName(actor), DrawnName))
+	{
+		int* rows = F(piece, 12, int*);
+		fprintf(Out, "D %s node %d rows %d to %d\n", ObjName(actor), node, rows[0], rows[1]);
+	}
+	return FilterOld(piece, view, frame, node, outside);
+}
+
+// ... and its rectangle, or that it has none (0x10b23910)
+typedef int (__thiscall* SetupFn)(Obj, Obj);
+static SetupFn SetupOld;
+static int __fastcall OnSetup(Obj sprite, int edx, Obj frame)
+{
+	int r = SetupOld(sprite, frame);
+	Obj actor = F(sprite, 148, Obj);
+	if (Out && actor && !_stricmp(ObjName(actor), DrawnName))
+		fprintf(Out, "D %s %s %d,%d to %d,%d depth %.6f\n", ObjName(actor), r ? "rectangle" : "none", F(sprite, 152, int), F(sprite, 156, int), F(sprite, 160, int), F(sprite, 164, int), F(sprite, 8, float));
+	return r;
+}
+
 static void Install(void);
 static int GLEVEL;
 static void __fastcall OnGameTick(Obj engine, int edx, float dt)
@@ -472,7 +508,7 @@ static void Install(void)
 		if (!m) m = LoadLibraryA(mods[i]);
 		Import(m, RandThunk, DrawRand);
 		Import(m, FrandThunk, DrawFrand);
-		if (i == 1 && m && DrawnName) PieceOld = Rethunk((char*)m + 0x1104, OnPiece);
+		if (i == 1 && m && DrawnName) { PieceOld = Rethunk((char*)m + 0x1104, OnPiece); FilterOld = Rethunk((char*)m + 0x114a, OnFilter); SetupOld = Rethunk((char*)m + 0x10e6, OnSetup); }
 	}
 }
 

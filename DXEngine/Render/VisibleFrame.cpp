@@ -269,7 +269,10 @@ static BBox MakeMeshRenderBox(UActor* actor, UMesh* mesh)
 	}
 	if (seq && seq->NumFrames > 0 && actor->AnimFrame() >= 0.0f)
 	{
-		int frame = (int)std::floor((actor->AnimFrame() + 1.0f) * seq->NumFrames);
+		// The nearest to half a frame before, a tie to the even: at a whole
+		// frame of an odd number the one before (UMesh::GetRenderBoundingBox,
+		// Engine.dll 0x103a6850)
+		int frame = fistp((actor->AnimFrame() + 1.0f) * seq->NumFrames - 0.5f);
 		size_t frame1 = seq->StartFrame + frame % seq->NumFrames;
 		size_t frame2 = seq->StartFrame + (frame + 1) % seq->NumFrames;
 		if (frame1 < mesh->BoundingBoxes.size() && frame2 < mesh->BoundingBoxes.size())
@@ -435,6 +438,15 @@ void VisibleFrame::AddActorProxies()
 	// (RenderSubsystem::ActorsShown)
 	if (!engine->render->ActorsShown)
 		return;
+	if (Lockstep::On && std::getenv("LOCKSTEP_DRAWN"))
+	{
+		// The frame's size and view, told as they change
+		static std::string told;
+		char line[256];
+		std::snprintf(line, sizeof(line), "frame %d by %d at %d,%d from %.6f,%.6f,%.6f along %.6f,%.6f,%.6f", Frame.X, Frame.Y, Frame.XB, Frame.YB, ViewLocation.x, ViewLocation.y, ViewLocation.z, Frame.WorldToView[2], Frame.WorldToView[6], Frame.WorldToView[10]);
+		if (told != line)
+			Lockstep::DrawnLine(told = line);
+	}
 	bool hasRenderIterators = PropOffsets_Actor.RenderInterface.Exists();
 	const vec4& plane = PortalPlane;
 	auto beyondPlane = [&](const BBox& box)
@@ -1035,6 +1047,13 @@ void VisibleFrame::ProcessNode(int nodeIndex, size_t fragFirst, size_t fragCount
 	// after them away from it.
 	size_t farFirst = FragmentStack.size();
 	NearFragments.clear();
+	for (size_t i = 0; Lockstep::On && i < fragCount; i++)
+	{
+		const OcclusionFragment& piece = Fragments[FragmentStack[fragFirst + i]];
+		UActor* actor = Proxies[piece.Proxy].Actor;
+		if (Lockstep::Drawing(actor))
+			Lockstep::DrawnLine(actor->Name.ToString() + " node " + std::to_string(nodeIndex) + " rows " + std::to_string(piece.StartY) + " to " + std::to_string(piece.EndY));
+	}
 	SplitFragments(fragFirst, fragCount, plane, !swapFrontAndBack);
 	size_t farCount = FragmentStack.size() - farFirst;
 	size_t nearFirst = FragmentStack.size();
