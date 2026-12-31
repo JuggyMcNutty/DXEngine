@@ -249,6 +249,15 @@ static void Dump(Obj level)
 	fprintf(Out, "T %d %d %d\n", LevelTick, count, F(level, 0x110, int));
 	fprintf(Out, "@ %s\n", count ? NameOf(F(F(actors[0], 0x18, Obj), 0x20, int)) : "-");
 	DumpObject(actors[0]);
+	// With LOCKSTEP_DRAWN, when each zone was last seen, as it changes
+	if (getenv("LOCKSTEP_DRAWN"))
+	{
+		static float seen[64];
+		Obj model = F(level, 152, Obj);
+		for (int z = 0; model && z < 64; z++)
+			if (seen[z] != F(model, 264 + 24 * z, float))
+				fprintf(Out, "D zone %d seen %.6f\n", z, seen[z] = F(model, 264 + 24 * z, float));
+	}
 	for (int i = F(level, 0x110, int); i < count; i++)
 		if (actors[i]) DumpObject(actors[i]);
 	// The player's goals, notes and history

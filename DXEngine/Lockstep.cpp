@@ -9,6 +9,7 @@
 #include "Packages/Core/UClass.h"
 #include "Packages/Engine/Actors/UActor.h"
 #include "Packages/Engine/Resources/Level/ULevel.h"
+#include "Packages/Engine/Resources/Level/UModel.h"
 #include "RenderDevice/RenderDevice.h"
 #include "Utils/Random.h"
 #include "VM/Frame.h"
@@ -281,6 +282,16 @@ void Lockstep::EndLevel(ULevel* level, bool game)
 	DumpNo++;
 	fprintf(Out, "T %d %d %d\n@ %s\n", LevelTick, (int)level->Actors.size(), (int)level->FirstDynamicActor, level->package->GetPackageName().ToString().c_str());
 	DumpObject(level->Actors[0]);
+	// With LOCKSTEP_DRAWN, when each zone was last seen, as it changes
+	if (std::getenv("LOCKSTEP_DRAWN") && level->Model)
+	{
+		static float seen[64];
+		for (size_t z = 0; z < 64 && z < level->Model->Zones.size(); z++)
+		{
+			if (seen[z] != level->Model->Zones[z].LastRenderTime)
+				fprintf(Out, "D zone %d seen %.6f\n", (int)z, seen[z] = level->Model->Zones[z].LastRenderTime);
+		}
+	}
 	for (size_t i = level->FirstDynamicActor; i < level->Actors.size(); i++)
 	{
 		if (level->Actors[i])
