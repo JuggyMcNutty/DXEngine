@@ -308,6 +308,11 @@ static void __fastcall ActorEvent(Obj o, int edx, Obj fn, void* parms, void* res
 	if (Tracing && InLevelTick)
 	{
 		Trace(o, fn);
+		if (parms && !strcmp(ObjName(fn), "SupportActor"))
+		{
+			fprintf(Out, "V %s supports", ObjName(o));
+			fprintf(Out, " %s\n", ((Obj*)parms)[0] ? ObjName(((Obj*)parms)[0]) : "None");
+		}
 		if (parms && !strcmp(ObjName(fn), "ClientHearSound"))
 		{
 			Obj from = ((Obj*)parms)[0], sound = ((Obj*)parms)[2];

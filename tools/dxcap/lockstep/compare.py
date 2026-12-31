@@ -17,7 +17,7 @@ IGNORE = re.compile(r'''^(ColLocation\.[XYZ]|LightDataPtr|MeshDataPtr|NetTag|Oth
  HeadRegion\.iLeaf|Region\.iLeaf|LatentActor|CollisionTag|LightingTag|ExtraTag|SpecialTag|XLevel|RenderInterface|
  RenderIteratorClass|ObjectInternal.*|StateFrame|Class|Name|Outer|ObjectFlags|bTicked|bLightChanged|bDynamicLight|
  LODBias|Touching.*ZZ|TimeStamp|Millisecond|Second|Minute|Hour|Day|DayOfWeek|Month|Year|EngineVersion|MinNetVersion|
- AIProfile.*|cycleIndex|BodyIndex|EventManager|Transition|Player|(currentBarks\[\d\]\.)?playingSoundId|bFirstFrame|LastRenderedTime|actorList.*|ConActorsBound.*|FoodIndex|mpPickupAmmoCount|SongSection|savedSection|AvgPhysicsTime|SpecialCostPtr|nextNavigationPoint|FrameRate)$''', re.X)
+ AIProfile.*|cycleIndex|BodyIndex|EventManager|Transition|Player|(currentBarks\[\d\]\.)?playingSoundId|bFirstFrame|LastRenderedTime|actorList.*|ConActorsBound.*|FoodIndex|mpPickupAmmoCount|SongSection|savedSection|datalink|dataLink|AvgPhysicsTime|SpecialCostPtr|nextNavigationPoint|FrameRate)$''', re.X)
 
 
 def path(p):

@@ -110,6 +110,11 @@ static UFunction* TakenEvent(UObject* Context, const Name& name, const NameStrin
 
 static ExpressionValue CallTaken(UFunction* func, UObject* Context, std::initializer_list<ExpressionValue> args)
 {
+	if (Lockstep::On && func->Name == "SupportActor" && args.size() >= 1)
+	{
+		UObject* stands = args.begin()[0].ToObject();
+		Lockstep::Note(Context, "supports %s", stands ? stands->Name.ToString().c_str() : "None");
+	}
 	if (Lockstep::On && func->Name == "ClientHearSound" && args.size() >= 3)
 	{
 		UObject* from = args.begin()[0].ToObject();

@@ -130,9 +130,10 @@ UActor* UActor::Spawn(UClass* SpawnClass, std::optional<UActor*> SpawnOwner, std
 			return nullptr;
 		}
 		CallEvent(actor, EventName::SetInitialState);
-		CallEvent(actor, "PostPostBeginPlay");
-
+		// Its base found before PostPostBeginPlay, as the original's SpawnActor
+		// finds it (0x1039569c)
 		actor->InitBase();
+		CallEvent(actor, "PostPostBeginPlay");
 
 		static bool spawnNotificationLocked = false;
 		if (!spawnNotificationLocked)
