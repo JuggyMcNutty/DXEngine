@@ -197,6 +197,7 @@ public:
 	bool ChooseZone(int zone);
 	void DropFilledZone(int zone);
 	static bool FillsSpans(uint32_t polyFlags);
+	static bool LeadsOn(uint32_t polyFlags, int zoneBeyond);
 	Array<PortalSpan> ZoneSpans; // what shows of the zone portal in hand
 	void ProcessRenderIterators();
 	void ProcessMoverMirrors();

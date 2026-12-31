@@ -509,7 +509,7 @@ static int __fastcall OnClipSurf(Obj render, int edx, int node, void* out)
 			fputc('\n', Out);
 		}
 		float** points = n ? *(float***)out : 0;
-		fprintf(Out, "D points");
+		fprintf(Out, "D points of %d", node);
 		for (int i = 0; i < n; i++) fprintf(Out, " %.9g,%.9g,%.9g:%.9g,%.9g", points[i][0], points[i][1], points[i][2], points[i][4], points[i][5]);
 		fputc('\n', Out);
 	}
@@ -531,6 +531,45 @@ static int Copied(CopyFn old, const char* solid, int* to, int* from, int top, in
 }
 static int __fastcall OnCopy(int* to, int edx, int* from, int top, int bottom, int* raster) { return Copied(CopyOld, "", to, from, top, bottom, raster); }
 static int __fastcall OnUpdate(int* to, int edx, int* from, int top, int bottom, int* raster) { return Copied(UpdateOld, " solid", to, from, top, bottom, raster); }
+
+// ... and each node's box the walk tests on that tick, by its place among the
+// model's: whether BoundVisible has it on the frame and a zone's spans show it
+typedef int (__thiscall* BoundFn)(Obj, Obj, float*, Obj, float*);
+typedef int (__thiscall* BoxFn)(int*, int, int, int, int);
+static BoundFn BoundOld;
+static BoxFn BoxOld;
+static int BoxOf = -1;
+static float BoxAt[4];
+static void BoxTell(const char* how) { if (BoxOf >= 0) fprintf(Out, "D box %d %s at %.0f,%.0f to %.0f,%.0f\n", BoxOf, how, BoxAt[0], BoxAt[1], BoxAt[2], BoxAt[3]); BoxOf = -1; }
+static void BoxEnd(void) { BoxTell("hides"); }
+static int __fastcall OnBound(Obj render, int edx, Obj frame, float* box, Obj spans, float* bounds)
+{
+	int r = BoundOld(render, frame, box, spans, bounds);
+	if (Out && LevelTick == RowTick)
+	{
+		BoxEnd();
+		Obj model = F(F(frame, 4, Obj), 152, Obj);
+		char* first = F(model, 192, char*);
+		int n = (int)((char*)box - first) / 28;
+		if ((char*)box >= first && n < F(model, 196, int)) { BoxOf = n; memcpy(BoxAt, bounds, sizeof BoxAt); if (!r) BoxEnd(); }
+	}
+	return r;
+}
+static int __fastcall OnBox(int* spans, int edx, int x0, int y0, int x1, int y1)
+{
+	int r = BoxOld(spans, x0, y0, x1, y1);
+	// A polygon's own rectangle is tested so too: the box's alone is told
+	if (r && BoxOf >= 0 && x0 == (int)BoxAt[0] && y0 == (int)BoxAt[1] && x1 == (int)BoxAt[2] && y1 == (int)BoxAt[3])
+	{
+		// The first row that shows it
+		char how[64] = "shows";
+		for (int y = y0 > spans[0] ? y0 : spans[0]; y < y1 && y < spans[1] && !how[5]; y++)
+			for (int* s = ((int**)spans[3])[y - spans[0]]; s; s = (int*)s[2])
+				if (x1 > s[0] && x0 < s[1]) { snprintf(how, sizeof how, "shows row %d by %d-%d", y, s[0], s[1]); break; }
+		BoxTell(how);
+	}
+	return r;
+}
 
 static void Install(void);
 static int GLEVEL;
@@ -637,7 +676,7 @@ static void Install(void)
 		Import(m, RandThunk, DrawRand);
 		Import(m, FrandThunk, DrawFrand);
 		if (i == 1 && m && DrawnName) { PieceOld = Rethunk((char*)m + 0x1104, OnPiece); FilterOld = Rethunk((char*)m + 0x114a, OnFilter); SetupOld = Rethunk((char*)m + 0x10e6, OnSetup); }
-		if (i == 1 && m && RowOf >= 0) { ClipSurfOld = Rethunk((char*)m + 0x11fe, OnClipSurf); CopyOld = Rethunk((char*)m + 0x107d, OnCopy); UpdateOld = Rethunk((char*)m + 0x116d, OnUpdate); }
+		if (i == 1 && m && RowOf >= 0) { ClipSurfOld = Rethunk((char*)m + 0x11fe, OnClipSurf); CopyOld = Rethunk((char*)m + 0x107d, OnCopy); UpdateOld = Rethunk((char*)m + 0x116d, OnUpdate); BoundOld = Rethunk((char*)m + 0x1041, OnBound); BoxOld = Rethunk((char*)m + 0x11ef, OnBox); }
 	}
 }
 

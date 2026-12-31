@@ -531,14 +531,8 @@ void VisibleFrame::AddActorProxies()
 			Lockstep::DrawnLine(told = line);
 	}
 	bool hasRenderIterators = PropOffsets_Actor.RenderInterface.Exists();
-	const vec4& plane = PortalPlane;
-	auto beyondPlane = [&](const BBox& box)
-	{
-		// Behind a mirror, or before a warp zone's portal, nothing shows in
-		// its frame (VisibleActor::Process)
-		vec3 farthest(plane.x >= 0.0f ? box.max.x : box.min.x, plane.y >= 0.0f ? box.max.y : box.min.y, plane.z >= 0.0f ? box.max.z : box.min.z);
-		return dot(plane, vec4(farthest, 1.0f)) < 0.0f;
-	};
+	// An actor behind a mirror takes one in its frame too, as the original's:
+	// its zone's spans alone keep it from counting as drawn
 
 	// In DrawScene's scene, the level's actors are gone through at its first
 	// frame alone, which keeps those that may take a proxy in any of its
@@ -617,8 +611,6 @@ void VisibleFrame::AddActorProxies()
 			rect.Taken = false;
 			if (PortalDepth == 0 && candidate.MainPassedOver)
 				return;
-			if (beyondPlane(candidate.Bounds))
-				return;
 			if (candidate.Actor->LastRenderTime() == Now)
 				return;
 			rect.Taken = SpriteRectangle(candidate, rect);
@@ -654,8 +646,6 @@ void VisibleFrame::AddActorProxies()
 		if (hasRenderIterators && actor->RenderInterface())
 			continue;
 		if (VisibleActor::PassedOver(actor, PortalDepth))
-			continue;
-		if (beyondPlane(actor->BspInfo.BoundingBox))
 			continue;
 
 		AddOcclusionProxy(actor);
@@ -1108,6 +1098,11 @@ void VisibleFrame::ProcessNode(int nodeIndex, size_t fragFirst, size_t fragCount
 		if (levelNode)
 		{
 			AheadUsed->Visited(nodeIndex, visible);
+			if (Lockstep::DrawnRow() >= 0)
+			{
+				BspClipper::BoxRect rect = Clipper.ProjectBox(model->Bounds[node->RenderBound]);
+				Lockstep::DrawnLine("box " + std::to_string(node->RenderBound) + (visible ? " shows" : " hides") + " at " + std::to_string(rect.X0) + "," + std::to_string(rect.TopY) + " to " + std::to_string(rect.X1) + "," + std::to_string(rect.BottomY) + " kind " + std::to_string(rect.Kind) + " node " + std::to_string(nodeIndex) + " mask " + std::to_string(node->ZoneMask) + " seen " + std::to_string(SeenZoneMask));
+			}
 			*flags = visible ? *flags & ~NF_BoxOccluded : *flags | NF_BoxOccluded;
 		}
 		if (!visible)
@@ -1215,6 +1210,8 @@ void VisibleFrame::ProcessNode(int nodeIndex, size_t fragFirst, size_t fragCount
 		const BspNode& polynode = nodes[poly];
 		vec4 polyPlane = { polynode.PlaneX, polynode.PlaneY, polynode.PlaneZ, -polynode.PlaneW };
 		bool polyBehind = dot(ViewLocation, polyPlane) < 0.0f;
+		if (Lockstep::DrawnRow() >= 0)
+			Lockstep::DrawnLine("at node " + std::to_string(poly));
 		if (poly < levelNodes)
 			ProcessNodeSurface(&model->Nodes[poly], polyBehind);
 		else
@@ -1301,7 +1298,7 @@ void VisibleFrame::ProcessFiledSurface(int index, bool behind)
 		}
 	}
 
-	if (PolyFlags & PF_Portal)
+	if (LeadsOn(PolyFlags, behind ? node.Zone1 : node.Zone0))
 	{
 		ZoneSpans.clear();
 		if (FillsSpans(PolyFlags))
@@ -1336,6 +1333,14 @@ bool VisibleFrame::FillsSpans(uint32_t polyFlags)
 		(polyFlags & (PF_Portal | PF_Invisible)) == (PF_Portal | PF_Invisible);
 }
 
+// Whether a zone portal leads into the zone beyond it, or its warp zone's
+// frame: one seen through -- masked, translucent, modulated or invisible -- to
+// a zone other than 0. An opaque one is a wall (0x10b173d0).
+bool VisibleFrame::LeadsOn(uint32_t polyFlags, int zoneBeyond)
+{
+	return (polyFlags & PF_Portal) && (polyFlags & PF_NoOcclude) && zoneBeyond != 0;
+}
+
 // A portal some of which shows, from a zone seen, has the zone beyond it seen
 // through what shows (ZoneSpans): its render time is what stasis and the AI
 // events read for actors there.
@@ -1349,7 +1354,7 @@ void VisibleFrame::MarkPortalSeen(const BspNode& node, bool behind)
 	Clipper.GiveSpans(zone, ZoneSpans);
 	if (Lockstep::On && std::getenv("LOCKSTEP_DRAWN"))
 	{
-		std::string text = "portal of surface " + std::to_string(node.Surf) + " to zone " + std::to_string(zone) + ":";
+		std::string text = "portal of surface " + std::to_string(node.Surf) + " to zone " + std::to_string(zone) + " flags " + std::to_string(engine->Level->Collision.LineSurface(node.Surf).PolyFlags) + ":";
 		for (size_t i = 0; i < ZoneSpans.size() && i < 4; i++)
 			text += " " + std::to_string(ZoneSpans[i].y) + ":" + std::to_string(ZoneSpans[i].x0) + "-" + std::to_string(ZoneSpans[i].x1);
 		Lockstep::DrawnLine(text + " of " + std::to_string(ZoneSpans.size()));
@@ -1504,7 +1509,7 @@ void VisibleFrame::ProcessNodeSurface(BspNode* node, bool front)
 		else if (PolyFlags & PF_Portal)
 		{
 			int portalZone = front ? node->Zone1 : node->Zone0;
-			if (portalZone > 0)
+			if (LeadsOn(PolyFlags, portalZone))
 			{
 				UWarpZoneInfo* warpZone = UObject::TryCast<UWarpZoneInfo>(engine->GetZoneActor(portalZone));
 				// The other side generated first when the zone has none, and
@@ -1600,7 +1605,7 @@ void VisibleFrame::ProcessNodeSurface(BspNode* node, bool front)
 	// Its rows worked out ahead, where they were (WalkAhead), else here from
 	// its points
 	bool solid = FillsSpans(PolyFlags);
-	if (PolyFlags & PF_Portal)
+	if (LeadsOn(PolyFlags, front ? node->Zone1 : node->Zone0))
 	{
 		ZoneSpans.clear();
 		gatherPoints();

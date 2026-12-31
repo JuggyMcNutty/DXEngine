@@ -231,8 +231,10 @@ void UScriptedPawn::Tick(float elapsed)
 		countDown(FutzTimer());
 		countDown(PlayerAgitationTimer());
 
-		if (Weapon())
-			countDown(ReloadTimer());
+		// Run below 0 by its last tick and put at 0 the tick after
+		// (0x1001988e), unlike the others
+		if (Weapon() && ReloadTimer() > 0.0f)
+			ReloadTimer() -= elapsed;
 		else
 			ReloadTimer() = 0.0f;
 
