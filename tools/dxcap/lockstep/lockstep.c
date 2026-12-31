@@ -571,6 +571,21 @@ static int __fastcall OnBox(int* spans, int edx, int x0, int y0, int x1, int y1)
 	return r;
 }
 
+// LOCKSTEP_DRAWN's pawn's mesh drawn: whether its weapon triangle was in view
+// and where it holds, in the view (the coords at Render.dll's 0x10b4ea08)
+typedef void (__thiscall* LodFn)(Obj, Obj, Obj, Obj, void*, Obj, void*, void*, void*, unsigned);
+static LodFn LodOld;
+static void __fastcall OnLod(Obj render, int edx, Obj frame, Obj actor, Obj light, void* spans, Obj zone, void* coords, void* vol, void* links, unsigned flags)
+{
+	LodOld(render, frame, actor, light, spans, zone, coords, vol, links, flags);
+	if (Out && !_stricmp(ObjName(actor), DrawnName))
+	{
+		char* r = (char*)GetModuleHandleA("Render.dll");
+		float* c = (float*)(r + 0x4ea08);
+		fprintf(Out, "D %s drawn, holds %d at %.6f,%.6f,%.6f sides %.6f %.6f %.6f %.6f\n", ObjName(actor), F(r, 0x4eb10, int), c[0], c[1], c[2], F(frame, 236, float), F(frame, 244, float), F(frame, 240, float), F(frame, 248, float));
+	}
+}
+
 static void Install(void);
 static int GLEVEL;
 static void __fastcall OnGameTick(Obj engine, int edx, float dt)
@@ -675,7 +690,7 @@ static void Install(void)
 		if (!m) m = LoadLibraryA(mods[i]);
 		Import(m, RandThunk, DrawRand);
 		Import(m, FrandThunk, DrawFrand);
-		if (i == 1 && m && DrawnName) { PieceOld = Rethunk((char*)m + 0x1104, OnPiece); FilterOld = Rethunk((char*)m + 0x114a, OnFilter); SetupOld = Rethunk((char*)m + 0x10e6, OnSetup); }
+		if (i == 1 && m && DrawnName) { PieceOld = Rethunk((char*)m + 0x1104, OnPiece); FilterOld = Rethunk((char*)m + 0x114a, OnFilter); SetupOld = Rethunk((char*)m + 0x10e6, OnSetup); LodOld = Rethunk((char*)m + 0x10a5, OnLod); }
 		if (i == 1 && m && RowOf >= 0) { ClipSurfOld = Rethunk((char*)m + 0x11fe, OnClipSurf); CopyOld = Rethunk((char*)m + 0x107d, OnCopy); UpdateOld = Rethunk((char*)m + 0x116d, OnUpdate); BoundOld = Rethunk((char*)m + 0x1041, OnBound); BoxOld = Rethunk((char*)m + 0x11ef, OnBox); }
 	}
 }

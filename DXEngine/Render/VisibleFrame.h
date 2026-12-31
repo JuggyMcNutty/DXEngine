@@ -20,7 +20,7 @@ public:
 	// A mirror's frame gives its eye reflected in the mirror, which lies behind
 	// it, and the zone on the viewer's side, which it starts in (viewZone);
 	// any other frame starts in the zone at its eye.
-	void Process(const vec3& location, const mat4& worldToView, const Coords& viewRotation, bool mirrorFlag = false, int portalDepth = 0, const Array<PortalSpan>& portalSpans = {}, const vec4& portalPlane = vec4(0.0f, 0.0f, 0.0f, 1.0f), int viewZone = -1);
+	void Process(const vec3& location, const mat4& worldToView, const Coords& viewRotation, bool mirrorFlag = false, int portalDepth = 0, const Array<PortalSpan>& portalSpans = {}, const vec4& portalPlane = vec4(0.0f, 0.0f, 0.0f, 1.0f), int viewZone = -1, const ScreenBounds& bounds = {});
 	void Draw();
 	void DrawCoronas();
 

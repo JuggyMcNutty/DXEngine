@@ -1,6 +1,7 @@
 
 #include "Precomp.h"
 #include "VisibleMesh.h"
+#include "Lockstep.h"
 #include "VisibleFrame.h"
 #include "RenderSubsystem.h"
 #include "RenderDevice/RenderDevice.h"
@@ -236,6 +237,16 @@ bool VisibleMesh::DrawMesh(VisibleFrame* frame, UActor* actor, MeshPass pass)
 			// past the view's edge, drawn here by choice (NATIVES.md, what a
 			// pawn holds), and a hidden pawn's, given to the depth buffer
 			// to hide (VisibleActor::Process)
+			if (Lockstep::On && Lockstep::Drawing(pawn))
+			{
+				std::string text = pawn->Name.ToString() + " holds " + held->Name.ToString() + (HoldingTriangleInView(frame) ? " in view" : " out of view") + (pawn->LastRenderTime() == frame->Now ? " drawn" : " not drawn");
+				for (const vec3& corner : attachmentTris)
+				{
+					vec3 p = (frame->Frame.WorldToView * vec4(corner, 1.0f)).xyz();
+					text += " " + std::to_string(p.x) + "," + std::to_string(p.y) + "," + std::to_string(p.z);
+				}
+				Lockstep::DrawnLine(text);
+			}
 			if (pawn->LastRenderTime() == frame->Now && HoldingTriangleInView(frame))
 			{
 				held->Rotation() = Rotator(0, 0, 0);
@@ -258,9 +269,8 @@ bool VisibleMesh::DrawMesh(VisibleFrame* frame, UActor* actor, MeshPass pass)
 bool VisibleMesh::HoldingTriangleInView(VisibleFrame* frame)
 {
 	const SceneNode& node = frame->Frame;
-	float t = (float)std::tan(radians(node.FovAngle) * 0.5f);
-	float aspect = node.FX > 0.0f ? node.FY / node.FX : 1.0f;
-	float prjXM = t, prjXP = t, prjYM = aspect * t, prjYP = aspect * t;
+	const float* slopes = frame->Clipper.ViewSlopes();
+	float prjXM = slopes[0], prjXP = slopes[1], prjYM = slopes[2], prjYP = slopes[3];
 	int all = 15;
 	for (int i = 0; i < 3; i++)
 	{

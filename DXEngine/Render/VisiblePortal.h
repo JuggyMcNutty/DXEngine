@@ -14,6 +14,7 @@ class VisiblePortal
 public:
 	Array<VisibleNode> Nodes;
 	Array<PortalSpan> Spans;
+	ScreenBounds Bounds; // the rectangle it shows in, a mirror's or a sky's
 	USkyZoneInfo* SkyZone = nullptr;
 	UWarpZoneInfo* WarpZone = nullptr;
 

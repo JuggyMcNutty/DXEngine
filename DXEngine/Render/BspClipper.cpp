@@ -365,8 +365,10 @@ bool BspClipper::TakeRows(const PolygonRows& rows, uint32_t count, bool solid)
 	Stats.Clips += rows.Clips ? 1 : 0;
 	Stats.Rasters += rows.Rasters ? 1 : 0;
 	Stats.RasterAccepts += rows.RasterAccepts ? 1 : 0;
+	LastBounds = {};
 	if (!rows.RasterAccepts)
 		return false;
+	LastBounds = { (float)rows.Left, (float)rows.TopY, (float)rows.Right, (float)rows.BottomY, true };
 
 	// Each row given to the grid from the top, its ends read long after
 	// they were stored: a conversion read back at once waits for its store
@@ -406,8 +408,20 @@ void BspClipper::SetView(const vec3& eye, const mat4& worldToView, float tanX)
 	MiddleY = (float)((y + 1.0001) * 0.5);
 	Projection = x * 0.5f / tanX;
 	float over = 1.0f / Projection;
-	SlopeX = x * 0.5f * over;
-	SlopeY = y * 0.5f * over;
+	Slopes[0] = Slopes[1] = x * 0.5f * over;
+	Slopes[2] = Slopes[3] = y * 0.5f * over;
+}
+
+void BspClipper::SetBounds(const ScreenBounds& bounds)
+{
+	if (!bounds.Set)
+		return;
+	float over = 1.0f / Projection;
+	float halfX = (float)ViewportWidth * 0.5f, halfY = (float)ViewportHeight * 0.5f;
+	Slopes[0] = (bounds.X0 - halfX) * -over;
+	Slopes[1] = (bounds.X1 - halfX) * over;
+	Slopes[2] = (bounds.Y0 - halfY) * -over;
+	Slopes[3] = (bounds.Y1 - halfY) * over;
 }
 
 // A surface's polygon clipped by the view's sides and projected as the
@@ -431,10 +445,10 @@ void BspClipper::ProjectPolygon(const vec3* vertices, uint32_t count, PolygonRow
 	{
 		switch (k)
 		{
-		case 0: return p.z * SlopeX + p.x;
-		case 1: return p.z * SlopeX - p.x;
-		case 2: return p.z * SlopeY + p.y;
-		default: return p.z * SlopeY - p.y;
+		case 0: return p.z * Slopes[0] + p.x;
+		case 1: return p.z * Slopes[1] - p.x;
+		case 2: return p.z * Slopes[2] + p.y;
+		default: return p.z * Slopes[3] - p.y;
 		}
 	};
 	int outAny = 0, outAll = 15;
@@ -503,6 +517,8 @@ void BspClipper::ProjectPolygon(const vec3* vertices, uint32_t count, PolygonRow
 	float sy[MaxPolygonVertices + 5];
 	int row[MaxPolygonVertices + 5];
 	int top = INT_MAX, bottom = INT_MIN;
+	rows.Left = INT_MAX;
+	rows.Right = INT_MIN;
 	for (int i = 0; i < n; i++)
 	{
 		float over = Projection / in[i].z;
@@ -511,6 +527,9 @@ void BspClipper::ProjectPolygon(const vec3* vertices, uint32_t count, PolygonRow
 		row[i] = fistp(sy[i] - 0.5f);
 		top = std::min(top, row[i]);
 		bottom = std::max(bottom, row[i]);
+		int column = fistp(sx[i] - 0.5f);
+		rows.Left = std::min(rows.Left, column);
+		rows.Right = std::max(rows.Right, column);
 	}
 	if (Lockstep::DrawnRow() >= 0)
 	{
@@ -699,10 +718,10 @@ BspClipper::BoxRect BspClipper::ProjectBox(const BBox& bbox) const
 		vec3& v = corners[i];
 		v = vec3(along(share[0]), along(share[1]), along(share[2]));
 		int out = 0;
-		if (v.z * SlopeX + v.x < 0.0f) out |= 1;
-		if (v.z * SlopeX - v.x < 0.0f) out |= 2;
-		if (v.z * SlopeY + v.y < 0.0f) out |= 4;
-		if (v.z * SlopeY - v.y < 0.0f) out |= 8;
+		if (v.z * Slopes[0] + v.x < 0.0f) out |= 1;
+		if (v.z * Slopes[1] - v.x < 0.0f) out |= 2;
+		if (v.z * Slopes[2] + v.y < 0.0f) out |= 4;
+		if (v.z * Slopes[3] - v.y < 0.0f) out |= 8;
 		all &= out;
 		any |= out;
 	}

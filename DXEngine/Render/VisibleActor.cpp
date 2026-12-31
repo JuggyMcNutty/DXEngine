@@ -1,6 +1,7 @@
 
 #include "Precomp.h"
 #include "VisibleActor.h"
+#include "Lockstep.h"
 #include "VisibleFrame.h"
 #include "VisibleBrush.h"
 #include "VisibleMesh.h"
@@ -74,7 +75,11 @@ void VisibleActor::Process(VisibleFrame* frame, UActor* actor)
 		return;
 
 	if (!frame->Clipper.IsAABBVisible(actor->BspInfo.BoundingBox))
+	{
+		if (Lockstep::On && Lockstep::Drawing(actor))
+			Lockstep::DrawnLine(actor->Name.ToString() + " not to be drawn, its box hidden");
 		return;
+	}
 
 	// Drawn for the depth buffer to hide; counted as drawn only if some of
 	// its proxy, which the walk takes from the root (VisibleFrame::

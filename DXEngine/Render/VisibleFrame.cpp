@@ -30,7 +30,7 @@
 #include "Packages/Extension/Windows/TabGroup/URootWindow.h"
 #include "Collision/TopLevel/CollisionSystem.h"
 
-void VisibleFrame::Process(const vec3& location, const mat4& worldToView, const Coords& viewRotation, bool mirrorFlag, int portalDepth, const Array<PortalSpan>& portalSpans, const vec4& portalPlane, int viewZone)
+void VisibleFrame::Process(const vec3& location, const mat4& worldToView, const Coords& viewRotation, bool mirrorFlag, int portalDepth, const Array<PortalSpan>& portalSpans, const vec4& portalPlane, int viewZone, const ScreenBounds& bounds)
 {
 	engine->render->Stats.Frames++;
 	// The walk timed for STAT GLOBAL's Occlusion, as the original's
@@ -65,6 +65,7 @@ void VisibleFrame::Process(const vec3& location, const mat4& worldToView, const 
 	Clipper.SetViewportSize(Frame.X, Frame.Y);
 	Clipper.Setup(Frame.Projection * Frame.WorldToView * Frame.ObjectToWorld, portalSpans, portalPlane, ViewZone);
 	Clipper.SetView(location, Frame.WorldToView, FrustumTanX);
+	Clipper.SetBounds(bounds);
 
 	ViewLocation = vec4(location, 1.0f);
 	PortalPlane = portalPlane;
@@ -200,6 +201,7 @@ void VisibleFrame::ProcessMoverMirrors()
 				spans = Clipper.ProjectPortal(points, (uint32_t)poly.Vertices.size());
 				if (spans.empty())
 					continue;
+				portal.Bounds = Clipper.LastBounds;
 			}
 
 			portal.Mover = mover;
@@ -269,6 +271,7 @@ void VisibleFrame::ShareMirrorFrames()
 				std::abs(otherPlane.z - plane.z) < 0.001f && std::abs(otherPlane.w - plane.w) < 0.1f)
 			{
 				other.Spans.insert(other.Spans.end(), portal.Spans.begin(), portal.Spans.end());
+				other.Bounds.Add(portal.Bounds);
 				portal.Shared = true;
 				break;
 			}
@@ -462,7 +465,8 @@ void VisibleFrame::ViewPolygon(const vec3* points, int count, Array<vec3>& out) 
 	vec3 translation(Frame.WorldToView[12], Frame.WorldToView[13], Frame.WorldToView[14]);
 	vec4 planes[5];
 	int numPlanes = 0;
-	for (const vec3& side : { vec3(1.0f, 0.0f, FrustumTanX), vec3(-1.0f, 0.0f, FrustumTanX), vec3(0.0f, 1.0f, FrustumTanY), vec3(0.0f, -1.0f, FrustumTanY) })
+	const float* slopes = Clipper.ViewSlopes();
+	for (const vec3& side : { vec3(1.0f, 0.0f, slopes[0]), vec3(-1.0f, 0.0f, slopes[1]), vec3(0.0f, 1.0f, slopes[2]), vec3(0.0f, -1.0f, slopes[3]) })
 		planes[numPlanes++] = vec4(back * side, dot(side, translation));
 	if (PortalPlane.x != 0.0f || PortalPlane.y != 0.0f || PortalPlane.z != 0.0f)
 		planes[numPlanes++] = PortalPlane;
@@ -1292,7 +1296,10 @@ void VisibleFrame::ProcessFiledSurface(int index, bool behind)
 			size_t before = portal.Spans.size();
 			Clipper.CheckPortal(points, numverts, portal.Spans);
 			if (portal.Spans.size() != before)
+			{
 				portal.MirrorZone = zone;
+				portal.Bounds.Add(Clipper.LastBounds);
+			}
 			DropFilledZone(zone);
 			return;
 		}
@@ -1492,6 +1499,7 @@ void VisibleFrame::ProcessNodeSurface(BspNode* node, bool front)
 					if (frame)
 					{
 						frame->Nodes.push_back(info);
+						frame->Bounds.Add(Clipper.LastBounds);
 					}
 					else
 					{
@@ -1499,6 +1507,7 @@ void VisibleFrame::ProcessNodeSurface(BspNode* node, bool front)
 						portal.Nodes.push_back(info);
 						portal.SkyZone = skyZone;
 						portal.Spans.swap(SkySpans);
+						portal.Bounds = Clipper.LastBounds;
 						Portals.push_back(std::move(portal));
 					}
 					zoneEnd.drawn = true;
@@ -1588,6 +1597,7 @@ void VisibleFrame::ProcessNodeSurface(BspNode* node, bool front)
 						{
 							p.Nodes.push_back(info);
 							p.Spans.insert(p.Spans.end(), spans.begin(), spans.end());
+							p.Bounds.Add(Clipper.LastBounds);
 							return;
 						}
 					}
@@ -1595,6 +1605,7 @@ void VisibleFrame::ProcessNodeSurface(BspNode* node, bool front)
 					VisiblePortal portal;
 					portal.Nodes.push_back(info);
 					portal.Spans = std::move(spans);
+					portal.Bounds = Clipper.LastBounds;
 					Portals.push_back(std::move(portal));
 				}
 				return;
@@ -1908,7 +1919,7 @@ void VisibleFrame::DrawPortals()
 			// The kept frame's sky's walk ahead, its last walk the sky's last
 			if (PortalDepth == 0)
 				skyframe.AheadUsed = &SkyAhead;
-			skyframe.Process(portal.SkyZone->Location(), skyToView, ViewRotation * Coords::Rotation(portal.SkyZone->Rotation()).Inverse(), MirrorFlag, PortalDepth + 1, portal.Spans);
+			skyframe.Process(portal.SkyZone->Location(), skyToView, ViewRotation * Coords::Rotation(portal.SkyZone->Rotation()).Inverse(), MirrorFlag, PortalDepth + 1, portal.Spans, vec4(0.0f, 0.0f, 0.0f, 1.0f), -1, portal.Bounds);
 			Device->SetSceneNode(&skyframe.Frame);
 			skyframe.Draw();
 			Device->ClearZ();
@@ -1957,7 +1968,7 @@ void VisibleFrame::DrawPortals()
 
 			vec3 eye = ViewLocation.xyz() - plane.xyz() * (2.0f * dot(plane, ViewLocation));
 			VisibleFrame mirrorframe;
-			mirrorframe.Process(eye, mirrorToView, ViewRotation * Coords::FromMatrix(mirrorRotation).Inverse(), !MirrorFlag, PortalDepth + 1, portal.Spans, plane, zone);
+			mirrorframe.Process(eye, mirrorToView, ViewRotation * Coords::FromMatrix(mirrorRotation).Inverse(), !MirrorFlag, PortalDepth + 1, portal.Spans, plane, zone, portal.Bounds);
 
 			// The clip distance is the plane's in the mirror frame's view
 			// space, the parent's view of the reflected world, in which the

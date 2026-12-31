@@ -2,6 +2,7 @@
 
 #include "Math/vec.h"
 #include "Math/FrustumPlanes.h"
+#include <algorithm>
 #include <memory>
 
 class BBox;
@@ -23,6 +24,28 @@ public:
 	int32_t y;
 	int16_t x0;
 	int16_t x1;
+};
+
+// The rectangle of the frame a mirror or a sky shows in, over all its surfaces:
+// each surface's own on the frame, whatever hides some of it
+struct ScreenBounds
+{
+	float X0 = 0.0f, Y0 = 0.0f, X1 = 0.0f, Y1 = 0.0f;
+	bool Set = false;
+	void Add(const ScreenBounds& other)
+	{
+		if (!other.Set)
+			return;
+		if (!Set)
+		{
+			*this = other;
+			return;
+		}
+		X0 = std::min(X0, other.X0);
+		Y0 = std::min(Y0, other.Y0);
+		X1 = std::max(X1, other.X1);
+		Y1 = std::max(Y1, other.Y1);
+	}
 };
 
 class BspClipper
@@ -61,6 +84,15 @@ public:
 	// z ahead, and its sides' slopes. The grid takes a surface's pixel by its
 	// centre, a shade over (dx-reverse-info render-dll.md, a frame).
 	void SetView(const vec3& eye, const mat4& worldToView, float tanX);
+	// The view's sides drawn in to a mirror's or a sky's rectangle, as the
+	// original's child frame has them (Render.dll CreateChildFrame
+	// 0x10b15a40): what lies past it is out of the view, and a box across a
+	// side of it runs to the frame's edge
+	void SetBounds(const ScreenBounds& bounds);
+	// The slopes of the left, right, top and bottom side
+	const float* ViewSlopes() const { return Slopes; }
+	// The rectangle of the polygon tested last
+	ScreenBounds LastBounds;
 	// A point in the view's axes, and one of them in the world, in the
 	// original's order; the view's pixels at a unit's depth
 	vec3 ToView(const vec3& p) const
@@ -91,6 +123,7 @@ public:
 		bool RasterAccepts = false; // over a row of the grid
 		int16_t TopY = 0;           // its rows, TopY up to BottomY
 		int16_t BottomY = 0;
+		int Left = 0, Right = 0;    // its points' columns, not held to the frame
 		const int32_t* Ends = nullptr; // each row's two ends in turn
 	};
 	// ends: room for two a row of the frame (RowEnds); clock and stats the
@@ -243,5 +276,5 @@ private:
 	int ViewportHeight = 2160;
 	vec3 Eye = vec3(0.0f);
 	vec3 ViewAxes[3];
-	float MiddleX = 0.0f, MiddleY = 0.0f, Projection = 1.0f, SlopeX = 1.0f, SlopeY = 1.0f;
+	float MiddleX = 0.0f, MiddleY = 0.0f, Projection = 1.0f, Slopes[4] = { 1.0f, 1.0f, 1.0f, 1.0f };
 };
