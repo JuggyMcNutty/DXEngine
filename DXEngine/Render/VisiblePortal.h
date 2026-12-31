@@ -22,4 +22,6 @@ public:
 	const Poly* MoverPoly = nullptr;
 	vec3 MirrorPoint = vec3(0.0f);
 	vec3 MirrorNormal = vec3(0.0f);
+	bool Filed = false; // its spans the walk's (VisibleFrame::ProcessFiledSurface)
+	int MirrorZone = -1; // the zone on the viewer's side, once the walk meets it
 };

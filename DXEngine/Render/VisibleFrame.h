@@ -34,7 +34,7 @@ public:
 	vec4 PortalPlane = vec4(0.0f, 0.0f, 0.0f, 1.0f);
 	Coords ViewRotation = {};
 	int ViewZone = 0;
-	//uint64_t ViewZoneMask = 0;
+	uint64_t SeenZoneMask = 0; // the zones seen so far in the walk (MarkZoneSeen)
 	int FrameCounter = 0;
 	int SceneIndex = 0;   // its place among the scene's frames, 0 the main view's
 	bool MirrorFlag = false;
@@ -192,7 +192,8 @@ public:
 	float Now = 0.0f;
 	void ProcessNodeSurface(BspNode* node, bool front);
 	void ProcessFiledSurface(int index, bool behind);
-	void MarkPortalSeen(const BspNode& node);
+	void MarkPortalSeen(const BspNode& node, bool behind);
+	bool ZoneSeen(int zone) const;
 	void ProcessRenderIterators();
 	void ProcessMoverMirrors();
 	void SortTranslucent();
