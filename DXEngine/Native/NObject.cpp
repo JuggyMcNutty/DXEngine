@@ -780,7 +780,7 @@ void NObject::GreaterGreater_IntInt(int A, int B, int& ReturnValue)
 void NObject::GreaterGreater_VectorRotator(const vec3& A, const Rotator& B, vec3& ReturnValue)
 {
 	// The sine table's, as the original's (Core.dll 0x101380e0)
-	ReturnValue = Coords::InverseRotation(B) * A;
+	ReturnValue = CoreCoords::TransformVector(A, Coords::InverseRotation(B));
 }
 
 void NObject::Greater_FloatFloat(float A, float B, BitfieldBool& ReturnValue)
@@ -880,7 +880,7 @@ void NObject::LessLess_IntInt(int A, int B, int& ReturnValue)
 void NObject::LessLess_VectorRotator(const vec3& A, const Rotator& B, vec3& ReturnValue)
 {
 	// The sine table's, as the original's (Core.dll 0x10137d90)
-	ReturnValue = Coords::Rotation(B) * A;
+	ReturnValue = CoreCoords::TransformVector(A, Coords::Rotation(B));
 }
 
 // Under, a NaN on either side so (Core.dll 0x101352a0); > and >= take a

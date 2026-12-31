@@ -149,68 +149,6 @@ inline float Coords::SinTab(int angle)
 	return (float)std::sin(i * 0.0003834951969714103);
 }
 
-// The unit coords turned by a rotator, as the original turns every one -- the
-// scripts' conversions (vector(rotator), GetAxes, GetUnAxes; Core.dll
-// FRotator::Vector), the view's coords (Engine.dll
-// FSceneNode::ComputeRenderCoords), a mesh's frame, an actor's and a brush's
-// coords (UMesh::GetFrame, AActor::ToWorld, ABrush::ToWorld): by its sine
-// table, 16384 steps round the turn, so an angle's low 2 bits are dropped; a
-// cosine is the table a quarter turn on. Its axes are the rotator's facing,
-// right and up; Rotation(r) * v gives v in them.
-inline Coords Coords::Rotation(const Rotator& rotator)
-{
-	auto tsin = [](int angle) { return SinTab(angle); };
-	auto tcos = [&](int angle) { return tsin(angle + 0x4000); }; // the table a quarter turn on
-	float sy = tsin(rotator.Yaw), cy = tcos(rotator.Yaw);
-	float sp = tsin(rotator.Pitch), cp = tcos(rotator.Pitch);
-	float sr = tsin(rotator.Roll), cr = tcos(rotator.Roll);
-
-	Coords yaw, pitch, roll;
-	yaw.Origin = pitch.Origin = roll.Origin = { 0.0f, 0.0f, 0.0f };
-	yaw.XAxis = { cy, -sy, 0.0f };
-	yaw.YAxis = { sy, cy, 0.0f };
-	yaw.ZAxis = { 0.0f, 0.0f, 1.0f };
-	pitch.XAxis = { cp, 0.0f, -sp };
-	pitch.YAxis = { 0.0f, 1.0f, 0.0f };
-	pitch.ZAxis = { sp, 0.0f, cp };
-	roll.XAxis = { 1.0f, 0.0f, 0.0f };
-	roll.YAxis = { 0.0f, cr, -sr };
-	roll.ZAxis = { 0.0f, sr, cr };
-	return roll * pitch * yaw;
-}
-
-// The original's unit coords turned back by a rotator, by the sine table,
-// which turns a vector by it (>>, Core.dll
-// UObject::execGreaterGreater_VectorRotator 0x101380e0): the yaw undone, then
-// the pitch, then the roll, step by step, so its floats round as the
-// original's. InverseRotation(r) * v turns v by r.
-inline Coords Coords::InverseRotation(const Rotator& rotator)
-{
-	auto tsin = [](int angle) { return SinTab(angle); };
-	auto tcos = [&](int angle) { return tsin(angle + 0x4000); };
-	float sy = tsin(rotator.Yaw), cy = tcos(rotator.Yaw);
-	float sp = tsin(rotator.Pitch), cp = tcos(rotator.Pitch);
-	float sr = tsin(rotator.Roll), cr = tcos(rotator.Roll);
-
-	Coords yaw, pitch, roll;
-	yaw.Origin = pitch.Origin = roll.Origin = { 0.0f, 0.0f, 0.0f };
-	yaw.XAxis = { cy, sy, 0.0f };
-	yaw.YAxis = { -sy, cy, 0.0f };
-	yaw.ZAxis = { 0.0f, 0.0f, 1.0f };
-	pitch.XAxis = { cp, 0.0f, sp };
-	pitch.YAxis = { 0.0f, 1.0f, 0.0f };
-	pitch.ZAxis = { -sp, 0.0f, cp };
-	roll.XAxis = { 1.0f, 0.0f, 0.0f };
-	roll.YAxis = { 0.0f, cr, -sr };
-	roll.ZAxis = { 0.0f, sr, cr };
-
-	Coords result = Identity();
-	result *= yaw;
-	result *= pitch;
-	result *= roll;
-	return result;
-}
-
 inline void Coords::GetAxes(vec3& X, vec3& Y, vec3& Z) const
 {
 	X = XAxis;
@@ -468,3 +406,29 @@ private:
 		return c;
 	}
 };
+
+// The unit coords turned by a rotator, as the original turns every one -- the
+// scripts' conversions (vector(rotator), GetAxes, GetUnAxes, <<; Core.dll
+// FRotator::Vector), the view's coords (Engine.dll
+// FSceneNode::ComputeRenderCoords), a mesh's frame, an actor's and a brush's
+// coords (UMesh::GetFrame, AActor::ToWorld, ABrush::ToWorld): the roll, then
+// the pitch, then the yaw, by its sine table, 16384 steps round the turn, so an
+// angle's low 2 bits are dropped, each component stored as a float and its sum
+// not (CoreCoords::Unturn). Its axes are the rotator's facing, right and up;
+// Rotation(r) * v gives v in them.
+inline Coords Coords::Rotation(const Rotator& rotator)
+{
+	Coords result = Identity();
+	CoreCoords::Unturn(result, rotator);
+	return result;
+}
+
+// The original's unit coords turned back by a rotator (>>, Core.dll
+// UObject::execGreaterGreater_VectorRotator 0x101380e0): the yaw undone, then
+// the pitch, then the roll. InverseRotation(r) * v turns v by r.
+inline Coords Coords::InverseRotation(const Rotator& rotator)
+{
+	Coords result = Identity();
+	CoreCoords::Turn(result, rotator);
+	return result;
+}
