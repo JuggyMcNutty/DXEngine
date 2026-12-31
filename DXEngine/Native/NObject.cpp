@@ -1345,14 +1345,17 @@ void NObject::VRand(vec3& ReturnValue)
 	// lean nowhere; those outside lean toward the cube's diagonals.
 	while (true)
 	{
-		vec3 randomVector;
-		randomVector.x = FRandRange(-1.0f, 1.0f);
-		randomVector.y = FRandRange(-1.0f, 1.0f);
-		randomVector.z = FRandRange(-1.0f, 1.0f);
-		float lengthSq = dot(randomVector, randomVector);
-		if (lengthSq > 0.0f && lengthSq <= 1.0f)
+		// Its sums and the length at the x87's precision, each axis times
+		// one over the length (Core.dll 0x10139080)
+		auto R = X87::Round;
+		vec3 v;
+		v.x = FRandRange(-1.0f, 1.0f);
+		v.y = FRandRange(-1.0f, 1.0f);
+		v.z = FRandRange(-1.0f, 1.0f);
+		double squared = R(R(R((double)v.z * v.z) + R((double)v.y * v.y)) + R((double)v.x * v.x));
+		if (squared > 0.0 && squared <= 1.0)
 		{
-			ReturnValue = normalize(randomVector);
+			ReturnValue = X87::Per(v, R(std::sqrt(squared)));
 			break;
 		}
 	}

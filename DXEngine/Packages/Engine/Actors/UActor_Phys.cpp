@@ -518,7 +518,15 @@ void UActor::AdjustSpot(vec3& spot, const vec3& dest, float traceLength)
 	flags.movers = true;
 	CollisionHit hit = XLevel()->Collision.TraceFirstHit(spot, dest, nullptr, vec3(0.0f), flags);
 	if (hit.Fraction < 1.0f)
-		spot += hit.Normal * ((1.05f - hit.Fraction) * traceLength);
+	{
+		// The 1.05 a double, X's and Y's way kept as floats, Z's not stored
+		// till the spot is (0x10398360)
+		auto R = X87::Round;
+		double back = R(1.05 - hit.Fraction);
+		spot.x = (float)R((double)(float)R((double)(float)R(back * hit.Normal.x) * traceLength) + spot.x);
+		spot.y = (float)R((double)(float)R((double)(float)R(back * hit.Normal.y) * traceLength) + spot.y);
+		spot.z = (float)R(R(R(back * hit.Normal.z) * traceLength) + spot.z);
+	}
 }
 
 // The original's AActor::IsBlockedBy: the world and movers block what
