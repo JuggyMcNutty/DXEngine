@@ -626,7 +626,8 @@ Two variables have both engines say more, for a tick that parts:
 | Variable | Effect |
 |---|---|
 | `LOCKSTEP_TRACE=<actor>` | each line and box the actor's tick traces, with every hit; `console`, what is traced outside a level's tick |
-| `LOCKSTEP_DRAWN=<actor>` | how the renderer decides the actor counts as drawn: the frame's size and view, each BSP node its rectangle comes to, and each piece's rows with what the span buffer leaves free of them |
+| `LOCKSTEP_DRAWN=<actor>` | how the renderer decides the actor counts as drawn: the frame's size and view, each BSP node its rectangle comes to, and each piece's rows with what the span buffer leaves free of them; and when each zone was last seen |
+| `LOCKSTEP_ROW=<row>` and `LOCKSTEP_ROWTICK=<tick>` | on that tick, each surface's span of that row of the frame and what its zone's span buffer leaves free of it, with the view's axes and the surface's points; `DXE_WALK_AHEAD=0` has every surface's points told |
 
 What it does not see: the picture, the sound, and what a real player's frame rate changes.
 

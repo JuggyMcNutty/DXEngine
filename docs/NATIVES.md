@@ -910,12 +910,22 @@ blocked, on the sea floor past the dock, the same 23 counted in both
 engines, those on the sea floor's polygon that shows beside the dock; at
 16:9 DXEngine counts 8 more, which lie below the original's frame and
 inside DXEngine's taller one ([the view's width](#the-views-width)).
+
+Each zone has a span buffer of its own, as the original's walk keeps them:
+the view's zone starts with the frame, any other with nothing, and a zone
+portal gives the zone beyond what shows of it. A surface, a node's box and an
+actor's proxy are tested against the zone they are seen in, and a subtree
+none of whose zones has anything left to show is passed over. A node's box is
+tested while it was last found hidden, and otherwise one frame in 16, so the
+walk goes on into some nodes that are hidden and an actor there can count as
+drawn, as in the original. The view's axes and a mesh's render box are worked
+out in the original's sums, whose last bit moves an edge by a pixel
+([lockstep](DEVELOPMENT.md#lockstep): the fish of 14_OceanLab_Lab and a
+soldier of 06_HongKong_WanChai_Market, whose zone or own render time parted by
+one such pixel or node, the same in both engines over 600 ticks).
+
 Differs by choice:
 
-- **One span buffer** for the frame, where the original keeps one per zone.
-  A buffer per zone would change no test in 15,500 at the starts of Liberty
-  Island, UNATCO HQ and Battery Park: the walls round a portal are drawn
-  before what lies beyond it.
 - **Drawing** is DXEngine's own box test, the depth buffer hiding the rest;
   only whether an actor counts as drawn is the original's.
 
@@ -1348,11 +1358,12 @@ Differs by choice:
   Pro's) or a Vulkan device lacking `shaderClipDistance` -- by a discard in
   the mirror's frame alone. The original keeps what lies behind a mirror out
   with a span buffer per zone.
-- **A mover's mirror** is no part of the BSP walk: before it, each mirrored
-  face of a shown mover opens a frame of its own, over all of the face the
-  frame shows, and the depth test leaves out what lies in front of it,
-  where the original's walk clips the face by what is drawn in front of it
-  and shares a frame between the mirrors of one plane.
+- **A mover's mirror** opens a frame of its own, where the original shares
+  one between the mirrors of one plane. The walk clips the face by what is
+  drawn in front of it, as the original's, and a face none of which shows
+  opens none; a mover the tracker does not file (one spawned after the load)
+  has all of the face the frame shows, the depth test leaving out what lies in
+  front of it.
 
 ### Mesh detail
 

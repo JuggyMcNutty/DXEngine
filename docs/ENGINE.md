@@ -427,15 +427,16 @@ What the table shows:
   and `DrawSpan`, `ProcessNodeSurface`, `ProcessNode`, the box tests), meshes
   (`DrawLodMeshFaceDX`), light maps.
 
+The walk skips the nodes of zones not seen and tests a shown node's box one frame in 16 for the
+original's results ([out of sight](NATIVES.md#out-of-sight)), not for speed.
+
 Tried in the walk and not kept. The walk waits on memory, not on arithmetic, so each of these
 gains nothing here, or loses:
 
 - the original's own savings
   ([a frame](https://github.com/JuggyMcNutty/dx-reverse-info/blob/main/render-dll.md#a-frame)):
-  each node's box tested one frame in 16 while it shows; each point transformed once a frame
-  into a cache, whose misses cost more than the transforms they save; a surface outside one
-  side rejected without a clip;
-- skipping the nodes of zones not yet seen;
+  each point transformed once a frame into a cache, whose misses cost more than the transforms
+  they save; a surface outside one side rejected without a clip;
 - asking ahead (prefetch) for a node's surfaces and far child.
 
 ### The software device against Mesa's
