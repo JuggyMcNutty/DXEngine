@@ -97,7 +97,7 @@ void RenderSubsystem::DrawScene()
 		}
 	}
 	filterClock.reset();
-	mat4 worldToView = Coords::ViewToRenderDev().ToMatrix() * Coords::Rotation(engine->CameraRotation).Inverse().ToMatrix() * Coords::Location(engine->CameraLocation).ToMatrix();
+	mat4 worldToView = CoreCoords::WorldToView(engine->CameraRotation) * Coords::Location(engine->CameraLocation).ToMatrix();
 	SceneFirstFrame = FrameCounter;
 	ProxyScene = SceneFirstFrame;
 	ProxyCandidatesMade = false;
@@ -521,7 +521,7 @@ bool RenderSubsystem::DrawViewport(UViewportWindow* viewport)
 	float cameraFov = engine->CameraFovAngle;
 	engine->CameraFovAngle = viewport->FOV();
 
-	mat4 worldToView = Coords::ViewToRenderDev().ToMatrix() * Coords::Rotation(rotation).Inverse().ToMatrix() * Coords::Location(location).ToMatrix();
+	mat4 worldToView = CoreCoords::WorldToView(rotation) * Coords::Location(location).ToMatrix();
 	// A frame of its own: the main view's stays as the scene left it, for what
 	// the HUD draws after (the vision augmentation's GC.DrawActor)
 	ViewportFrame.Process(location, worldToView, Coords::Rotation(rotation));

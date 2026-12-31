@@ -395,6 +395,13 @@ void BspClipper::SetView(const vec3& eye, const mat4& worldToView, float tanX)
 	// The frame's figures as the original keeps them (Engine.dll
 	// FSceneNode::ComputeRenderSize 0x10372980)
 	float x = (float)ViewportWidth, y = (float)ViewportHeight;
+	if (Lockstep::DrawnRow() >= 0)
+	{
+		char text[320];
+		std::snprintf(text, sizeof(text), "view %.9g %.9g %.9g %.9g %.9g %.9g %.9g %.9g %.9g %.9g %.9g %.9g", Eye.x, Eye.y, Eye.z,
+			ViewAxes[0].x, ViewAxes[0].y, ViewAxes[0].z, ViewAxes[1].x, ViewAxes[1].y, ViewAxes[1].z, ViewAxes[2].x, ViewAxes[2].y, ViewAxes[2].z);
+		Lockstep::DrawnLine(text);
+	}
 	MiddleX = (float)((x + 1.0001) * 0.5);
 	MiddleY = (float)((y + 1.0001) * 0.5);
 	Projection = x * 0.5f / tanX;
@@ -504,6 +511,17 @@ void BspClipper::ProjectPolygon(const vec3* vertices, uint32_t count, PolygonRow
 		row[i] = fistp(sy[i] - 0.5f);
 		top = std::min(top, row[i]);
 		bottom = std::max(bottom, row[i]);
+	}
+	if (Lockstep::DrawnRow() >= 0)
+	{
+		std::string text = "points";
+		char point[128];
+		for (int i = 0; i < n; i++)
+		{
+			std::snprintf(point, sizeof(point), " %.9g,%.9g,%.9g:%.9g,%.9g", in[i].x, in[i].y, in[i].z, sx[i], sy[i]);
+			text += point;
+		}
+		Lockstep::DrawnLine(text);
 	}
 	// Past the frame's top or bottom every point is taken at its own row,
 	// held to the frame (0x10b19d95)

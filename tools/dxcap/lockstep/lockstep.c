@@ -452,7 +452,30 @@ static int RowOf = -1, RowTick = -1;
 typedef int (__thiscall* ClipSurfFn)(Obj, int, void*);
 static ClipSurfFn ClipSurfOld;
 static int RowNode;
-static int __fastcall OnClipSurf(Obj render, int edx, int node, void* out) { RowNode = node; return ClipSurfOld(render, node, out); }
+static int __fastcall OnClipSurf(Obj render, int edx, int node, void* out) 
+{
+	RowNode = node;
+	int n = ClipSurfOld(render, node, out);
+	if (Out && LevelTick == RowTick)
+	{
+		// The view (the frame at Render.dll's 0x10b5a66c), as it changes, and
+		// the points clipped: each in the view and on the frame
+		static float eye[12];
+		char* frame = F(GetModuleHandleA("Render.dll"), 0x5a66c, char*);
+		if (memcmp(eye, frame + 52, sizeof eye))
+		{
+			memcpy(eye, frame + 52, sizeof eye);
+			fprintf(Out, "D view");
+			for (int i = 0; i < 12; i++) fprintf(Out, " %.9g", eye[i]);
+			fputc('\n', Out);
+		}
+		float** points = n ? *(float***)out : 0;
+		fprintf(Out, "D points");
+		for (int i = 0; i < n; i++) fprintf(Out, " %.9g,%.9g,%.9g:%.9g,%.9g", points[i][0], points[i][1], points[i][2], points[i][4], points[i][5]);
+		fputc('\n', Out);
+	}
+	return n;
+}
 typedef int (__thiscall* CopyFn)(int*, int*, int, int, int*);
 static CopyFn CopyOld, UpdateOld;
 static int Copied(CopyFn old, const char* solid, int* to, int* from, int top, int bottom, int* raster)

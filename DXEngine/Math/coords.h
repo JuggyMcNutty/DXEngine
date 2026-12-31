@@ -342,6 +342,17 @@ struct CoreCoords
 		Transform(c, Axes(vec3(cy, -sy, 0.0f), vec3(sy, cy, 0.0f), vec3(0.0f, 0.0f, 1.0f)));
 	}
 
+	// The world turned into a view's axes, x across, y down and z ahead, as
+	// the original makes a frame's (Engine.dll FSceneNode::
+	// ComputeRenderCoords 0x10372580): the view's axes unturned by its
+	// rotation. An inverse's last bit moves a surface's edge by a pixel.
+	static mat4 WorldToView(const Rotator& rotation)
+	{
+		Coords c = Axes(vec3(0.0f, 1.0f, 0.0f), vec3(0.0f, 0.0f, -1.0f), vec3(1.0f, 0.0f, 0.0f));
+		Unturn(c, rotation);
+		return Transpose(c).ToMatrix();
+	}
+
 	// FCoords::operator*=(const FScale&) (0x1011c0a0): by the sheer, its rate
 	// snapped (FSheerSnap), the unit coords with it on its axis; then each
 	// axis times the scale, axis by axis, and the origin over it
