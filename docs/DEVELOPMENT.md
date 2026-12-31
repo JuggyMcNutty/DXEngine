@@ -101,6 +101,7 @@ are gone.
 | `DXCAP_STDIN=<script>` | what the script prints, as it runs, a dxe run's standard input, a background job's `/dev/null` otherwise: a dedicated server's typed lines (`TypedServer` with `tools/dxcap/typedlines.sh`) |
 | `DXCAP_INI_CASE=1` | the run's `INI=` and `USERINI=` with their names in capitals, the files on disk as they are: on the original's command line, and on DXEngine's by `--cmdline` ([the command line](NATIVES.md#the-command-line)) |
 | `DXCAP_READONLY=1` | the run's two inis read-only once made, every write bit off (`chmod a-w`), so that the original's open for writing is refused under Wine as on Windows: their SHA-256 sums before and after the run in its `readonly-before.txt` and `readonly-after.txt`, the same when neither was written (`ReadOnlyConsole`); the owner's write bit back after the run |
+| `DXCAP_LOCKSTEP=1` | either engine in [lockstep](#lockstep), each tick's changes in the run's `lockstep.txt` |
 | `DXCAP_KILL=1` | an original run ended at its time limit by a kill, not `taskkill`'s close, so the run shows what the game wrote before any exit (a dxe run is always killed at its limit); either run's two inis, as it left them, in its `ini-after.ini` and `userini-after.ini`. A killed original run has no log: the game writes it only as it exits |
 | `DXCAP_MISSION_MAP=<map>` | the map a run's console travels to, its `TargetMap` (`MissionConsole`'s, `StaticConsole`'s, `WadeConsole`'s, `ScreenConsole`'s, `PerfConsole`'s and `PerfTurnConsole`'s, `FarConsole`'s, `EndgameConsole`'s, `VisibleConsole`'s, `MoverConsole`'s, `MoverLightConsole`'s, `GlowConsole`'s, `FogConsole`'s, `LightConsole`'s, `GlassConsole`'s, `DebrisConsole`'s, `FlushConsole`'s, `WallConsole`'s, `MirrorConsole`'s, `BackFaceConsole`'s, `DoorConsole`'s, `OpeningConsole`'s, `PanConsole`'s, `MatrixConsole`'s, `IntroDoorConsole`'s, `LiftReachConsole`'s, `LadderConsole`'s, `LineEdgeConsole`'s, `NothingMoveConsole`'s, `ClientOnlyConsole`'s, `SpiderConsole`'s, `PickWallConsole`'s, `MoverDecalConsole`'s, `EncroachMoverConsole`'s, `EventRingConsole`'s, `PostScaleConsole`'s, `MirrorMoverConsole`'s, `DoorHideConsole`'s, `DecalLiftConsole`'s, `DecalSeenConsole`'s, `ProxyWallConsole`'s, `HashOrderConsole`'s, `FiledPlaneConsole`'s, `LightTreeConsole`'s, `EventEdgesConsole`'s, `FogTintConsole`'s, `LightPickConsole`'s, `NearProxyConsole`'s): an original run starts at its menu map, a dxe run at the map it is given |
 | `DXCAP_START=<url>` | an original run started there, not at its menu map: its command line's first word, with `-hax0r` ([running the original](#running-the-original)); `?loadgame=9` for `StartConsole`, and for `CensusConsole` with `Load=False` |
@@ -578,6 +579,56 @@ launcher's part, which DXEngine leaves to the launchers.
   ([a long frame](NATIVES.md#small)): a dxe run compared over a map's first seconds starts at
   `DX.dx` and travels as the original's does (`StandConsole`, `MoveConsole`).
 - A sweep runs `MissionConsole` over every mission map; no driver for it is committed.
+
+### Lockstep
+
+Both engines held to one clock and one sequence of random numbers, so that anything one does
+otherwise shows at its first tick, actor and property, with no console written for it.
+`DXCAP_LOCKSTEP=1` turns it on for either engine's run, which then writes `lockstep.txt` in its
+folder:
+
+- **The clock**: 1/64 s a frame, and 0.4 s the first after a map's load, whatever the machine's
+  speed.
+- **The random numbers**: the C runtime's sequence, begun again at each level tick and each
+  actor's, from the tick's number and the actor's name; what is drawn or rendered draws from
+  another. A tick that draws one number more parts in that actor's tick alone. Each class's
+  count its objects are named by begins again with each map, so that a spawned actor has one name
+  in both.
+- **What is written**: after each level tick, each property of each dynamic actor, goal and note
+  that the tick changed, floats by their bits; the events sent, how many numbers each actor drew,
+  and where each `HitWall`, `Bump`, `Landed` and `BumpWall` found it.
+- **The view**: DXEngine's is not widened ([the view's width](NATIVES.md#the-views-width)), so
+  that the same actors count as drawn.
+
+The original is held by a DLL, `lockstep.c`, put into its process by `lockrun.c`, which rewrites
+the jump thunks of `Core.dll`, `Engine.dll` and `Render.dll`; `tools/dxcap/lockstep/build.sh`
+builds both with llvm-mingw. DXEngine's side is `DXEngine/Lockstep.cpp` (`--lockstep=<file>`).
+
+`LockstepConsole` plays the maps: its header has its keys. A run of the two and their comparison:
+
+```sh
+tools/dxcap/lockstep/build.sh
+export DXCAP_LOCKSTEP=1 DXCAP_WINDOW=1024x768 DXCAP_CONFIG="Maps=02_NYC_Street,04_NYC_Hotel Ticks=600 Hop=48 Frob=60"
+tools/dxcap.sh original LockstepConsole 300
+DXCAP_SETTINGS=tools/dxcap/lavapipe-settings.json tools/dxcap.sh dxe LockstepConsole DX.dx 300
+python3 -I tools/dxcap/lockstep/compare.py build/dxcap/runs/original-... build/dxcap/runs/dxe-...
+```
+
+`compare.py` prints, a map at a time, the actors that part, by the first tick and property, and
+the events only one engine sent. `--eps 0` asks for the same bits; `--actor`, `--from` and `--to`
+print one actor's ticks side by side; `--no-text` passes over a mod's own names and labels. Its
+`IGNORE` has the properties only one engine keeps, and the few that follow the machine: what a
+sound's channel or a lip-synced mouth is at. A file is gigabytes for a few maps; it is read as a
+stream, under `--memory`'s 4 GB.
+
+Two variables have both engines say more, for a tick that parts:
+
+| Variable | Effect |
+|---|---|
+| `LOCKSTEP_TRACE=<actor>` | each line and box the actor's tick traces, with every hit; `console`, what is traced outside a level's tick |
+| `LOCKSTEP_DRAWN=<actor>` | how the renderer decides the actor counts as drawn: the frame's size and view, each BSP node its rectangle comes to, and each piece's rows with what the span buffer leaves free of them |
+
+What it does not see: the picture, the sound, and what a real player's frame rate changes.
 
 ### Timelines
 

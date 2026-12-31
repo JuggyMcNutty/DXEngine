@@ -26,6 +26,9 @@ engines, what matches, and what differs. What else it changes:
 - **Scripted runs of both engines**
   ([scripted runs](DEVELOPMENT.md#scripted-runs-of-both-engines)), by the
   consoles named below.
+- **Lockstep** ([lockstep](DEVELOPMENT.md#lockstep)): both engines on one
+  clock and one sequence of random numbers, every property of every dynamic
+  actor compared each tick, over the campaign's maps.
 - **What differs** is the owner's choice, said "by choice" with its reason,
   or open, named by its ID in Port Ex Machina's
   [bugs list](https://github.com/JuggyMcNutty/port-ex-machina/blob/main/docs/bugs.md):
@@ -855,13 +858,14 @@ Matches the original
 [which actors are drawn](https://github.com/JuggyMcNutty/dx-reverse-info/blob/main/render-dll.md#which-actors-are-drawn),
 [stasis and render time](https://github.com/JuggyMcNutty/dx-reverse-info/blob/main/engine-dll.md#stasis-and-render-time)):
 whether an actor counts as drawn is tested piece by piece in the BSP walk,
-and the grid's pixels are the original's: a surface's taken by its centre,
-as the original's span buffer takes it by its lower right corner half a
-pixel past the frame's middle; a proxy's rectangle, a sprite's by its upper
-left corner and a mesh's, as a node's box, by its lower right, as the
-original rounds them
-([a frame](https://github.com/JuggyMcNutty/dx-reverse-info/blob/main/render-dll.md#a-frame);
-`BspClipper::SetPixelSample`): at Liberty Island's start the same three NPCs
+and the grid's pixels are the original's, its sums in the original's order
+at the 24 bits its render holds the x87 to
+([a frame](https://github.com/JuggyMcNutty/dx-reverse-info/blob/main/render-dll.md#a-frame)):
+a surface's edges stepped in 16.16 fixed point, a node's or a mesh's box
+projected as `BoundVisible` projects it, an actor's rectangle in whole
+pixels, cut a row at a time by the line each plane makes across the whole of
+it. In lockstep what the walls leave free of each row an actor is tested on
+is the same to the pixel. At Liberty Island's start the same three NPCs
 count as drawn in both engines, every other one hidden from the camera by
 the level, as the traces have it (`AIConsole`). An actor
 drawn on its own (`GC.DrawActor`, `Canvas.DrawActor`) counts as drawn
@@ -872,16 +876,15 @@ as each of the original's sprites does, cut at each plane on its way down
 and dropped where every corner lies within 0.01 of one (`ProxyWallConsole`:
 crates 24 to 96 units behind six of Liberty Island's walls at five yaws,
 each of the 120 views alike in both engines). It lies at its location's own
-depth, however near the eye,
-its corners tested where their lines from the eye lie 1.5 units out, the
-clipper's near plane cutting away what is nearer (`NearProxyConsole`:
+depth, however near the eye (`NearProxyConsole`:
 crates 0.05 to 1.4 units before the eye, a wall 1.25 units off, counted as
 drawn on six walls in both engines, the one at 2 units not; with
 `Gap=2.0` every crate counted in both). A sprite whose left edge's pixel is
 the frame's last column or
 past it has no rectangle and does not count as drawn (`SpriteEdgeConsole`:
 its left edge 2.5 pixels short of the right edge seen in both engines, 1.75
-and 1.25 in neither). A spawned
+and 1.25 in neither). Seen from outside every zone, zone 0's, every zone
+counts as seen (Endgame4's camera, which leaves the level). A spawned
 actor starts as never drawn, its `LastRenderTime` -10 whatever the level's
 time, set before its `PostBeginPlay` as the original's `SpawnActor` sets it
 (Engine.dll `0x10394f60`), so its `LastRendered()` is the level's time and
@@ -1236,6 +1239,8 @@ Matches the original
 `HeldConsole`. By choice, a held item is drawn wherever its holder's weapon
 triangle lies, where the original's is dropped as the triangle leaves the
 view: an armed NPC's gun gone at the view's edge, its barrel still in it.
+The item's own rotation, which the original zeroes as it draws it and leaves
+so, is zeroed only where the original would have drawn it.
 
 A held item is drawn through its tween too (0.1 s at an NPC's shot, an
 `Idle1`, a tool's use), as the original's: with its third-person mesh's

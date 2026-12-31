@@ -197,7 +197,7 @@ bool VisibleMesh::DrawMesh(VisibleFrame* frame, UActor* actor, MeshPass pass)
 		if (!held)
 			held = pawn->SelectedItem();
 		UMesh* heldMesh = held ? held->ThirdPersonMesh() : nullptr;
-		if (heldMesh && attachmentTris.size() >= 3 && HoldingTriangleInView(frame))
+		if (heldMesh && attachmentTris.size() >= 3 && (!Wire || HoldingTriangleInView(frame)))
 		{
 			// Find attachment triangle location in the world:
 			const vec3& v0 = attachmentTris[0];
@@ -232,9 +232,11 @@ bool VisibleMesh::DrawMesh(VisibleFrame* frame, UActor* actor, MeshPass pass)
 			// Its own rotation the original zeroes for the draw and leaves so
 			// (0x10b25080), with bFirstFrame: what the weapon's script then
 			// spawns with no turn of its own, its shot's blood, faces north.
-			// A pawn the original does not draw, given to the depth buffer
-			// to hide here (VisibleActor::Process), keeps its weapon's
-			if (pawn->LastRenderTime() == frame->Now)
+			// What the original does not draw keeps its own: a weapon held
+			// past the view's edge, drawn here by choice (NATIVES.md, what a
+			// pawn holds), and a hidden pawn's, given to the depth buffer
+			// to hide (VisibleActor::Process)
+			if (pawn->LastRenderTime() == frame->Now && HoldingTriangleInView(frame))
 			{
 				held->Rotation() = Rotator(0, 0, 0);
 				held->bFirstFrame() = false;
@@ -247,8 +249,7 @@ bool VisibleMesh::DrawMesh(VisibleFrame* frame, UActor* actor, MeshPass pass)
 
 // Whether the original's DrawLodMesh finds the weapon triangle in view, by
 // its corners' outcodes against the view's sides (Render.dll 0x10b0f1b7): a
-// triangle wholly out past one side holds nothing, so a pawn at the frame's
-// edge draws no weapon and leaves its rotation as it is. A wire mesh's
+// triangle wholly out past one side holds nothing. A wire mesh's
 // corners are in the world's axes, not the view's, so a corner is out by where
 // it lies from the world's origin, a view up its Z axis -- nearly always, the
 // world's distances dwarfing the heights. The sides' slopes are the frame's
