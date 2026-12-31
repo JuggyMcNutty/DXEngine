@@ -145,6 +145,9 @@ class Alias:
             kb[w] = out
 
 
+TEXT = re.compile(r'(Description|Label|[Mm]sg\w*|ItemName|ItemArticle|DragToUpgrade|CanOnlyBeOne\w*|FamiliarName|UnfamiliarName|Title\w*|Text|\w*[Mm]essage\w*|\w*String|\w*Label\w*|\w*Str|\w*Name)(\[\d+\])?(~\d+)?$')
+
+
 def flt(v):
     return struct.unpack('>f', bytes.fromhex(v))[0]
 
@@ -177,6 +180,7 @@ def main():
     ap.add_argument('--map'); ap.add_argument('--ticks', type=int, default=10**9)
     ap.add_argument('--top', type=int, default=40); ap.add_argument('--eps', type=float, default=1e-4)
     ap.add_argument('--each', action='store_true', help='every map (as without it)')
+    ap.add_argument('--no-text', dest='text', action='store_false', help='the names, labels and descriptions passed over (a mod\'s own .int files)')
     ap.add_argument('--memory', type=int, default=4, help='GB it may take, 0 for no limit')
     ap.add_argument('--actor'); ap.add_argument('--from', dest='frm', type=int, default=0)
     ap.add_argument('--to', type=int, default=10**9); ap.add_argument('--all', action='store_true')
@@ -237,7 +241,7 @@ def compare(o, walk):
             d = {}
             for p in props:
                 x, y = pa.get(p), pb.get(p)
-                if x is None or y is None or x == y or IGNORE.match(p):
+                if x is None or y is None or x == y or IGNORE.match(p) or (not o.text and TEXT.match(p)):
                     continue
                 # What a pawn holds loses its turn in the original as it is
                 # first drawn in its hands

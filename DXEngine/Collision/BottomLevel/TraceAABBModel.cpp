@@ -44,18 +44,19 @@ CollisionHitList TraceAABBModel::Trace(UModel* model, const vec3& start, const v
 // it (TraceRayModel: the front of a solid boundary empty, its back solid);
 // where a way ends at no child in solid, the hull of the node it hangs from,
 // and no other. A hull whose solid the box does not reach is never tried,
-// though the box would enter it within twice the trace's length. Its sums in
-// floats, in the original's order.
+// though the box would enter it within twice the trace's length. Its sums at
+// the x87's precision (X87), in the original's order, none of them stored.
 void TraceAABBModel::Walk(int iParent, int iNode, bool outside, CollisionHitList& hits)
 {
-	vec3 grown = Extents * 1.1f;
+	auto R = X87::Round;
+	double grownX = R(Extents.x * 1.1), grownY = (float)R(Extents.y * 1.1), grownZ = (float)R(Extents.z * 1.1);
 	while (iNode >= 0)
 	{
 		BspNode* node = &Model->Nodes[iNode];
 		vec4 plane = WalkPlane(node);
-		float dist0 = ((plane.z * Start.z + plane.y * Start.y) + plane.x * Start.x) - plane.w;
-		float dist1 = ((plane.x * End.x + plane.y * End.y) + plane.z * End.z) - plane.w;
-		float reach = (std::abs(grown.x * plane.x) + std::abs(grown.z * plane.z)) + std::abs(grown.y * plane.y);
+		double dist0 = R(R(R(R((double)plane.z * Start.z) + R((double)plane.y * Start.y)) + R((double)plane.x * Start.x)) - plane.w);
+		double dist1 = R(R(R(R((double)plane.x * End.x) + R((double)plane.y * End.y)) + R((double)plane.z * End.z)) - plane.w);
+		double reach = R(R(R(std::abs(grownX * plane.x)) + R(std::abs(grownZ * plane.z))) + R(std::abs(grownY * plane.y)));
 		bool reachesFront = dist0 >= -reach || dist1 >= -reach;
 		bool reachesBack = dist0 <= reach || dist1 <= reach;
 		bool csg = node->NumVertices > 0 && (node->NodeFlags & (NF_NotCsg | NF_IsNew)) == 0;
