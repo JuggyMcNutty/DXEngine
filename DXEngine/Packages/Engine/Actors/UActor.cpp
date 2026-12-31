@@ -360,11 +360,11 @@ bool UActor::InStasis()
 		return false;
 	// By the level's time as a double (0x1036bfe9, 0x1036c030)
 	double now = LevelSeconds();
-	if (now - LastRenderTime() < 5.0)
+	if (!(now - LastRenderTime() > 5.0)) // five to the tick is not yet over
 		return false;
 	auto& zones = XLevel()->Model->Zones;
 	int zone = Region().ZoneNumber;
-	bool zoneDrawn = zone >= 0 && (size_t)zone < zones.size() && now - zones[zone].LastRenderTime < 5.0;
+	bool zoneDrawn = zone >= 0 && (size_t)zone < zones.size() && !(now - zones[zone].LastRenderTime > 5.0);
 	return !zoneDrawn || DistanceFromPlayer() > 1200.0f;
 }
 

@@ -412,7 +412,7 @@ bool UEventManager::ProcessReceiver(Receiver& receiver)
 	// 1,200 units of the player, and not in stasis, weighs every sender;
 	// any other only those within 400 units, the squared distance stored as
 	// a float (0x10384166-0x10384237).
-	double now = actor->Level()->TimeSeconds();
+	double now = actor->LevelSeconds();
 	bool nearby = !actor->InStasis() && (now - actor->LastRenderTime() <= 5.0 || actor->DistanceFromPlayer() <= 1200.0f);
 
 	struct Candidate

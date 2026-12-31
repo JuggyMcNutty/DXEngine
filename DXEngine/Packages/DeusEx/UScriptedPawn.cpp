@@ -192,7 +192,7 @@ void UScriptedPawn::Tick(float elapsed)
 	{
 		// A bDisappear pawn in stasis or unseen for 5 s is destroyed, and
 		// the tick ends there.
-		if (bDisappear() && (InStasis() || Level()->TimeSeconds() - LastRenderTime() > 5.0f))
+		if (bDisappear() && (InStasis() || (float)(LevelSeconds() - LastRenderTime()) > 5.0f))
 		{
 			Destroy();
 			return;
