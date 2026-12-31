@@ -114,22 +114,32 @@ public:
 	// mirror's or a warp zone's frame, to its plane
 	void ViewPolygon(const vec3* points, int count, Array<vec3>& out) const;
 
-private:
-	// An actor's proxy for the occlusion test, as the original's sprites
-	// have one: its screen rectangle set back in the world at its
-	// location's depth, filtered down the BSP and split at its planes, each
-	// piece tested at its own place in the front-to-back walk.
+	// An actor's occlusion proxy as the original's FDynamicSprite keeps it
+	// (Render.dll 0x10b233c0): its rectangle in whole pixels, the right and
+	// the bottom left out, and that set back in the world at the depth of the
+	// actor's location, its corners from the top left clockwise
+	struct OcclusionProxy
+	{
+		UActor* Actor = nullptr;
+		int X1 = 0, Y1 = 0, X2 = 0, Y2 = 0;
+		vec3 Corners[4];
+	};
+	// A piece of one on the walk: its rows, and the cuts made in them
 	struct OcclusionFragment
 	{
-		enum { MaxVerts = 12 };
-		UActor* Actor = nullptr;
-		float Sample = 1.0f; // the clipper's pixel sample for it: a sprite's 0, a mesh's 1
-		// Its corners lie at the depth the clipper tests it at, the proxy's
-		// own nearer than that: how far along their lines from the eye the
-		// proxy's own lie, 1 when they are the same (AddOcclusionProxy)
-		float DepthScale = 1.0f;
-		int NumVerts = 0;
-		vec3 Verts[MaxVerts];
+		int Proxy = 0;
+		int StartY = 0, EndY = 0;
+		int Cut = -1;
+	};
+	// A cut of a piece's rows Y to EndY along a plane's line, its column of
+	// each row in 65536ths of a pixel, the pieces it was cut from before it:
+	// what is left of the line kept, or what is right of it
+	struct OcclusionCut
+	{
+		int Before = -1;
+		int Y = 0, EndY = 0;
+		int X = 0, Step = 0;
+		bool Left = false;
 	};
 
 	void SetupSceneFrame(const mat4& worldToView);
@@ -170,7 +180,9 @@ private:
 	void TestFragment(int index);
 	void MarkZoneSeen(int zone);
 
+	Array<OcclusionProxy> Proxies;
 	Array<OcclusionFragment> Fragments;
+	Array<OcclusionCut> Cuts;
 	Array<int> FragmentStack;
 	Array<int> NearFragments;
 	Array<int> ZoneSeenFrame;

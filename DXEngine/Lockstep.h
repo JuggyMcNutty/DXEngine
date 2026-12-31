@@ -36,6 +36,10 @@ public:
 	// LOCKSTEP_TRACE's actor ticks: each hit of what it traces is noted
 	static bool Tracing();
 	static UActor* Ticking;
+	// LOCKSTEP_DRAWN's actor: each piece of its occlusion proxy the walk
+	// tests is written (VisibleFrame::TestFragment)
+	static bool Drawing(UActor* actor);
+	static void DrawnLine(const std::string& line);
 	static void Event(UObject* object, const std::string& name);
 
 private:

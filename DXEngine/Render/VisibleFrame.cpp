@@ -1,6 +1,7 @@
 
 #include "Precomp.h"
 #include "Utils/Prefetch.h"
+#include "Lockstep.h"
 #include "RenderDevice/Software/SoftwareWorkers.h"
 #include "VisibleFrame.h"
 #include <cstring>
@@ -59,7 +60,7 @@ void VisibleFrame::Process(const vec3& location, const mat4& worldToView, const 
 	// so the spans it inherits are in the same grid.
 	Clipper.SetViewportSize(Frame.X, Frame.Y);
 	// A surface's pixel taken by its centre, as the original's span buffer
-	// takes it (BspClipper::SetPixelSample); a proxy's in TestFragment.
+	// takes it (BspClipper::SetPixelSample).
 	Clipper.SetPixelSample(0.5f);
 	Clipper.Setup(Frame.Projection * Frame.WorldToView * Frame.ObjectToWorld, portalSpans, portalPlane);
 
@@ -87,7 +88,9 @@ void VisibleFrame::Process(const vec3& location, const mat4& worldToView, const 
 	// The occlusion proxies are built in view space and set back in the
 	// world: the view's inverse, a rotation (mirrored in a mirror) and a move.
 	Now = engine->LevelInfo->TimeSeconds();
+	Proxies.clear();
 	Fragments.clear();
+	Cuts.clear();
 	FragmentStack.clear();
 	ViewToWorld = mat3::inverse(mat3(Frame.WorldToView));
 	ViewTranslation = vec3(Frame.WorldToView[12], Frame.WorldToView[13], Frame.WorldToView[14]);
@@ -306,7 +309,7 @@ static BBox MakeMeshRenderBox(UActor* actor, UMesh* mesh)
 }
 
 // A box's screen rectangle as the original's URender::BoundVisible finds it
-// (x across and y up, over the depth): from its corners, running to the
+// (x across and y down, over the depth): from its corners, running to the
 // frame's edge on a side some corner is beyond, the whole frame with the
 // viewer inside it; false when it is all behind the viewer or all beyond
 // one side.
@@ -654,131 +657,192 @@ void VisibleFrame::AddOcclusionProxy(UActor* actor)
 
 void VisibleFrame::AddProxyRectangle(UActor* actor, bool mesh, float minX, float minY, float maxX, float maxY, float z)
 {
-	// The rectangle set back at that depth, however near the eye, as the
-	// original's FDynamicSprite sets it (Render.dll 0x10b233c0): its pieces
-	// go down the BSP by that depth (SplitFragments), one at the eye's own
-	// plane on the eye's side of every plane further off. Its corners lie
-	// along their lines from the eye 1.5 units out at least, the clipper's
-	// near plane cutting away what is nearer: the same pixels, which are
-	// all the original's span buffer tests of it.
-	float zTest = std::max(z, 1.5f);
-	auto toWorld = [&](float x, float y) { return ViewToWorld * (vec3(x * zTest, y * zTest, zTest) - ViewTranslation); };
+	// In whole pixels, each side of a mesh's the pixel it falls in, of a
+	// sprite's rounded up, then the
+	// rectangle set back at that depth, however near the eye, as the
+	// original's FDynamicSprite sets it (Render.dll 0x10b233c0)
+	float scaleX = Frame.FX2 / FrustumTanX;
+	float scaleY = Frame.FY2 / FrustumTanY;
+	auto pixel = [&](float at, float tangent, float middle, float scale, int size)
+	{
+		if (at <= -tangent)
+			return 0;
+		if (at >= tangent)
+			return size;
+		float v = middle + at * scale;
+		return std::clamp((int)(mesh ? std::floor(v) : std::ceil(v)), 0, size);
+	};
+	OcclusionProxy proxy;
+	proxy.Actor = actor;
+	proxy.X1 = pixel(minX, FrustumTanX, Frame.FX2, scaleX, Frame.X);
+	proxy.X2 = pixel(maxX, FrustumTanX, Frame.FX2, scaleX, Frame.X);
+	proxy.Y1 = pixel(minY, FrustumTanY, Frame.FY2, scaleY, Frame.Y);
+	proxy.Y2 = pixel(maxY, FrustumTanY, Frame.FY2, scaleY, Frame.Y);
+	if (proxy.Y1 >= proxy.Y2)
+		return;
+	auto toWorld = [&](int x, int y) { return ViewToWorld * (vec3(((float)x - Frame.FX2) / scaleX * z, ((float)y - Frame.FY2) / scaleY * z, z) - ViewTranslation); };
+	proxy.Corners[0] = toWorld(proxy.X1, proxy.Y1);
+	proxy.Corners[1] = toWorld(proxy.X2, proxy.Y1);
+	proxy.Corners[2] = toWorld(proxy.X2, proxy.Y2);
+	proxy.Corners[3] = toWorld(proxy.X1, proxy.Y2);
+
 	OcclusionFragment fragment;
-	fragment.Actor = actor;
-	fragment.Sample = mesh ? 1.0f : 0.0f;
-	fragment.DepthScale = z < zTest ? z / zTest : 1.0f;
-	fragment.NumVerts = 4;
-	fragment.Verts[0] = toWorld(minX, minY);
-	fragment.Verts[1] = toWorld(maxX, minY);
-	fragment.Verts[2] = toWorld(maxX, maxY);
-	fragment.Verts[3] = toWorld(minX, maxY);
+	fragment.Proxy = (int)Proxies.size();
+	fragment.StartY = proxy.Y1;
+	fragment.EndY = proxy.Y2;
+	Proxies.push_back(proxy);
 	FragmentStack.push_back((int)Fragments.size());
 	Fragments.push_back(fragment);
 }
 
+// Each piece goes to the side of the plane its proxy lies on -- the viewer's
+// side into NearFragments, the far side onto the stack --, whole where no
+// corner of the proxy is more than 0.01 on the other, and nowhere where none
+// is on either. Across it the piece's rows are cut, as the original cuts
+// them (Render.dll 0x10b23e30): by the line the plane makes across the whole
+// proxy, not the piece, so a piece whose rows the line does not reach, cut
+// off by a plane before, goes whole to both sides; its rows over the line
+// and under it go to the side of the proxy's corner there. The sums are
+// floats', as its x87 is held to 24 bits while it draws.
 void VisibleFrame::SplitFragments(size_t first, size_t count, const vec4& plane, bool viewerInFront)
 {
-	// Each piece goes to the side of the plane it lies on -- the viewer's
-	// side into NearFragments, the far side onto the stack -- and one across
-	// it is cut in two. Pieces of an actor already drawn are dropped, and so
-	// is one with every corner within 0.01 of the plane, which the
-	// original's walk hands to neither side (Render.dll 0x10b23e88-0x10b23eb9,
-	// the sides taken at 0x10b24303 and 0x10b244c7).
-	// A piece nearer than the depth it is tested at is on the plane's side
-	// its own depth puts it: each corner's distance from the plane that far
-	// along its line from the eye (DepthScale), which the cut keeps.
-	const float epsilon = 0.01f;
-	float eyeDist = dot(vec4(ViewToWorld * -ViewTranslation, 1.0f), plane);
+	const double epsilon = 0.01;
+	auto give = [&](bool front, int index)
+	{
+		if (front == viewerInFront)
+			NearFragments.push_back(index);
+		else
+			FragmentStack.push_back(index);
+	};
 	for (size_t i = 0; i < count; i++)
 	{
 		// Read before the pool grows: the pieces go into it last
 		int index = FragmentStack[first + i];
-		const OcclusionFragment& fragment = Fragments[index];
-		if (fragment.Actor->LastRenderTime() == Now)
+		const OcclusionFragment piece = Fragments[index];
+		const OcclusionProxy& proxy = Proxies[piece.Proxy];
+		if (proxy.Actor->LastRenderTime() == Now)
 			continue;
 
-		float dist[OcclusionFragment::MaxVerts];
-		int nearVerts = 0, farVerts = 0;
-		for (int v = 0; v < fragment.NumVerts; v++)
+		float dist[4];
+		int frontCorners = 0, backCorners = 0;
+		for (int v = 0; v < 4; v++)
 		{
-			float d = dot(vec4(fragment.Verts[v], 1.0f), plane);
-			if (fragment.DepthScale < 1.0f)
-				d = eyeDist + (d - eyeDist) * fragment.DepthScale;
-			dist[v] = viewerInFront ? d : -d;
+			const vec3& corner = proxy.Corners[v];
+			dist[v] = ((corner.x * plane.x + corner.z * plane.z) + corner.y * plane.y) + plane.w;
 			if (dist[v] > epsilon)
-				nearVerts++;
+				frontCorners++;
 			else if (dist[v] < -epsilon)
-				farVerts++;
+				backCorners++;
 		}
-		if (nearVerts == 0 && farVerts == 0)
-			continue;
-		if (farVerts == 0)
+		if (backCorners == 0 || frontCorners == 0)
 		{
-			NearFragments.push_back(index);
-			continue;
-		}
-		if (nearVerts == 0)
-		{
-			FragmentStack.push_back(index);
+			if (frontCorners)
+				give(true, index);
+			else if (backCorners)
+				give(false, index);
 			continue;
 		}
 
-		OcclusionFragment nearPiece, farPiece;
-		nearPiece.Actor = farPiece.Actor = fragment.Actor;
-		nearPiece.Sample = farPiece.Sample = fragment.Sample;
-		nearPiece.DepthScale = farPiece.DepthScale = fragment.DepthScale;
-		bool overflow = false;
-		auto add = [&](OcclusionFragment& piece, const vec3& v)
+		// Where the plane crosses the rectangle's sides, on screen
+		const float cornerX[4] = { (float)proxy.X1, (float)proxy.X2, (float)proxy.X2, (float)proxy.X1 };
+		const float cornerY[4] = { (float)proxy.Y1, (float)proxy.Y1, (float)proxy.Y2, (float)proxy.Y2 };
+		vec2 ends[4];
+		int numEnds = 0;
+		for (int v = 0, before = 3; v < 4; before = v++)
 		{
-			if (piece.NumVerts < OcclusionFragment::MaxVerts)
-				piece.Verts[piece.NumVerts++] = v;
-			else
-				overflow = true;
-		};
-		for (int v = 0; v < fragment.NumVerts; v++)
-		{
-			int next = (v + 1) % fragment.NumVerts;
-			const vec3& a = fragment.Verts[v];
-			const vec3& b = fragment.Verts[next];
-			if (dist[v] >= 0.0f)
-				add(nearPiece, a);
-			if (dist[v] <= 0.0f)
-				add(farPiece, a);
-			if ((dist[v] > 0.0f && dist[next] < 0.0f) || (dist[v] < 0.0f && dist[next] > 0.0f))
+			if (dist[before] * dist[v] < 0.0f)
 			{
-				vec3 cut = a + (b - a) * (dist[v] / (dist[v] - dist[next]));
-				add(nearPiece, cut);
-				add(farPiece, cut);
+				float t = dist[before] / (dist[before] - dist[v]);
+				ends[numEnds++] = vec2((cornerX[v] - cornerX[before]) * t + cornerX[before], (cornerY[v] - cornerY[before]) * t + cornerY[before]);
 			}
 		}
-
-		if (overflow)
+		int top = 0, bottom = -1;
+		if (numEnds >= 2)
 		{
-			// Too many corners: the whole piece on both sides, tested early
-			NearFragments.push_back(index);
-			FragmentStack.push_back(index);
+			if (ends[0].y > ends[1].y)
+				std::swap(ends[0], ends[1]);
+			top = std::max(fistp(ends[0].y - 0.5f), piece.StartY);
+			bottom = std::min(fistp(ends[1].y - 0.5f), piece.EndY);
+		}
+		if (top > bottom)
+		{
+			give(true, index);
+			give(false, index);
 			continue;
 		}
-		NearFragments.push_back((int)Fragments.size());
-		Fragments.push_back(nearPiece);
-		FragmentStack.push_back((int)Fragments.size());
-		Fragments.push_back(farPiece);
+
+		// The rows the line crosses to both, cut, the left of it to the side
+		// its slope and the top corners tell; those over it and under it
+		// whole to one
+		bool frontLeft = ends[1].x < ends[0].x ? dist[0] >= 0.0f : dist[1] < 0.0f;
+		OcclusionFragment sides[2] = { piece, piece }; // the back's, the front's
+		for (OcclusionFragment& side : sides)
+		{
+			side.StartY = top;
+			side.EndY = bottom;
+		}
+		if (top > piece.StartY)
+			sides[dist[0] >= 0.0f ? 1 : 0].StartY = piece.StartY;
+		if (bottom < piece.EndY)
+			sides[dist[2] < 0.0f ? 0 : 1].EndY = piece.EndY;
+		if (top < bottom)
+		{
+			float slope = (ends[1].x - ends[0].x) * 65536.0f / (ends[1].y - ends[0].y);
+			OcclusionCut cut;
+			cut.Before = piece.Cut;
+			cut.Y = top;
+			cut.EndY = bottom;
+			cut.Step = ftol(slope);
+			cut.X = ftol((((float)top + 1.0f) - ends[0].y) * slope + ends[0].x * 65536.0f);
+			for (int side = 0; side < 2; side++)
+			{
+				cut.Left = (side == 1) == frontLeft;
+				sides[side].Cut = (int)Cuts.size();
+				Cuts.push_back(cut);
+			}
+		}
+		for (int side = 1; side >= 0; side--)
+		{
+			if (sides[side].EndY <= sides[side].StartY)
+				continue;
+			give(side == 1, (int)Fragments.size());
+			Fragments.push_back(sides[side]);
+		}
 	}
 }
 
 void VisibleFrame::TestFragment(int index)
 {
-	OcclusionFragment& fragment = Fragments[index];
-	if (fragment.Actor->LastRenderTime() == Now)
+	const OcclusionFragment& fragment = Fragments[index];
+	const OcclusionProxy& proxy = Proxies[fragment.Proxy];
+	if (proxy.Actor->LastRenderTime() == Now)
 		return;
 
-	// Its rectangle's pixels as the original rounds them, a sprite's up, a
-	// mesh's down (BspClipper::SetPixelSample); then back to a surface's
-	Clipper.SetPixelSample(fragment.Sample);
-	bool visible = Clipper.IsPolygonVisible(fragment.Verts, fragment.NumVerts);
-	Clipper.SetPixelSample(0.5f);
-	if (visible)
-		fragment.Actor->LastRenderTime() = Now;
+	bool told = Lockstep::On && Lockstep::Drawing(proxy.Actor);
+	if (told)
+		Lockstep::DrawnLine(proxy.Actor->Name.ToString() + " piece rows " + std::to_string(fragment.StartY) + " to " + std::to_string(fragment.EndY));
+	for (int y = fragment.StartY; y < fragment.EndY; y++)
+	{
+		int x0 = proxy.X1, x1 = proxy.X2;
+		for (int c = fragment.Cut; c >= 0; c = Cuts[c].Before)
+		{
+			const OcclusionCut& cut = Cuts[c];
+			if (y < cut.Y || y >= cut.EndY)
+				continue;
+			int x = (int)((uint32_t)cut.X + (uint32_t)cut.Step * (uint32_t)(y - cut.Y)) >> 16;
+			if (cut.Left)
+				x1 = std::min(x1, x);
+			else
+				x0 = std::max(x0, x);
+		}
+		if (told)
+			Lockstep::DrawnLine(" " + std::to_string(y) + ": " + std::to_string(x0) + " to " + std::to_string(x1) + ", free" + Clipper.FreeSpans(y));
+		if (x0 < x1 && Clipper.IsVisible((int16_t)y, (int16_t)x0, (int16_t)x1))
+		{
+			proxy.Actor->LastRenderTime() = Now;
+			return;
+		}
+	}
 }
 
 void VisibleFrame::TestLeafFragments(size_t first, size_t count, bool outside, int zone)
@@ -787,7 +851,15 @@ void VisibleFrame::TestLeafFragments(size_t first, size_t count, bool outside, i
 	// in a zone no visible portal has led to yet: the original tests each
 	// piece against its zone's own span buffer, which such a zone lacks.
 	if (!outside || zone < 0 || (size_t)zone >= ZoneSeenFrame.size() || ZoneSeenFrame[zone] != FrameCounter)
+	{
+		for (size_t i = 0; Lockstep::On && i < count; i++)
+		{
+			UActor* actor = Proxies[Fragments[FragmentStack[first + i]].Proxy].Actor;
+			if (Lockstep::Drawing(actor))
+				Lockstep::DrawnLine(actor->Name.ToString() + (outside ? " in unseen zone " + std::to_string(zone) : std::string(" in solid")));
+		}
 		return;
+	}
 	for (size_t i = 0; i < count; i++)
 		TestFragment(FragmentStack[first + i]);
 }

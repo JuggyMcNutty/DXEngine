@@ -316,6 +316,17 @@ bool Lockstep::Tracing()
 	return Ticking ? InLevel && Ticking->Name == name : !InLevel && !strcmp(name, "console");
 }
 
+bool Lockstep::Drawing(UActor* actor)
+{
+	static const char* name = std::getenv("LOCKSTEP_DRAWN");
+	return On && name && *name && actor->Name == name;
+}
+
+void Lockstep::DrawnLine(const std::string& line)
+{
+	fprintf(Out, "D %s\n", line.c_str());
+}
+
 void Lockstep::Note(UObject* object, const char* format, ...)
 {
 	if (!On || (object && !InLevel))

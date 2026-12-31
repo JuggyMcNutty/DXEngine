@@ -357,7 +357,9 @@ void BspClipper::ProjectPolygon(const vec3* vertices, uint32_t count, float pixe
 	if (clock)
 		clock->Next(stats->RasterTime);
 
-	// To the viewport, as DrawTriangle maps a vertex
+	// To the viewport, as DrawTriangle maps a vertex: y runs down in clip
+	// space here, and so do the grid's rows, the original's way up, its
+	// roundings to a row's edge the original's too
 	float halfWidth = (float)ViewportWidth * 0.5f;
 	float halfHeight = (float)ViewportHeight * 0.5f;
 	float sx[MaxPolygonVertices + 6];
@@ -368,7 +370,7 @@ void BspClipper::ProjectPolygon(const vec3* vertices, uint32_t count, float pixe
 	{
 		float invw = 1.0f / in[i].pos.w;
 		sx[i] = 0.0f + halfWidth * (1.0f + in[i].pos.x * invw);
-		sy[i] = 0.0f + halfHeight * (1.0f - in[i].pos.y * invw);
+		sy[i] = 0.0f + halfHeight * (1.0f + in[i].pos.y * invw);
 		if (sy[i] < sy[top])
 			top = i;
 		if (sy[i] > sy[bottom])
@@ -468,18 +470,6 @@ bool BspClipper::DrawFan(const vec3* vertices, uint32_t count, bool solid)
 	return result;
 }
 
-bool BspClipper::IsPolygonVisible(const vec3* vertices, uint32_t count)
-{
-	int surfs = numSurfs;
-	int tris = numTris;
-	ClipperStats stats = Stats;
-	bool visible = CheckSurface(vertices, count, false);
-	numSurfs = surfs;
-	numTris = tris;
-	Stats = stats;
-	return visible;
-}
-
 bool BspClipper::IsAABBVisible(const BBox& bbox)
 {
 	// STAT OCCLUSION's: tested and timed, as the original's BoundVisible
@@ -576,7 +566,7 @@ BspClipper::BoxRect BspClipper::ProjectBox(const BBox& bbox) const
 
 		// Apply viewport scale to get screen coordinates:
 		v.x = viewport_x + viewport_width * (1.0f + v.x) * 0.5f;
-		v.y = viewport_y + viewport_height * (1.0f - v.y) * 0.5f;
+		v.y = viewport_y + viewport_height * (1.0f + v.y) * 0.5f;
 	}
 
 	// Find the 2D bounding box
@@ -594,8 +584,8 @@ BspClipper::BoxRect BspClipper::ProjectBox(const BBox& bbox) const
 	// if we are intersecting with any of the sides then include the entire edge
 	if (bits & (1 << 2)) min2d.x = 0;
 	if (bits & (1 << 3)) max2d.x = (float)ViewportWidth;
-	if (bits & (1 << 4)) min2d.y = 0;
-	if (bits & (1 << 5)) max2d.y = (float)ViewportHeight;
+	if (bits & (1 << 4)) max2d.y = (float)ViewportHeight;
+	if (bits & (1 << 5)) min2d.y = 0;
 
 	// Check if any of it can be seen: each side the pixel it falls in, the
 	// right and the bottom left out, as the original's BoundVisible makes a
@@ -608,6 +598,19 @@ BspClipper::BoxRect BspClipper::ProjectBox(const BBox& bbox) const
 	rect.X0 = PixelFloor(min2d.x, ViewportWidth);
 	rect.X1 = PixelFloor(max2d.x, ViewportWidth);
 	return rect;
+}
+
+std::string BspClipper::FreeSpans(int y)
+{
+	std::string text;
+	size_t count;
+	const ClipSpan* line = RowSpans(y, count);
+	for (size_t pos = 0; pos + 1 < count; pos++)
+	{
+		if (line[pos].x1 < line[pos + 1].x0)
+			text += " " + std::to_string(line[pos].x1) + "-" + std::to_string(line[pos + 1].x0);
+	}
+	return text;
 }
 
 bool BspClipper::IsVisible(int16_t y, int16_t x0, int16_t x1)
@@ -757,7 +760,7 @@ bool BspClipper::DrawTriangle(const ShadedVertex* const* vert, bool solid, bool 
 
 		// Apply viewport scale to get screen coordinates:
 		v.x = viewport_x + viewport_width * (1.0f + v.x) * 0.5f;
-		v.y = viewport_y + viewport_height * (1.0f - v.y) * 0.5f;
+		v.y = viewport_y + viewport_height * (1.0f + v.y) * 0.5f;
 	}
 #else
 	// Map to 2D viewport:
@@ -783,7 +786,7 @@ bool BspClipper::DrawTriangle(const ShadedVertex* const* vert, bool solid, bool 
 
 		// Apply viewport scale to get screen coordinates:
 		vx = _mm_add_ps(mviewport_x, _mm_mul_ps(mviewport_halfwidth, _mm_add_ps(mone, vx)));
-		vy = _mm_add_ps(mviewport_y, _mm_mul_ps(mviewport_halfheight, _mm_sub_ps(mone, vy)));
+		vy = _mm_add_ps(mviewport_y, _mm_mul_ps(mviewport_halfheight, _mm_add_ps(mone, vy)));
 
 		_MM_TRANSPOSE4_PS(vx, vy, vz, vw);
 		_mm_storeu_ps(&clippedvert[j].x, vx);

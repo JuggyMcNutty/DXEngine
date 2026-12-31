@@ -366,6 +366,33 @@ static void __fastcall OnLevelTick(Obj level, int edx, int type, float dt)
 	if (isGame && Out) Dump(level);
 }
 
+// LOCKSTEP_DRAWN's actor: each piece of its occlusion proxy that comes to a
+// leaf, its rows and what of each its zone's span buffer leaves free
+// (Render.dll 0x10b24740)
+static const char* DrawnName;
+typedef void (__thiscall* PieceFn)(Obj, int, Obj, int*, int, void*);
+static PieceFn PieceOld;
+static void __fastcall OnPiece(Obj piece, int edx, int leaf, Obj frame, int* spans, int before, void* list)
+{
+	Obj sprite = F(piece, 16, Obj);
+	Obj actor = sprite ? F(sprite, 148, Obj) : 0;
+	if (Out && actor && !_stricmp(ObjName(actor), DrawnName))
+	{
+		int* rows = F(piece, 12, int*);
+		fprintf(Out, "D %s piece rows %d to %d\n", ObjName(actor), rows[0], rows[1]);
+		for (int y = rows[0]; y < rows[1]; y++)
+		{
+			int* row = rows + 2 + 2 * (y - rows[0]);
+			fprintf(Out, "D  %d: %d to %d, free", y, row[0], row[1]);
+			if (y >= spans[0] && y < spans[1])
+				for (int* s = ((int**)spans[3])[y - spans[0]]; s; s = (int*)s[2])
+					fprintf(Out, " %d-%d", s[0], s[1]);
+			fputc('\n', Out);
+		}
+	}
+	PieceOld(piece, leaf, frame, spans, before, list);
+}
+
 static void Install(void);
 static int GLEVEL;
 static void __fastcall OnGameTick(Obj engine, int edx, float dt)
@@ -437,6 +464,7 @@ static void Install(void)
 		if (!m) m = LoadLibraryA(mods[i]);
 		Import(m, RandThunk, DrawRand);
 		Import(m, FrandThunk, DrawFrand);
+		if (i == 1 && m && DrawnName) PieceOld = Rethunk((char*)m + 0x1104, OnPiece);
 	}
 }
 
@@ -468,6 +496,8 @@ BOOL WINAPI DllMain(HINSTANCE self, DWORD why, void* p)
 	PointReachableOld = Rethunk((char*)Engine + 0x2bcb, OnPointReachable);
 	TraceName = getenv("LOCKSTEP_TRACE");
 	if (TraceName && !*TraceName) TraceName = 0;
+	DrawnName = getenv("LOCKSTEP_DRAWN");
+	if (DrawnName && !*DrawnName) DrawnName = 0;
 	if (TraceName) MultiLineOld = Rethunk((char*)Engine + 0x2aa9, OnMultiLine);
 	ActorTick = Rethunk((char*)Engine + 0x3daa, OnActorTick);
 	LevelTickOld = Rethunk((char*)Engine + 0x1104, OnLevelTick);

@@ -101,9 +101,11 @@ public:
 	BoxRect ProjectBox(const BBox& bbox) const;
 	bool TestBox(const BoxRect& rect);
 
-	// Whether any of the polygon shows through the spans, with nothing
-	// filled or counted: the occlusion proxies' test.
-	bool IsPolygonVisible(const vec3* vertices, uint32_t count);
+	// Whether any of the row's pixels from x0 to x1 shows through the spans,
+	// with nothing filled or counted: the occlusion proxies' test, and a box's
+	bool IsVisible(int16_t y, int16_t x0, int16_t x1);
+	// What the spans leave free of a row, for the harness (Lockstep::DrawnLine)
+	std::string FreeSpans(int y);
 
 	Array<PortalSpan> CheckPortal(const vec3* vertices, uint32_t count);
 	// The same spans appended to spans, the polygon's from its points or its
@@ -129,7 +131,7 @@ public:
 	// wholly behind the view, those the near plane cuts, those wholly beyond
 	// a side of the view, and those the spans hide; and, while Timed, the
 	// time clipping, projecting and stepping the rows, and testing the
-	// boxes. An occlusion proxy's test counts none (IsPolygonVisible).
+	// boxes. An occlusion proxy's test counts none.
 	struct ClipperStats
 	{
 		int Transforms = 0, Points = 0, Clips = 0, Rasters = 0, RasterAccepts = 0;
@@ -140,8 +142,6 @@ public:
 	bool Timed = false;
 
 private:
-	bool IsVisible(int16_t y, int16_t x0, int16_t x1);
-
 	// A convex polygon clipped once and drawn a row at a time, one span to a
 	// row, each edge stepped as DrawClippedTriangle steps it: a fan of
 	// triangles drew as many spans to a row as it had triangles there, and
