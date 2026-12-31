@@ -200,6 +200,8 @@ public:
 	Array<PortalSpan> ZoneSpans; // what shows of the zone portal in hand
 	void ProcessRenderIterators();
 	void ProcessMoverMirrors();
+	vec4 MirrorPlane(const VisiblePortal& portal, int& zone) const;
+	void ShareMirrorFrames();
 	void SortTranslucent();
 
 	Array<VisibleTranslucent> Translucents[NumTranslucentLists];
@@ -210,8 +212,8 @@ public:
 	void DrawTranslucent();
 	void DrawPortals();
 
-	int FindZoneAt(const vec3& location);
-	int FindZoneAt(const vec4& location, BspNode* node, BspNode* nodes);
+	int FindZoneAt(const vec3& location) const;
+	int FindZoneAt(const vec4& location, BspNode* node, BspNode* nodes) const;
 
 	vec3 WarpLocationToOtherSide(UWarpZoneInfo* warpZone, vec3 p);
 	vec3 WarpNormalToOtherSide(UWarpZoneInfo* warpZone, vec3 n);

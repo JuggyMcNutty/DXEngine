@@ -117,6 +117,7 @@ void VisibleFrame::Process(const vec3& location, const mat4& worldToView, const 
 		ProcessNode(0, 0, FragmentStack.size(), engine->Level->Model->RootOutside != 0);
 	}
 	Portals.erase(std::remove_if(Portals.begin(), Portals.end(), [](const VisiblePortal& portal) { return portal.Mover && portal.Spans.empty(); }), Portals.end());
+	ShareMirrorFrames();
 
 	// STAT ZONE's: the zones this walk saw, of the level's model's own
 	// count (its NumZones, not the list made up to 64), each walk's added,
@@ -207,6 +208,70 @@ void VisibleFrame::ProcessMoverMirrors()
 			portal.MirrorNormal = normal;
 			portal.Spans = std::move(spans);
 			Portals.push_back(std::move(portal));
+		}
+	}
+}
+
+// A mirror's plane, the viewer's side of it positive, and the zone it is seen
+// from there
+vec4 VisibleFrame::MirrorPlane(const VisiblePortal& portal, int& zone) const
+{
+	vec3 v, n;
+	if (portal.Mover)
+	{
+		v = portal.MirrorPoint;
+		n = portal.MirrorNormal;
+	}
+	else
+	{
+		const VisibleNode& first = portal.Nodes.front();
+		UModel* model = engine->Level->Model;
+		const BspSurface& surface = model->Surfaces[first.Node->Surf];
+		v = model->Points[surface.pBase];
+		n = model->Vectors[surface.vNormal];
+	}
+	vec4 plane(n, -dot(n, v));
+	if (dot(plane, ViewLocation) < 0.0f)
+		plane = -plane;
+	if (portal.Mover)
+	{
+		zone = portal.MirrorZone >= 0 ? portal.MirrorZone : FindZoneAt(v + plane.xyz() * 2.0f);
+	}
+	else
+	{
+		const VisibleNode& first = portal.Nodes.front();
+		zone = first.ViewerBehind ? first.Node->Zone0 : first.Node->Zone1;
+	}
+	return plane;
+}
+
+// A mover's mirror and any other of its plane seen from its zone show in one
+// frame, as the original's child frames merge, a mover's nodes the BSP's own
+// to it (Render.dll CreateChildFrame 0x10b15a40). Each face is sealed on its
+// own still.
+void VisibleFrame::ShareMirrorFrames()
+{
+	for (size_t i = 0; i < Portals.size(); i++)
+	{
+		VisiblePortal& portal = Portals[i];
+		if (!portal.Mover)
+			continue;
+		int zone = 0;
+		vec4 plane = MirrorPlane(portal, zone);
+		for (size_t j = 0; j < Portals.size(); j++)
+		{
+			VisiblePortal& other = Portals[j];
+			if (other.WarpZone || other.SkyZone || other.Shared || j == i || (other.Mover && j > i))
+				continue;
+			int otherZone = 0;
+			vec4 otherPlane = MirrorPlane(other, otherZone);
+			if (otherZone == zone && std::abs(otherPlane.x - plane.x) < 0.001f && std::abs(otherPlane.y - plane.y) < 0.001f &&
+				std::abs(otherPlane.z - plane.z) < 0.001f && std::abs(otherPlane.w - plane.w) < 0.1f)
+			{
+				other.Spans.insert(other.Spans.end(), portal.Spans.begin(), portal.Spans.end());
+				portal.Shared = true;
+				break;
+			}
 		}
 	}
 }
@@ -1610,12 +1675,12 @@ void VisibleFrame::SortTranslucent()
 	}
 }
 
-int VisibleFrame::FindZoneAt(const vec3& location)
+int VisibleFrame::FindZoneAt(const vec3& location) const
 {
 	return FindZoneAt(vec4(location, 1.0f), &engine->Level->Model->Nodes.front(), engine->Level->Model->Nodes.data());
 }
 
-int VisibleFrame::FindZoneAt(const vec4& location, BspNode* node, BspNode* nodes)
+int VisibleFrame::FindZoneAt(const vec4& location, BspNode* node, BspNode* nodes) const
 {
 	while (true)
 	{
@@ -1876,39 +1941,16 @@ void VisibleFrame::DrawPortals()
 			// front of it: the mirror's plane, the viewer's side kept, clips it
 			// from the clipper, and on a device with a clip distance from
 			// the drawing.
-			// A mover's: its face's plane, and the zone on the viewer's side
-			vec3 v, n;
-			if (portal.Mover)
-			{
-				v = portal.MirrorPoint;
-				n = portal.MirrorNormal;
-			}
-			else
-			{
-				const VisibleNode& first = portal.Nodes.front();
-				UModel* model = engine->Level->Model;
-				const BspSurface& surface = model->Surfaces[first.Node->Surf];
-				v = model->Points[surface.pBase];
-				n = model->Vectors[surface.vNormal];
-			}
+			if (portal.Shared)
+				continue;
+			int zone = 0;
+			vec4 plane = MirrorPlane(portal, zone);
+			vec3 n = plane.xyz();
+			vec3 v = n * -plane.w;
 			mat4 mirrorRotation = mat4::mirror(n);
 			mat4 mirrorToView = Frame.WorldToView * mat4::translate(v) * mirrorRotation * mat4::translate(-v);
 
-			vec4 plane(n, -dot(n, v));
-			if (dot(plane, ViewLocation) < 0.0f)
-				plane = -plane;
 			vec3 eye = ViewLocation.xyz() - plane.xyz() * (2.0f * dot(plane, ViewLocation));
-			int zone;
-			if (portal.Mover)
-			{
-				zone = portal.MirrorZone >= 0 ? portal.MirrorZone : FindZoneAt(v + plane.xyz() * 2.0f);
-			}
-			else
-			{
-				const VisibleNode& first = portal.Nodes.front();
-				zone = first.ViewerBehind ? first.Node->Zone0 : first.Node->Zone1;
-			}
-
 			VisibleFrame mirrorframe;
 			mirrorframe.Process(eye, mirrorToView, ViewRotation * Coords::FromMatrix(mirrorRotation).Inverse(), !MirrorFlag, PortalDepth + 1, portal.Spans, plane, zone);
 

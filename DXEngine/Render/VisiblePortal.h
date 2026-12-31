@@ -24,4 +24,5 @@ public:
 	vec3 MirrorNormal = vec3(0.0f);
 	bool Filed = false; // its spans the walk's (VisibleFrame::ProcessFiledSurface)
 	int MirrorZone = -1; // the zone on the viewer's side, once the walk meets it
+	bool Shared = false; // its spans another mirror's of its plane, whose frame shows it (VisibleFrame::ShareMirrorFrames)
 };
