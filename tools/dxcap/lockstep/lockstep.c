@@ -355,6 +355,35 @@ static float* __fastcall OnMultiLine(Obj o, int edx, void* mem, float ex, float 
 	return r;
 }
 
+// The mouth's next shape, which the audio writes by the real time its voice has
+// played: one of the tick's and the pawn's own instead, held six ticks, in both
+// engines
+static void Mouth(Obj o)
+{
+	static Obj known;
+	static int at;
+	if (!known || !at)
+	{
+		for (Obj c = F(o, 0x24, Obj); c; c = F(c, SUPER, Obj))
+			if (!strcmp(ObjName(c), "Pawn"))
+			{
+				known = c;
+				for (Obj p = F(c, CHILDREN, Obj); p; p = F(p, NEXT, Obj))
+					if (!strcmp(ObjName(p), "nextPhoneme")) at = F(p, OFFSET, int);
+				break;
+			}
+		if (!at) return;
+	}
+	for (Obj c = F(o, 0x24, Obj); c; c = F(c, SUPER, Obj))
+		if (c == known)
+		{
+			wchar_t shape[2] = { L"AEFMOTUX"[(Hash(ObjName(o)) + LevelTick / 6 * 2654435761u) >> 29], 0 };
+			typedef void* (__thiscall* AssignFn)(void*, const wchar_t*);
+			((AssignFn)((char*)GetModuleHandleA("Core.dll") + 0x33e1))((char*)o + at, shape);
+			return;
+		}
+}
+
 static ActorTickFn PawnTick;
 static int TickSeeded(ActorTickFn tick, Obj o, float dt, int type)
 {
@@ -366,6 +395,7 @@ static int TickSeeded(ActorTickFn tick, Obj o, float dt, int type)
 	int was = Draws;
 	Draws = 0;
 	Main = SeedOf(ObjName(o));
+	if (InLevelTick) Mouth(o);
 	int r = tick(o, dt, type);
 	Ticking = ticked;
 	Main = kept;

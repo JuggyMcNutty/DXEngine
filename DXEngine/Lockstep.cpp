@@ -8,6 +8,7 @@
 #include "Packages/Core/Properties/UStructProperty.h"
 #include "Packages/Core/UClass.h"
 #include "Packages/Engine/Actors/UActor.h"
+#include "Packages/Engine/Actors/Pawn/UPawn.h"
 #include "Packages/Engine/Resources/Level/ULevel.h"
 #include "Packages/Engine/Resources/Level/UModel.h"
 #include "Render/RenderSubsystem.h"
@@ -314,6 +315,14 @@ unsigned int Lockstep::BeginActor(UActor* actor)
 	RandomDraws = 0;
 	Ticking = actor;
 	SetRandomState(SeedOf(actor->Name.ToString()));
+	// The mouth's next shape, which the audio writes by the real time its
+	// voice has played: one of the tick's and the pawn's own instead, held six
+	// ticks, in both engines
+	if (UPawn* pawn = InLevel ? UObject::TryCast<UPawn>(actor) : nullptr)
+	{
+		if (PropOffsets_Pawn.nextPhoneme.Exists())
+			pawn->nextPhoneme() = ScriptString(1, (char16_t)"AEFMOTUX"[(Hash(actor->Name.ToString()) + LevelTick / 6 * 2654435761u) >> 29]);
+	}
 	return kept;
 }
 

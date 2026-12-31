@@ -30,9 +30,11 @@ bool VisibleActor::PassedOver(UActor* actor, int portalDepth)
 
 	// As the original's SetupDynamics (Render.dll 0x10b22d90): bOnlyOwnerSee
 	// and bOwnerNoSee go by the viewer's bBehindView in every frame, a
-	// mirror's too; the actor the view is from is left out in the main frame
-	// alone, in first person (OccludeFrame 0x10b19fc0 names it), so the
-	// player shows in a mirror
+	// mirror's too; the player's view target, or with none the player, is left
+	// out in the main frame alone, in first person (OccludeFrame 0x10b19fc0
+	// names it), so the player shows in a mirror. Whom PlayerCalcView names as
+	// the view's actor is not asked: a conversation's camera names a speaker,
+	// who is drawn
 	bool behindView = false;
 	if (UPawn* pawn = UObject::TryCast<UPawn>(viewportActor))
 		behindView = pawn->bBehindView();
@@ -43,7 +45,10 @@ bool VisibleActor::PassedOver(UActor* actor, int portalDepth)
 	if (!behindView && isOwnedByViewport && actor->bOwnerNoSee())
 		return true;
 
-	return portalDepth == 0 && !behindView && actor == engine->CameraActor;
+	if (portalDepth != 0 || behindView)
+		return false;
+	UPlayerPawn* player = UObject::TryCast<UPlayerPawn>(viewportActor);
+	return actor == (player && player->ViewTarget() ? player->ViewTarget() : viewportActor);
 }
 
 void VisibleActor::Process(VisibleFrame* frame, UActor* actor)
