@@ -337,21 +337,28 @@ static float* __fastcall OnMultiLine(Obj o, int edx, void* mem, float ex, float 
 	return r;
 }
 
-static int __fastcall OnActorTick(Obj o, int edx, float dt, int type)
+static ActorTickFn PawnTick;
+static int TickSeeded(ActorTickFn tick, Obj o, float dt, int type)
 {
+	// The AActor's tick within a ScriptedPawn's own goes on with its numbers
+	if (Ticking == o) return tick(o, dt, type);
 	Obj ticked = Ticking;
 	Ticking = o;
 	unsigned int kept = Main;
 	int was = Draws;
 	Draws = 0;
 	Main = SeedOf(ObjName(o));
-	int r = ActorTick(o, dt, type);
+	int r = tick(o, dt, type);
 	Ticking = ticked;
 	Main = kept;
 	if (Draws && InLevelTick && Out) fprintf(Out, "R %s %d\n", ObjName(o), Draws);
 	Draws = was;
 	return r;
 }
+
+static int __fastcall OnActorTick(Obj o, int edx, float dt, int type) { return TickSeeded(ActorTick, o, dt, type); }
+// AScriptedPawn::Tick (DeusEx.dll 0x100195a0), which bleeds before its AActor's
+static int __fastcall OnPawnTick(Obj o, int edx, float dt, int type) { return TickSeeded(PawnTick, o, dt, type); }
 
 static void __fastcall OnLevelTick(Obj level, int edx, int type, float dt)
 {
@@ -499,8 +506,29 @@ static void Import(HMODULE mod, void* from, void* to)
 static HMODULE Core, Engine;
 static void* RandThunk, *FrandThunk;
 
+// A function called straight, made to go to ours: its first five bytes, whole
+// instructions and none an address, moved to a stub that goes on after them
+static void* Detour(void* at, void* to)
+{
+	unsigned char* p = at;
+	unsigned char* stub = VirtualAlloc(0, 16, MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READWRITE);
+	DWORD old;
+	memcpy(stub, p, 5);
+	stub[5] = 0xe9;
+	*(int*)(stub + 6) = (int)((p + 5) - (stub + 10));
+	VirtualProtect(p, 5, PAGE_EXECUTE_READWRITE, &old);
+	p[0] = 0xe9;
+	*(int*)(p + 1) = (int)((char*)to - (char*)p - 5);
+	VirtualProtect(p, 5, old, &old);
+	return stub;
+}
+
 static void Install(void)
 {
+	// push ebp; mov ebp, esp; push -1: the game's own DeusEx.dll, no mod's
+	static const unsigned char begins[] = { 0x55, 0x8b, 0xec, 0x6a, 0xff };
+	HMODULE game = GetModuleHandleA("DeusEx.dll");
+	if (game && !memcmp((char*)game + 0x195a0, begins, 5)) PawnTick = Detour((char*)game + 0x195a0, OnPawnTick);
 	const char* mods[] = { "Fire.dll", "Render.dll" };
 	for (int i = 0; i < 2; i++)
 	{
