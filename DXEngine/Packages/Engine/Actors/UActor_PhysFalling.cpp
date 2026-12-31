@@ -55,11 +55,19 @@ void UActor::DeusExTickFalling(float deltaTime, int iterations)
 	float maxAirSpeed = 0.0f;
 	if (pawn)
 	{
+		// Its sums at the x87's precision: the speed across is compared
+		// unstored (0x103d0d66, 0x103d0ea0), so a jump suggested at
+		// GroundSpeed that comes to a shade under it speeds up in the air
+		auto R = X87::Round;
 		float airControl = pawn->AirControl();
 		if (airControl > 0.15f)
 		{
-			vec3 testWalk = (safeNormal(Acceleration()) * (airControl * pawn->AccelRate()) + Velocity()) * deltaTime;
-			testWalk.z = 0.0f;
+			float push = (float)R((double)airControl * pawn->AccelRate());
+			vec3 dir = safeNormal(Acceleration());
+			vec3 testWalk(
+				(float)R((double)(float)R((double)(float)R((double)push * dir.x) + Velocity().x) * deltaTime),
+				(float)R(R(R((double)push * dir.y) + Velocity().y) * deltaTime),
+				0.0f);
 			TraceFlags world;
 			world.movers = true;
 			world.world = true;
@@ -67,19 +75,19 @@ void UActor::DeusExTickFalling(float deltaTime, int iterations)
 			if (hit.Actor)
 				airControl = 0.05f;
 		}
-		float maxAccel = airControl * pawn->AccelRate();
+		float maxAccel = (float)R((double)airControl * pawn->AccelRate());
 		Acceleration().z = 0.0f;
-		float speed2d = length(Velocity().xy());
-		if (speed2d < 10.0f)
-			maxAccel += (10.0f - speed2d) / deltaTime;
+		double speed2d = R(std::sqrt(R(R((double)Velocity().y * Velocity().y) + R((double)Velocity().x * Velocity().x))));
+		if (speed2d < 10.0)
+			maxAccel = (float)R(R(R(10.0 - speed2d) / deltaTime) + maxAccel);
 		else if (speed2d >= pawn->GroundSpeed())
 		{
 			if (airControl <= 0.05f)
 				maxAccel = 1.0f;
 			else
-				maxAirSpeed = speed2d;
+				maxAirSpeed = (float)speed2d;
 		}
-		if (dot(Acceleration(), Acceleration()) > maxAccel * maxAccel)
+		if (X87::Under(R((double)maxAccel * maxAccel), X87::Dot(Acceleration(), Acceleration())))
 			Acceleration() = safeNormal(Acceleration()) * maxAccel;
 	}
 

@@ -228,8 +228,15 @@ bool UActor::SetRotation(const Rotator& newRotation, bool checkBrush)
 	// To do: return false if there isn't room
 
 	Rotator oldRotation = Rotation();
+	// With something standing on it a turn is a whole MoveActor, which ends
+	// in the actor's zone set again (Engine.dll 0x103990e0): a barrel under
+	// another, turned back upright by its ZoneChange with its Region not yet
+	// the new zone's, changes zone twice. With nothing on it, it only turns.
+	bool carries = StandingCount() != 0;
 	TurnBasedActors(oldRotation, newRotation);
 	Rotation() = newRotation;
+	if (carries && !identical(oldRotation, newRotation))
+		UpdateActorZone();
 	return true;
 }
 
