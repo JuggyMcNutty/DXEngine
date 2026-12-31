@@ -389,6 +389,24 @@ static void Mouth(Obj o)
 		}
 }
 
+// LOCKSTEP_FILED's actors ("a,b"): each time one is filed in the collision hash,
+// where: of two hits at one time the order is the hash's, the last filed first
+static const char* FiledNames;
+typedef void (__thiscall* AddActorFn)(Obj, Obj);
+static AddActorFn AddActorOld;
+static void __fastcall OnAddActor(Obj hash, int edx, Obj o)
+{
+	char key[160], names[512];
+	if (Out && InLevelTick)
+	{
+		snprintf(key, sizeof key, ",%s,", ObjName(o));
+		snprintf(names, sizeof names, ",%s,", FiledNames);
+		_strlwr(key); _strlwr(names);
+		if (strstr(names, key)) fprintf(Out, "V %s filed at %.6f,%.6f,%.6f\n", ObjName(o), F(o, 0x114, float), F(o, 0x118, float), F(o, 0x11c, float));
+	}
+	AddActorOld(hash, o);
+}
+
 static ActorTickFn PawnTick;
 static int TickSeeded(ActorTickFn tick, Obj o, float dt, int type)
 {
@@ -731,6 +749,8 @@ BOOL WINAPI DllMain(HINSTANCE self, DWORD why, void* p)
 	RowOf = Env("LOCKSTEP_ROW", -1); RowTick = Env("LOCKSTEP_ROWTICK", -1);
 	DrawnName = getenv("LOCKSTEP_DRAWN");
 	if (DrawnName && !*DrawnName) DrawnName = 0;
+	FiledNames = getenv("LOCKSTEP_FILED");
+	if (FiledNames && *FiledNames) AddActorOld = Rethunk((char*)Engine + 0x2027, OnAddActor);
 	if (TraceName) MultiLineOld = Rethunk((char*)Engine + 0x2aa9, OnMultiLine);
 	ActorTick = Rethunk((char*)Engine + 0x3daa, OnActorTick);
 	LevelTickOld = Rethunk((char*)Engine + 0x1104, OnLevelTick);

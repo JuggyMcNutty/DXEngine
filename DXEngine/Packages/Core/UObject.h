@@ -393,6 +393,7 @@ public:
 	Package* package = nullptr;
 	uint32_t exportIndex = 0;
 	ObjectFlags Flags = ObjectFlags::NoFlags;
+	void ReleaseName(); // its name free for another to bear, the object going
 	bool NameCounted = false; // in package->ObjectNames (Package::NewObject), until destroyed
 
 	PropertyDataBlock PropertyData;

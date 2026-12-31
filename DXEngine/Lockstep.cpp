@@ -337,6 +337,25 @@ void Lockstep::EndActor(UActor* actor, unsigned int kept)
 
 UActor* Lockstep::Ticking = nullptr;
 
+void Lockstep::Filed(UActor* actor)
+{
+	static const std::string names = []
+	{
+		const char* value = std::getenv("LOCKSTEP_FILED");
+		std::string s = value && *value ? "," + std::string(value) + "," : std::string();
+		for (char& c : s)
+			c = (char)std::tolower((unsigned char)c);
+		return s;
+	}();
+	if (!InLevel || names.empty())
+		return;
+	std::string key = "," + actor->Name.ToString() + ",";
+	for (char& c : key)
+		c = (char)std::tolower((unsigned char)c);
+	if (names.find(key) != std::string::npos)
+		Note(actor, "filed at %.6f,%.6f,%.6f", actor->Location().x, actor->Location().y, actor->Location().z);
+}
+
 bool Lockstep::Tracing()
 {
 	static const char* name = std::getenv("LOCKSTEP_TRACE");

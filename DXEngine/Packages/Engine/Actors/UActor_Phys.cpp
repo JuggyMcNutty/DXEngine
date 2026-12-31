@@ -232,11 +232,18 @@ bool UActor::SetRotation(const Rotator& newRotation, bool checkBrush)
 	// in the actor's zone set again (Engine.dll 0x103990e0): a barrel under
 	// another, turned back upright by its ZoneChange with its Region not yet
 	// the new zone's, changes zone twice. With nothing on it, it only turns.
-	bool carries = StandingCount() != 0;
+	// It is filed in the collision hash again too, a pawn by what it holds, so
+	// of two actors a line meets at one time it is the one found first.
+	bool whole = StandingCount() != 0 && !identical(oldRotation, newRotation);
 	TurnBasedActors(oldRotation, newRotation);
+	if (whole)
+		XLevel()->Collision.RemoveFromCollision(this);
 	Rotation() = newRotation;
-	if (carries && !identical(oldRotation, newRotation))
+	if (whole)
+	{
+		XLevel()->Collision.AddToCollision(this);
 		UpdateActorZone();
+	}
 	return true;
 }
 

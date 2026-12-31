@@ -207,6 +207,8 @@ void CollisionSystem::AddToCollision(UActor* actor)
 		actor->Collision.CellStart = start;
 		actor->Collision.CellEnd = end;
 		actor->Collision.Filed = ++FiledCount;
+		if (Lockstep::On)
+			Lockstep::Filed(actor);
 		for (int x = start.x; x < end.x; x++)
 		{
 			for (int y = start.y; y < end.y; y++)

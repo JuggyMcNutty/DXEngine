@@ -428,7 +428,9 @@ void ULevel::CleanupDestroyed(bool force)
 		// The original deletes it here; DXEngine frees it at the next
 		// collection, which makes every other reference to it None (a
 		// window's, a conversation's): one deleted now would leave those
-		// pointing at freed memory.
+		// pointing at freed memory. Its name is free from here, as the
+		// original's: the next of its class may bear it.
+		actor->ReleaseName();
 		actor->Flags |= ObjectFlags::EliminateObject;
 		engine->GarbageDestroyedBacklog++;
 	}

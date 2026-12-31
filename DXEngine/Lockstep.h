@@ -35,6 +35,8 @@ public:
 	static void Note(UObject* object, const char* format, ...);
 	// LOCKSTEP_TRACE's actor ticks: each hit of what it traces is noted
 	static bool Tracing();
+	// LOCKSTEP_FILED's actors: each filing in the collision hash is noted
+	static void Filed(UActor* actor);
 	static UActor* Ticking;
 	// LOCKSTEP_DRAWN's actor: each piece of its occlusion proxy the walk
 	// tests is written (VisibleFrame::TestFragment)

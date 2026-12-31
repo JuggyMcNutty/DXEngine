@@ -760,8 +760,14 @@ void UObject::OnGCDestroy()
 	DelayLoad.reset();
 	if (package && package->IsExportObject(this, (int)exportIndex))
 		package->ExportObjects[exportIndex] = nullptr;
+	ReleaseName();
+}
+
+void UObject::ReleaseName()
+{
 	if (package && NameCounted)
 		package->ForgetObjectName(Name);
+	NameCounted = false;
 }
 
 std::string UObject::GCClassName() const
