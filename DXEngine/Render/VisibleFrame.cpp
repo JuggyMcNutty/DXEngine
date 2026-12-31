@@ -244,6 +244,10 @@ vec4 VisibleFrame::MirrorPlane(const VisiblePortal& portal, int& zone) const
 		const VisibleNode& first = portal.Nodes.front();
 		zone = first.ViewerBehind ? first.Node->Zone0 : first.Node->Zone1;
 	}
+	// From outside every zone the mirror's frame starts outside them too, each
+	// zone's number masked by the view's (0x10b173d0): no portal leads on in it
+	if (ViewZone == 0)
+		zone = 0;
 	return plane;
 }
 

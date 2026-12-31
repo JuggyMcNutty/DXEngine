@@ -247,6 +247,22 @@ bool UActor::SetRotation(const Rotator& newRotation, bool checkBrush)
 	return true;
 }
 
+// The turn of what an actor carries as it turns, its yaw's change to a multiple
+// of 4, and the move that takes it round: how far it lies from the actor, less
+// that turned, each a float (Engine.dll 0x10399930-0x10399a54)
+static Coords CarryTurn(const Rotator& from, const Rotator& to)
+{
+	Coords c = Coords::Identity();
+	CoreCoords::Turn(c, Rotator(0, (to.Yaw & 0xfffc) - (from.Yaw & 0xfffc), 0));
+	return c;
+}
+
+static vec3 CarriedMove(const vec3& base, const Coords& turn, const vec3& rider)
+{
+	vec3 apart = base - rider;
+	return apart - CoreCoords::TransformVector(apart, turn);
+}
+
 // What stands on an actor that turns, as the original's MoveActor carries it
 // (Engine.dll 0x103990e0, dx-reverse-info/engine-dll.md, moving), MoveBrush's
 // riders alike: first, each moved round the actor by the change of yaw, each
@@ -259,14 +275,13 @@ void UActor::TurnBasedActors(const Rotator& oldRotation, const Rotator& newRotat
 	if (identical(oldRotation, newRotation) || StandingCount() <= 0)
 		return;
 	int yaw = newRotation.Yaw - oldRotation.Yaw;
-	Coords yawRot = Coords::InverseRotation(Rotator(0, (newRotation.Yaw & 0xfffc) - (oldRotation.Yaw & 0xfffc), 0));
-	vec3 baseLoc = Location();
+	Coords yawRot = CarryTurn(oldRotation, newRotation);
 	Array<UActor*> riders = BasedActors;
 	for (UActor* rider : riders)
 	{
 		if (!rider || rider->ActorBase() != this || rider->bDeleteMe())
 			continue;
-		rider->TryMove((baseLoc + yawRot * (rider->Location() - baseLoc)) - rider->Location(), false, false);
+		rider->TryMove(CarriedMove(Location(), yawRot, rider->Location()), false, false);
 		if (yaw != 0)
 		{
 			rider->SetRotation(rider->Rotation() + Rotator(0, yaw, 0));
@@ -918,8 +933,7 @@ bool UActor::MoveBrush(const vec3& delta, const Rotator& rotation)
 	if (StandingCount() > 0)
 	{
 		int yaw = rotation.Yaw - oldRotation.Yaw;
-		Coords yawRot = Coords::InverseRotation(Rotator(0, (rotation.Yaw & 0xfffc) - (oldRotation.Yaw & 0xfffc), 0));
-		vec3 baseLoc = Location();
+		Coords yawRot = CarryTurn(oldRotation, rotation);
 		Array<UActor*> riders = BasedActors;
 		for (UActor* rider : riders)
 		{
@@ -927,7 +941,7 @@ bool UActor::MoveBrush(const vec3& delta, const Rotator& rotation)
 				continue;
 			vec3 riderMove = delta;
 			if (turned)
-				riderMove += (baseLoc + yawRot * (rider->Location() - baseLoc)) - rider->Location();
+				riderMove += CarriedMove(Location(), yawRot, rider->Location());
 			rider->TryMove(riderMove, false, false);
 			if (yaw != 0)
 			{

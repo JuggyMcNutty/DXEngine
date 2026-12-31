@@ -53,17 +53,22 @@ void UActor::TickInterpolating(float elapsed)
 		float rateModifier = 1.0f;
 		if (target && next)
 		{
-			rateModifier = (1.0f - alpha) * target->RateModifier() + next->RateModifier() * alpha;
-			Level()->TimeDilation() = (1.0f - alpha) * target->GameSpeedModifier() + next->GameSpeedModifier() * alpha;
+			// Each blend unstored until it is whole (0x103dd937-0x103ddaf9)
+			auto R = X87::Round;
+			double rest = R(1.0 - alpha);
+			auto blend = [&](double from, double to) { return R(R(rest * from) + R(to * alpha)); };
+			rateModifier = (float)blend(target->RateModifier(), next->RateModifier());
+			Level()->TimeDilation() = (float)blend(target->GameSpeedModifier(), next->GameSpeedModifier());
 			if (player)
 			{
-				float scale = (1.0f - alpha) * target->ScreenFlashScale() + next->ScreenFlashScale() * alpha;
+				float scale = (float)blend(target->ScreenFlashScale(), next->ScreenFlashScale());
 				player->DesiredFlashScale() = scale;
 				player->FlashScale() = vec3(scale);
-				vec3 fog = target->ScreenFlashFog() * (1.0f - alpha) + next->ScreenFlashFog() * alpha;
+				vec3 from = target->ScreenFlashFog();
+				vec3 fog = vec3((float)R(rest * from.x), (float)R(rest * from.y), (float)R(rest * from.z)) + next->ScreenFlashFog() * alpha;
 				player->FlashFog() = fog;
 				player->DesiredFlashFog() = fog;
-				player->FovAngle() = ((1.0f - alpha) * target->FovModifier() + next->FovModifier() * alpha) * Class->GetDefaultObject<UPlayerPawn>()->FovAngle();
+				player->FovAngle() = (float)R(blend(target->FovModifier(), next->FovModifier()) * Class->GetDefaultObject<UPlayerPawn>()->FovAngle());
 			}
 		}
 
@@ -107,7 +112,7 @@ void UActor::TickInterpolating(float elapsed)
 		if (PhysRate() > 0.0f && newAlpha > 1.0f)
 		{
 			PhysAlpha() = 0.0f;
-			timeLeft = (newAlpha - 1.0f) / (newAlpha - alpha) * timeLeft;
+			timeLeft = (float)X87::Round(X87::Round(X87::Round(newAlpha - 1.0) / X87::Round((double)newAlpha - alpha)) * timeLeft);
 			if (UActor* reached = Target())
 			{
 				CallEvent(reached, EventName::InterpolateEnd, { ExpressionValue::ObjectValue(this) });
@@ -124,7 +129,7 @@ void UActor::TickInterpolating(float elapsed)
 		else if (PhysRate() < 0.0f && newAlpha < 0.0f)
 		{
 			PhysAlpha() = 1.0f;
-			timeLeft = -newAlpha / (alpha - newAlpha) * timeLeft;
+			timeLeft = (float)X87::Round(X87::Round(-(double)newAlpha / X87::Round((double)alpha - newAlpha)) * timeLeft);
 			if (UActor* reached = Target())
 			{
 				CallEvent(reached, EventName::InterpolateEnd, { ExpressionValue::ObjectValue(this) });

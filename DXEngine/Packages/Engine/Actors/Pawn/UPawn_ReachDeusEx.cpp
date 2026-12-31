@@ -740,8 +740,15 @@ bool UPawn::DeusExAIDirectionReachable(const vec3& focus, int yaw, int pitch, fl
 	bestDest = start;
 	bool found = false;
 
-	vec3 d = start - focusPoint;
-	int prevClass = ClassifyDistanceSq(minSq, dot(d, d), maxSq);
+	// The distance squared a float, its sums unstored, X's and Z's first at the
+	// start and X's and Y's after (0x103c78a0)
+	auto R = X87::Round;
+	auto distanceSq = [&](bool atStart)
+	{
+		double x = R((double)Location().x - focusPoint.x), y = R((double)Location().y - focusPoint.y), z = R((double)Location().z - focusPoint.z);
+		return atStart ? (float)R(R(R(x * x) + R(z * z)) + R(y * y)) : (float)R(R(R(x * x) + R(y * y)) + R(z * z));
+	};
+	int prevClass = ClassifyDistanceSq(minSq, distanceSq(true), maxSq);
 
 	enum class Mode { Walk, Fly, Swim };
 	Mode mode;
@@ -791,8 +798,7 @@ bool UPawn::DeusExAIDirectionReachable(const vec3& focus, int yaw, int pitch, fl
 		if (stillMoving != 1)
 			break;
 
-		d = Location() - focusPoint;
-		int cls = ClassifyDistanceSq(minSq, dot(d, d), maxSq);
+		int cls = ClassifyDistanceSq(minSq, distanceSq(false), maxSq);
 		if (cls != 0)
 		{
 			if (prevClass != cls)
