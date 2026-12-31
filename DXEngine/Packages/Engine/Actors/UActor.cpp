@@ -199,7 +199,10 @@ bool UActor::Destroy(bool netForce)
 		}
 	}
 
-	if (StateFrame && StateFrame->Func)
+	// Sent in no state too: the original's actor has a state frame, its class
+	// its state, from before its spawn's events, so one gone before its first
+	// state ends that (InitExecution, Core.dll 0x10150750)
+	if ((StateFrame && StateFrame->Func) || TakesStateFrame())
 	{
 		CallEvent(this, EventName::EndState);
 		if (bDeleteMe())
@@ -758,9 +761,11 @@ void UActor::CheckHearSound(UPawn* hearer, int id, USound* sound, vec3 parameter
 		if (player->ViewTarget())
 			listener = player->ViewTarget();
 	}
-	vec3 d = listener->Location() - Location();
-	float distSq = dot(d, d);
-	float range = radiusSq * (1.0f / 1.3f);
+	double dx = (double)listener->Location().x - Location().x;
+	double dy = (double)listener->Location().y - Location().y;
+	double dz = (double)listener->Location().z - Location().z;
+	float distSq = (float)(dy * dy + dz * dz + dx * dx);
+	double range = (float)((double)radiusSq * (1.0f / 1.3f));
 	if (!(distSq < range))
 		return;
 

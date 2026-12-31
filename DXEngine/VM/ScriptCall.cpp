@@ -110,6 +110,12 @@ static UFunction* TakenEvent(UObject* Context, const Name& name, const NameStrin
 
 static ExpressionValue CallTaken(UFunction* func, UObject* Context, std::initializer_list<ExpressionValue> args)
 {
+	if (Lockstep::On && func->Name == "ClientHearSound" && args.size() >= 3)
+	{
+		UObject* from = args.begin()[0].ToObject();
+		UObject* sound = args.begin()[2].ToObject();
+		Lockstep::Note(Context, "hears %s from %s", sound ? sound->Name.ToString().c_str() : "None", from ? from->Name.ToString().c_str() : "None");
+	}
 	ScriptStatScope scope;
 	CallArguments callArgs(CallArguments::Room(func, args.size()));
 	for (const ExpressionValue& arg : args)

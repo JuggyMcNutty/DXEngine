@@ -305,7 +305,16 @@ static void Trace(Obj o, Obj fn)
 }
 static void __fastcall ActorEvent(Obj o, int edx, Obj fn, void* parms, void* result)
 {
-	if (Tracing && InLevelTick) Trace(o, fn);
+	if (Tracing && InLevelTick)
+	{
+		Trace(o, fn);
+		if (parms && !strcmp(ObjName(fn), "ClientHearSound"))
+		{
+			Obj from = ((Obj*)parms)[0], sound = ((Obj*)parms)[2];
+			fprintf(Out, "V %s hears %s", ObjName(o), sound ? ObjName(sound) : "None");
+			fprintf(Out, " from %s\n", from ? ObjName(from) : "None");
+		}
+	}
 	ActorEventOld(o, fn, parms, result);
 }
 

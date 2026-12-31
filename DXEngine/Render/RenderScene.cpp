@@ -97,7 +97,12 @@ void RenderSubsystem::DrawScene()
 		}
 	}
 	filterClock.reset();
+	// Made before the original's render holds its x87 to 24 bits, its master
+	// frame before the console's PreRender
+	bool single = X87::Single;
+	X87::Single = false;
 	mat4 worldToView = CoreCoords::WorldToView(engine->CameraRotation) * Coords::Location(engine->CameraLocation).ToMatrix();
+	X87::Single = single;
 	SceneFirstFrame = FrameCounter;
 	ProxyScene = SceneFirstFrame;
 	ProxyCandidatesMade = false;
