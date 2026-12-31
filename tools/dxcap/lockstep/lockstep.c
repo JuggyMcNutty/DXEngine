@@ -326,11 +326,12 @@ static MultiLineFn MultiLineOld;
 static float* __fastcall OnMultiLine(Obj o, int edx, void* mem, float ex, float ey, float ez, float sx, float sy, float sz, float x, float y, float z, int actors, Obj level, int flags)
 {
 	float* r = MultiLineOld(o, mem, ex, ey, ez, sx, sy, sz, x, y, z, actors, level, flags);
-	if (InLevelTick && TraceName && Ticking && !_stricmp(ObjName(Ticking), TraceName))
+	const char* who = Ticking ? ObjName(Ticking) : "console";
+	if (Out && TraceName && (InLevelTick || !Ticking) && !_stricmp(who, TraceName))
 	{
-		fprintf(Out, "V %s trace %.6f,%.6f,%.6f to %.6f,%.6f,%.6f size %.3f,%.3f actors %d level %d:", ObjName(Ticking), sx, sy, sz, ex, ey, ez, x, z, actors, level != 0);
+		fprintf(Out, "V %s trace %.6f,%.6f,%.6f to %.6f,%.6f,%.6f size %.3f,%.3f actors %d level %d:", who, sx, sy, sz, ex, ey, ez, x, z, actors, level != 0);
 		for (float* h = r; h; h = *(float**)h)
-			fprintf(Out, " [%s %.7f n %.6f,%.6f,%.6f]", ObjName(((Obj*)h)[1]), h[9], h[5], h[6], h[7]);
+			fprintf(Out, " [%s %.7f n %.9g,%.9g,%.9g]", ObjName(((Obj*)h)[1]), h[9], h[5], h[6], h[7]);
 		fputc('\n', Out);
 	}
 	return r;

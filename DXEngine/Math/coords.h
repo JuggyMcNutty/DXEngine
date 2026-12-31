@@ -136,10 +136,17 @@ inline Coords Coords::Location(const vec3& origin)
 // Core.dll's table (FGlobalMath::FGlobalMath, 0x10144130): entry i the float
 // of the sine of i times 0.0003834951969714103, 2 pi over 16384, the product
 // a double. A pi of 3.14159265358979 gives the same floats but at the half
-// turn, 3.2310891e-15 where the original's is 1.2246468e-16.
+// turn, 3.2310891e-15 where the original's is 1.22460635e-16: what the x87's
+// fsin makes of the double nearest pi, its own pi 66 bits long, where the
+// C library's is 1.22464685e-16, the one entry they part at. The maps' planes
+// were turned by the same table as they were built, so a lift's floor turned
+// upside down is flush with the level's to the bit (MultiLineCheck's test)
 inline float Coords::SinTab(int angle)
 {
-	return (float)std::sin(((angle >> 2) & 16383) * 0.0003834951969714103);
+	int i = (angle >> 2) & 16383;
+	if (i == 8192)
+		return 1.22460635e-16f;
+	return (float)std::sin(i * 0.0003834951969714103);
 }
 
 // The unit coords turned by a rotator, as the original turns every one -- the

@@ -299,6 +299,7 @@ unsigned int Lockstep::BeginActor(UActor* actor)
 
 void Lockstep::EndActor(UActor* actor, unsigned int kept)
 {
+	Ticking = nullptr;
 	if (InLevel && RandomDraws)
 		fprintf(Out, "R %s %d\n", actor->Name.ToString().c_str(), RandomDraws);
 	RandomDraws = 0;
@@ -310,14 +311,16 @@ UActor* Lockstep::Ticking = nullptr;
 bool Lockstep::Tracing()
 {
 	static const char* name = std::getenv("LOCKSTEP_TRACE");
-	return InLevel && name && *name && Ticking && Ticking->Name == name;
+	if (!name || !*name)
+		return false;
+	return Ticking ? InLevel && Ticking->Name == name : !InLevel && !strcmp(name, "console");
 }
 
 void Lockstep::Note(UObject* object, const char* format, ...)
 {
-	if (!On || !InLevel)
+	if (!On || (object && !InLevel))
 		return;
-	fprintf(Out, "V %s ", object->Name.ToString().c_str());
+	fprintf(Out, "V %s ", object ? object->Name.ToString().c_str() : "console");
 	va_list args;
 	va_start(args, format);
 	vfprintf(Out, format, args);

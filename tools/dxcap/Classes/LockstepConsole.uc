@@ -9,7 +9,11 @@
 //           something to say within reach is frobbed
 //   Fire    each that many ticks the weapon in hand is fired; Gives (a list
 //           of classes) is given first, the last put in hand
-//   God     the player takes no harm (True)
+//   bTravel each map is travelled to as a map's exit does it, the player's
+//           things with him
+//   bReload after Ticks the game is saved to slot 9 and loaded, and Ticks
+//           more played on it, before the next map
+//   bMortal the player can be hurt
 //   Flags   each that many ticks every flag is logged (512)
 // and the next map, or an exit, after Ticks (640). Lines start "DXLOCK:".
 //=============================================================================
@@ -18,10 +22,12 @@ class LockstepConsole extends Console;
 var config string TargetMap, Maps, More;
 var config string Gives;
 var config int Ticks, Hop, HopSkip, Frob, Fire, Flags;
-var config bool bMortal;
+var config bool bMortal, bTravel, bReload;
 
 var int Tick0, Count, Phase, NodeAt;
 var float RunTime, LastTime;
+var bool bGiven, bReloaded;
+var int Wait;
 
 function string TakeWord(out string List)
 {
@@ -124,6 +130,11 @@ function FrobNear(DeusExPlayer P)
 	Best.Frob(P, P.inHand);
 }
 
+function Level_Travel(DeusExPlayer P)
+{
+	P.Level.Game.SendPlayer(P, TargetMap);
+}
+
 function NextMap(DeusExPlayer P)
 {
 	if (Maps == "")
@@ -142,6 +153,8 @@ function NextMap(DeusExPlayer P)
 event Tick(float Delta)
 {
 	local DeusExPlayer P;
+	local SaveHelper S;
+	local LoadHelper L;
 
 	Super.Tick(Delta);
 	if (Phase == 99 || Viewport == None)
@@ -175,7 +188,10 @@ event Tick(float Delta)
 		{
 			Phase = 1;
 			Log("DXLOCK: opening " $ TargetMap);
-			P.ConsoleCommand("open " $ TargetMap);
+			if (bTravel)
+				Level_Travel(P);
+			else
+				P.ConsoleCommand("open " $ TargetMap);
 		}
 		return;
 	}
@@ -183,8 +199,11 @@ event Tick(float Delta)
 		return;
 	LastTime = P.Level.TimeSeconds;
 	Count++;
-	if (Count == 1)
+	if (Count == 1 && bTravel && bGiven)
+		NodeAt = 0;
+	else if (Count == 1)
 	{
+		bGiven = True;
 		NodeAt = 0;
 		P.ReducedDamageType = 'All';
 		if (bMortal)
@@ -202,6 +221,32 @@ event Tick(float Delta)
 	if (Count >= Ticks)
 	{
 		Log("DXLOCK: done at " $ Count);
+		if (bReload && !bReloaded)
+		{
+			// The save a tick's end makes, then the load
+			if (Wait == 0)
+			{
+				// From an actor's tick: from a draw the original faults
+				S = P.Spawn(class'SaveHelper', P);
+				S.Slot = 9;
+				S.Description = "Lockstep";
+			}
+			else if (Wait == 3)
+			{
+				bReloaded = True;
+				Wait = 0;
+				Count = -1;
+				NodeAt = 0;
+				Log("DXLOCK: loading");
+				L = P.Spawn(class'LoadHelper', P);
+				L.Slot = 9;
+				return;
+			}
+			Wait++;
+			Count = Ticks - 1;
+			return;
+		}
+		bReloaded = False;
 		NextMap(P);
 	}
 }

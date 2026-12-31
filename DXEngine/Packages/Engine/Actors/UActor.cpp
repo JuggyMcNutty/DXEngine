@@ -21,7 +21,7 @@
 #include "VM/ScriptCall.h"
 #include "VM/Frame.h"
 
-UActor* UActor::Spawn(UClass* SpawnClass, std::optional<UActor*> SpawnOwner, std::optional<vec3> SpawnLocation, std::optional<Rotator> SpawnRotation, bool noCollisionFail, bool remoteOwned)
+UActor* UActor::Spawn(UClass* SpawnClass, std::optional<UActor*> SpawnOwner, std::optional<vec3> SpawnLocation, std::optional<Rotator> SpawnRotation, bool noCollisionFail, bool remoteOwned, bool noInstigator)
 {
 	if (!SpawnClass || SpawnClass->ClsFlags & ClassFlags::Abstract)
 	{
@@ -86,7 +86,7 @@ UActor* UActor::Spawn(UClass* SpawnClass, std::optional<UActor*> SpawnOwner, std
 	// original's: the level's pass reaches it at the list's end and ticks it
 	// the same frame.
 	actor->bTicked() = !XLevel()->TickMark();
-	actor->Instigator() = Instigator();
+	actor->Instigator() = noInstigator ? nullptr : Instigator();
 	actor->Brush() = nullptr;
 	actor->Location() = location;
 	actor->OldLocation() = location;
@@ -340,6 +340,11 @@ Rotator UActor::RandomBiasedRotation(int centralYaw, float yawDistribution, int 
 	return Rotator(centralPitch + pitch, centralYaw + yaw, 0);
 }
 
+double UActor::LevelSeconds()
+{
+	return XLevel()->Light.LevelSeconds(Level()->TimeSeconds());
+}
+
 bool UActor::InStasis()
 {
 	// The original's InStasis, all of which must hold: bStasis;
@@ -350,12 +355,13 @@ bool UActor::InStasis()
 		return false;
 	if (!bForceStasis() && Physics() != PHYS_None && Physics() != PHYS_Rotating)
 		return false;
-	float now = Level()->TimeSeconds();
-	if (now - LastRenderTime() < 5.0f)
+	// By the level's time as a double (0x1036bfe9, 0x1036c030)
+	double now = LevelSeconds();
+	if (now - LastRenderTime() < 5.0)
 		return false;
 	auto& zones = XLevel()->Model->Zones;
 	int zone = Region().ZoneNumber;
-	bool zoneDrawn = zone >= 0 && (size_t)zone < zones.size() && now - zones[zone].LastRenderTime < 5.0f;
+	bool zoneDrawn = zone >= 0 && (size_t)zone < zones.size() && now - zones[zone].LastRenderTime < 5.0;
 	return !zoneDrawn || DistanceFromPlayer() > 1200.0f;
 }
 
@@ -550,11 +556,14 @@ void UActor::Tick(float elapsed)
 	// then physics.
 	if (TimerRate() > 0.0f)
 	{
-		TimerCounter() += elapsed;
-		if (TimerCounter() >= TimerRate())
+		// The sum as the x87 holds it is what is tested and divided, not the
+		// float kept of it (0x103a26ab): one a hair under the rate waits a tick
+		double counted = (double)TimerCounter() + elapsed;
+		TimerCounter() = (float)counted;
+		if (!(counted < TimerRate()))
 		{
-			int periods = (int)(TimerCounter() / TimerRate());
-			TimerCounter() -= periods * TimerRate();
+			int periods = (int)(counted / TimerRate());
+			TimerCounter() = (float)(counted - (double)periods * TimerRate());
 			if (periods != 0 && !bTimerLoop())
 				TimerRate() = 0.0f;
 			CallEvent(this, EventName::Timer);
@@ -633,24 +642,24 @@ void UActor::MakeNoise(float loudness)
 	if (!noisePawn || Level()->NetMode() == NM_Client)
 		return;
 
-	float currentTime = Level()->TimeSeconds();
+	double currentTime = LevelSeconds();
 	vec3 delta1 = noisePawn->noise1spot() - Location();
 	vec3 delta2 = noisePawn->noise2spot() - Location();
-	if ((noisePawn->noise1time() > currentTime - 0.2f && dot(delta1, delta1) < 2500.0f && noisePawn->noise1loudness() >= 0.9f * loudness) ||
-		(noisePawn->noise2time() > currentTime - 0.2f && dot(delta2, delta2) < 2500.0f && noisePawn->noise2loudness() >= 0.9f * loudness))
+	if ((noisePawn->noise1time() > currentTime - 0.2 && dot(delta1, delta1) < 2500.0f && noisePawn->noise1loudness() >= 0.9f * loudness) ||
+		(noisePawn->noise2time() > currentTime - 0.2 && dot(delta2, delta2) < 2500.0f && noisePawn->noise2loudness() >= 0.9f * loudness))
 	{
 		return;
 	}
 
-	if (noisePawn->noise1time() < currentTime - 0.18f)
+	if (noisePawn->noise1time() < currentTime - 0.18)
 	{
-		noisePawn->noise1time() = currentTime;
+		noisePawn->noise1time() = (float)currentTime;
 		noisePawn->noise1spot() = Location();
 		noisePawn->noise1loudness() = loudness;
 	}
-	else if (noisePawn->noise2time() < currentTime - 0.18f)
+	else if (noisePawn->noise2time() < currentTime - 0.18)
 	{
-		noisePawn->noise2time() = currentTime;
+		noisePawn->noise2time() = (float)currentTime;
 		noisePawn->noise2spot() = Location();
 		noisePawn->noise2loudness() = loudness;
 	}
@@ -659,13 +668,13 @@ void UActor::MakeNoise(float loudness)
 	// second, as the original's CheckNoiseHearing has it (0x103bfd64)
 	else if (dot(delta1, delta1) < 2500.0f && noisePawn->noise1loudness() <= loudness)
 	{
-		noisePawn->noise1time() = currentTime;
+		noisePawn->noise1time() = (float)currentTime;
 		noisePawn->noise1spot() = Location();
 		noisePawn->noise1loudness() = loudness;
 	}
 	else if (noisePawn->noise2loudness() <= loudness)
 	{
-		noisePawn->noise1time() = currentTime;
+		noisePawn->noise1time() = (float)currentTime;
 		noisePawn->noise1spot() = Location();
 		noisePawn->noise1loudness() = loudness;
 	}

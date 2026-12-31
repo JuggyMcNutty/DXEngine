@@ -52,7 +52,7 @@ CollisionHitList CollisionSystem::Trace(const vec3& from, const vec3& to, float 
 		char part[200];
 		for (const CollisionHit& hit : hits)
 		{
-			std::snprintf(part, sizeof(part), " [%s %.7f n %.6f,%.6f,%.6f]", hit.Actor ? hit.Actor->Name.ToString().c_str() : "LevelInfo0", hit.Fraction, hit.Normal.x, hit.Normal.y, hit.Normal.z);
+			std::snprintf(part, sizeof(part), " [%s %.7f n %.9g,%.9g,%.9g]", hit.Actor ? hit.Actor->Name.ToString().c_str() : "LevelInfo0", hit.Fraction, hit.Normal.x, hit.Normal.y, hit.Normal.z);
 			text += part;
 		}
 		Lockstep::Note(Lockstep::Ticking, "trace %.6f,%.6f,%.6f to %.6f,%.6f,%.6f size %.3f,%.3f actors %d level %d:%s", from.x, from.y, from.z, to.x, to.y, to.z, radius, height, traceActors ? 1 : 0, traceWorld ? 1 : 0, text.c_str());

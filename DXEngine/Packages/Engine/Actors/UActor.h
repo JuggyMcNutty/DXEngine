@@ -216,7 +216,7 @@ public:
 	bool TakesStateFrame() const override { return true; }
 	using UObject::UObject;
 
-	UActor* Spawn(UClass* SpawnClass, std::optional<UActor*> SpawnOwner, std::optional<vec3> SpawnLocation, std::optional<Rotator> SpawnRotation, bool noCollisionFail = false, bool remoteOwned = false);
+	UActor* Spawn(UClass* SpawnClass, std::optional<UActor*> SpawnOwner, std::optional<vec3> SpawnLocation, std::optional<Rotator> SpawnRotation, bool noCollisionFail = false, bool remoteOwned = false, bool noInstigator = false);
 	// The original's DestroyActor(actor, bNetForce): netForce destroys an
 	// actor this side has no authority over, as a client's actor channel
 	// and a player's going do; every other call refuses one.
@@ -520,6 +520,7 @@ public:
 	// Stasis, as the original's: whether the whole tick is skipped, and
 	// whether this actor carries Deus Ex's bTransient, a script property
 	// (its offset found once), so stasis destroys it.
+	double LevelSeconds(); // LightSystem::LevelSeconds
 	bool InStasis();
 
 	// Deus Ex: the start of the original's AActor::Tick -- in stasis nothing

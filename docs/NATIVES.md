@@ -201,7 +201,11 @@ each level found again only where it came back from `Current`, and the
 island opened after `?load=9` from `Maps` with the URL `Index.dx`).
 Before a level is saved into `Current`, the
 augmentations, skills and flag base that travel with the player go from it,
-a decoration in its hands too (`PruneTravelActors`; `ReturnConsole`). The
+a decoration in its hands too (`PruneTravelActors`; `ReturnConsole`), by
+choice every augmentation and skill of the level's where the original's
+goes down the player's own chains and leaves the set its new pawn made
+before the travelled one came, 34 idle actors more in the level at each
+return (`LockstepConsole` with `bTravel`). The
 player's goals, notes and key infos, which the game makes with `new(Self)`,
 are in the level's package, as the original's `new` puts an object in its
 outer ([the
@@ -3496,7 +3500,7 @@ Every other native the scripted runs compare matches the original
   (`EncroachMoverConsole`).
 - **The engine's own rotations** -- the view's, a mesh's and a mover's, a
   laser's beam, movement's and the AI's -- take the original's sine table,
-  as the scripts' conversions do, the half turn's 1.2246468e-16 among them
+  as the scripts' conversions do, the half turn's 1.22460635e-16 among them, the x87's `fsin` of π
   ([a rotator's turn](https://github.com/JuggyMcNutty/dx-reverse-info/blob/main/engine-dll.md#small)):
   at 20 frames a second `FlightConsole`'s gull, flown level into the pier's
   wall, turns and slides 10.8 units along it in both engines, its track

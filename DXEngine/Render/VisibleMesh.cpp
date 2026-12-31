@@ -229,6 +229,11 @@ bool VisibleMesh::DrawMesh(VisibleFrame* frame, UActor* actor, MeshPass pass)
 			needsTranslucentPass = DrawMeshAtLocation(frame, held, actor, heldMesh, heldMeshToWorld, heldNormalToWorld, pass) || needsTranslucentPass;
 			heldScale = ownScale;
 			heldStyle = ownStyle;
+			// Its own rotation the original zeroes for the draw and leaves so
+			// (0x10b25080), with bFirstFrame: what the weapon's script then
+			// spawns with no turn of its own, its shot's blood, faces north
+			held->Rotation() = Rotator(0, 0, 0);
+			held->bFirstFrame() = false;
 		}
 	}
 

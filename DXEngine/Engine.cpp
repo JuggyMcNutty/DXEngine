@@ -2919,7 +2919,10 @@ void Engine::DeusExPreTravel(const UnrealURL& url)
 // Destroys what travels with the player, so it is not saved twice: the
 // augmentations and skills with their managers, the flag base and a carried
 // decoration (below), as the original's PruneTravelActors (DeusEx.dll
-// 0x1000f9b0).
+// 0x1000f9b0). By choice every augmentation and skill of the level's, where
+// the original's go down the player's own two chains: the set each new pawn
+// makes before the travelled one takes its place it leaves, 34 idle actors
+// more in the level at each return.
 void Engine::PruneTravelActors() const
 {
 	for (UActor* actor : Level->Actors)

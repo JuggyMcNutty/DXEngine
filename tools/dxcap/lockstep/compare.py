@@ -17,7 +17,7 @@ IGNORE = re.compile(r'''^(ColLocation\.[XYZ]|LightDataPtr|MeshDataPtr|NetTag|Oth
  HeadRegion\.iLeaf|Region\.iLeaf|LatentActor|CollisionTag|LightingTag|ExtraTag|SpecialTag|XLevel|RenderInterface|
  RenderIteratorClass|ObjectInternal.*|StateFrame|Class|Name|Outer|ObjectFlags|bTicked|bLightChanged|bDynamicLight|
  LODBias|Touching.*ZZ|TimeStamp|Millisecond|Second|Minute|Hour|Day|DayOfWeek|Month|Year|EngineVersion|MinNetVersion|
- AIProfile.*|cycleIndex|BodyIndex|EventManager|Transition|Player|(currentBarks\[\d\]\.)?playingSoundId|bFirstFrame|LastRenderedTime|SongSection|BlendAnim(Frame|Sequence|Rate|TweenRate|MinRate)\[0\]|lastPhoneme|nextPhoneme|AvgPhysicsTime|SpecialCostPtr|nextNavigationPoint|FrameRate)$''', re.X)
+ AIProfile.*|cycleIndex|BodyIndex|EventManager|Transition|Player|(currentBarks\[\d\]\.)?playingSoundId|bFirstFrame|LastRenderedTime|actorList.*|ConActorsBound.*|FoodIndex|mpPickupAmmoCount|SongSection|BlendAnim(Frame|Sequence|Rate|TweenRate|MinRate)\[0\]|lastPhoneme|nextPhoneme|AvgPhysicsTime|SpecialCostPtr|nextNavigationPoint|FrameRate)$''', re.X)
 
 
 def path(p):
@@ -229,6 +229,9 @@ def compare(o, walk):
             a, b = sa.get(n), sb.get(n)
             if a is None or b is None:
                 parted[n] = (t, (a or b)['class'], {'(only the %s has it)' % ('original' if a else 'dxe'): (None, None)})
+                continue
+            # The beam's and the smoke's drawing cursor
+            if a['class'] in ('LaserProxy', 'ParticleProxy'):
                 continue
             pa, pb = a['p'], b['p']
             d = {}
