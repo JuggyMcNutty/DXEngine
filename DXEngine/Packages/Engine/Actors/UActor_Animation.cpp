@@ -159,7 +159,6 @@ void UActor::PlayAnim(const NameString& sequence, float rate, float tweenTime)
 		return;
 	}
 
-	SetTweenFromAnimFrame();
 	if (AnimSequence().IsNone())
 		tweenTime = 0.0f;
 	AnimSequence() = sequence;
@@ -240,7 +239,6 @@ void UActor::PlayBlendAnim(const NameString& sequenceName, float rate, float twe
 
 	int numFrames = sequence->NumFrames;
 
-	SetTweenFromBlendAnimFrame(blendSlot);
 	if (BlendAnimSequence()[blendSlot].IsNone())
 		tweenTime = 0.0f;
 	BlendAnimSequence()[blendSlot] = sequenceName;
@@ -313,7 +311,6 @@ void UActor::TweenBlendAnim(const NameString& sequenceName, float time, int blen
 	}
 	int numFrames = sequence->NumFrames;
 
-	SetTweenFromBlendAnimFrame(blendSlot);
 	BlendAnimSequence()[blendSlot] = sequenceName;
 	BlendAnimLast()[blendSlot] = 0.0f;
 	BlendAnimMinRate()[blendSlot] = 0.0f;
@@ -370,7 +367,6 @@ void UActor::LoopAnim(const NameString& sequence, float rate, float tweenTime, f
 		return;
 	}
 
-	SetTweenFromAnimFrame();
 	if (AnimSequence().IsNone())
 		tweenTime = 0.0f;
 	AnimSequence() = sequence;
@@ -403,7 +399,6 @@ void UActor::TweenAnim(const NameString& sequence, float tweenTime)
 		return;
 	}
 
-	SetTweenFromAnimFrame();
 	bAnimFinished() = false;
 	bAnimLoop() = false;
 	bAnimNotify() = false;
@@ -646,72 +641,6 @@ void UActor::TickBlendAnimation(float elapsed, int passes)
 				SimBlendAnim()[slot].y = std::min(BlendAnimRate()[slot] * 5000.0f, 32767.0f);
 			}
 		}
-	}
-}
-
-void UActor::SetTweenFromAnimFrame()
-{
-	if (Mesh())
-	{
-		MeshAnimSeq* seq = Mesh()->GetSequence(AnimSequence());
-		if (seq)
-		{
-			float animFrame = std::max(AnimFrame(), 0.0f) * seq->NumFrames;
-			int frame0 = (int)animFrame;
-			int frame1 = frame0 + 1;
-			frame0 = frame0 % seq->NumFrames;
-			frame1 = frame1 % seq->NumFrames;
-			TweenFromAnimFrame.V0 = (seq->StartFrame + frame0) * Mesh()->FrameVerts;
-			TweenFromAnimFrame.V1 = (seq->StartFrame + frame1) * Mesh()->FrameVerts;
-			TweenFromAnimFrame.T = animFrame - (float)frame0;
-			TweenFromAnimFrame.Sequence = AnimSequence();
-			TweenFromAnimFrame.Frame = std::max(AnimFrame(), 0.0f);
-		}
-		else // For safety. Should never happen.
-		{
-			TweenFromAnimFrame.V0 = 0;
-			TweenFromAnimFrame.V1 = 0;
-			TweenFromAnimFrame.T = -1.0f;
-			TweenFromAnimFrame.Sequence = NameString();
-			TweenFromAnimFrame.Frame = 0.0f;
-		}
-		TweenFromAnimFrame.Mesh = Mesh();
-	}
-}
-
-void UActor::SetTweenFromBlendAnimFrame(int slot)
-{
-	if (slot < 0 || slot > 3)
-		return;
-
-	if (!Mesh())
-		return;
-
-	if (BlendAnimSequence()[slot].IsNone())
-	{
-		TweenFromBlendAnimFrame[slot].V0 = 0;
-		TweenFromBlendAnimFrame[slot].V1 = 0;
-		TweenFromBlendAnimFrame[slot].T = -1.0f;
-		return;
-	}
-
-	MeshAnimSeq* seq = Mesh()->GetSequence(BlendAnimSequence()[slot]);
-	if (seq)
-	{
-		float frame = std::max(BlendAnimFrame()[slot], 0.0f) * seq->NumFrames;
-		int frame0 = (int)frame;
-		int frame1 = frame0 + 1;
-		frame0 = frame0 % seq->NumFrames;
-		frame1 = frame1 % seq->NumFrames;
-		TweenFromBlendAnimFrame[slot].V0 = (seq->StartFrame + frame0) * Mesh()->FrameVerts;
-		TweenFromBlendAnimFrame[slot].V1 = (seq->StartFrame + frame1) * Mesh()->FrameVerts;
-		TweenFromBlendAnimFrame[slot].T = frame - (float)frame0;
-	}
-	else
-	{
-		TweenFromBlendAnimFrame[slot].V0 = 0;
-		TweenFromBlendAnimFrame[slot].V1 = 0;
-		TweenFromBlendAnimFrame[slot].T = -1.0f;
 	}
 }
 

@@ -98,45 +98,88 @@ static void SequenceFrames(const MeshAnimSeq* seq, float animFrame, int& frame0,
 	frame1 = (frame0 + 1) % seq->NumFrames;
 }
 
-// The actor's sequence of the mesh, or, for a name the mesh lacks (None, most
-// decorations'), a sequence of the mesh's first frame alone: the original's
-// GetFrame draws frame 0 for a sequence it does not find (Engine.dll
-// ULodMesh::GetFrame 0x10355360, UMesh::GetFrame 0x103a7780)
-static const MeshAnimSeq* SequenceOrFirstFrame(UMesh* mesh, const NameString& name)
+// One animation's pose brought on to its place now, as the original's GetFrame
+// brings on the vertices it keeps for the actor (Engine.dll ULodMesh::GetFrame
+// 0x10355360, UMesh::GetFrame 0x103a7780): the sequence's own frames while it
+// plays, and while it tweens the pose last drawn moved toward the sequence's
+// first frame by the share of the way left gone since. So a tween starts from
+// what was last drawn, and an actor drawn first within one is at its end. A
+// LOD mesh's holds still over a tween's last 3%, and over the whole of one
+// into the sequence it last tweened into to the end.
+static void BringOnPose(KeptPose& kept, UMesh* mesh, bool lod, const NameString& sequence, float animFrame)
 {
-	static const MeshAnimSeq firstFrame = { NameString(), NameString(), 0, 1, 0.0f, {} };
-	const MeshAnimSeq* seq = mesh->GetSequence(name);
-	return seq ? seq : &firstFrame;
-}
-
-// A tween's start in the mesh drawn. An actor's is recorded against its own
-// Mesh (SetTweenFromAnimFrame); a held item is drawn with its
-// ThirdPersonMesh, a mesh of other frames and vertices, where those offsets
-// name nothing: there the start is the sequence the item was in, at its
-// frame, as that mesh has it, or the mesh's first frame where it has none --
-// the pose the original's GetFrame keeps for the actor from its last draw
-// (engine-dll.md, the mesh; bugs.md REN.75).
-static void TweenStart(UActor* animSource, UMesh* mesh, int& v0, int& v1, float& t)
-{
-	const auto& from = animSource->TweenFromAnimFrame;
-	if (!from.Mesh || from.Mesh == mesh)
+	const MeshAnimSeq* seq = mesh->GetSequence(sequence);
+	bool made = kept.Mesh == mesh;
+	if (!made)
 	{
-		v0 = from.V0;
-		v1 = from.V1;
-		t = from.T;
+		kept = {};
+		kept.Mesh = mesh;
+		kept.Done = 1.0f;
+	}
+	int start = seq ? seq->StartFrame * mesh->FrameVerts : 0;
+	if (!(animFrame < 0.0f) || !made)
+	{
+		if (!seq)
+		{
+			kept.Pose.Set(0, 0, 0.0f);
+			return;
+		}
+		int frame0, frame1;
+		float t;
+		SequenceFrames(seq, std::max(animFrame, 0.0f) * seq->NumFrames, frame0, frame1, t);
+		kept.Pose.Set(start + frame0 * mesh->FrameVerts, start + frame1 * mesh->FrameVerts, t);
 		return;
 	}
-	v0 = 0;
-	v1 = 0;
-	t = 0.0f;
-	const MeshAnimSeq* seq = mesh->GetSequence(from.Sequence);
-	if (!seq || seq->NumFrames <= 0)
-		return;
-	float animFrame = from.Frame * seq->NumFrames;
-	int frame0 = (int)animFrame;
-	t = animFrame - (float)frame0;
-	v0 = (seq->StartFrame + frame0 % seq->NumFrames) * mesh->FrameVerts;
-	v1 = (seq->StartFrame + (frame0 + 1) % seq->NumFrames) * mesh->FrameVerts;
+
+	bool same = kept.Sequence == sequence;
+	float gone = 1.0f - animFrame / kept.Frame;
+	if (!same)
+		kept.Done = 0.0f;
+	if (!same || !(gone >= 0.0f && gone <= 1.0f))
+	{
+		kept.Sequence = sequence;
+		gone = 0.0f;
+	}
+	if (lod)
+	{
+		kept.Done = (1.0f - kept.Done) * gone + kept.Done;
+		if (kept.Done > 0.97f)
+			gone = 0.0f;
+	}
+	if (gone > 0.0f)
+		kept.Pose.Toward(start, gone);
+	kept.Frame = animFrame;
+}
+
+// The mesh's pose for this draw and its blend slots', kept for the next where
+// the original draws the actor too; any other draw leaves them as they were
+void VisibleMesh::PoseMesh(VisibleFrame* frame, UActor* actor, UActor* lightLocationActor, UMesh* mesh, bool lod, MeshPose& pose, BlendInfo* blends, int& blendCount)
+{
+	UActor* animSource = actor;
+	if (actor->bAnimByOwner() && actor->Owner())
+		animSource = actor->Owner();
+
+	bool keep = OnItsOwn || (lightLocationActor->LastRenderTime() == frame->Now && (actor == lightLocationActor || HoldingTriangleInView(frame)));
+	if (!actor->KeptPoses)
+		actor->KeptPoses = std::make_unique<std::array<KeptPose, 5>>();
+	auto bringOn = [&](KeptPose& kept, const NameString& sequence, float animFrame)
+	{
+		if (keep)
+		{
+			BringOnPose(kept, mesh, lod, sequence, animFrame);
+			return kept.Pose;
+		}
+		KeptPose once = kept;
+		BringOnPose(once, mesh, lod, sequence, animFrame);
+		return once.Pose;
+	};
+	pose = bringOn((*actor->KeptPoses)[0], animSource->AnimSequence(), animSource->AnimFrame());
+	blendCount = 0;
+	for (int i = 0; i < 4; i++)
+	{
+		if (!animSource->BlendAnimSequence()[i].IsNone())
+			blends[blendCount++].Pose = bringOn((*actor->KeptPoses)[i + 1], animSource->BlendAnimSequence()[i], animSource->BlendAnimFrame()[i]);
+	}
 }
 
 bool VisibleMesh::DrawsInFaceOrder(UActor* actor)
@@ -528,7 +571,22 @@ bool VisibleMesh::DrawPreparedFaces(VisibleFrame* frame, ULodMesh* mesh, const M
 	return pass == MeshPass::Opaque && prepared.NeedTranslucent;
 }
 
-void VisibleMesh::FindAttachmentPoints(ULodMesh* mesh, const mat4& ObjectToWorld, const int* vertexOffsets, float t0, float t1)
+// The vertex at the pose, its blends each added as they part from the mesh's
+// first frame; false if the mesh's data is out of bounds
+bool VisibleMesh::PosedVertex(UMesh* mesh, size_t vindex, const MeshPose& pose, const BlendInfo* blends, int blendCount, vec3& vertex)
+{
+	if (!pose.At(mesh->Verts, vindex, vertex))
+		return false;
+	for (int j = 0; j < blendCount; j++)
+	{
+		vec3 blend;
+		if (blends[j].Pose.At(mesh->Verts, vindex, blend))
+			vertex += blend - mesh->Verts[vindex];
+	}
+	return true;
+}
+
+void VisibleMesh::FindAttachmentPoints(ULodMesh* mesh, const mat4& ObjectToWorld, const MeshPose& pose, const BlendInfo* blends, int blendCount)
 {
 	for (const MeshFace& face : mesh->SpecialFaces)
 	{
@@ -536,25 +594,9 @@ void VisibleMesh::FindAttachmentPoints(ULodMesh* mesh, const mat4& ObjectToWorld
 		{
 			size_t vbase = (size_t)face.Indices[i];
 			size_t vindex = mesh->ReMapAnimVerts.empty() || vbase >= mesh->ReMapAnimVerts.size() ? vbase : mesh->ReMapAnimVerts[vbase];
-			size_t vindex0 = vindex + vertexOffsets[0];
-			size_t vindex1 = vindex + vertexOffsets[1];
-
-			if (vindex0 >= mesh->Verts.size() || vindex1 >= mesh->Verts.size())
+			vec3 vertex;
+			if (!PosedVertex(mesh, vindex, pose, blends, blendCount, vertex))
 				return; // out of bounds
-
-			const vec3& v0 = mesh->Verts[vindex0];
-			const vec3& v1 = mesh->Verts[vindex1];
-			vec3 vertex = mix(v0, v1, t0);
-			if (t1 != 0.0f)
-			{
-				size_t vindex2 = vindex + vertexOffsets[2];
-				if (vindex2 >= mesh->Verts.size())
-					return; // out of bounds
-
-				const vec3& v2 = mesh->Verts[vindex2];
-				vertex = mix(vertex, v2, t1);
-			}
-
 			attachmentTris.push_back((ObjectToWorld * vec4(vertex, 1.0f)).xyz());
 		}
 	}
@@ -565,95 +607,10 @@ bool VisibleMesh::DrawMeshDX(VisibleFrame* frame, UActor* actor, UActor* lightLo
 	auto lightsys = &engine->Level->Light;
 	float fatness = actor->Fatness() / 16.0f - 8.0f;
 
-	UActor* animSource = actor;
-	if (actor->bAnimByOwner() && actor->Owner())
-		animSource = actor->Owner();
-
-	const MeshAnimSeq* seq = SequenceOrFirstFrame(mesh, animSource->AnimSequence());
-	float animFrame = animSource->AnimFrame() * seq->NumFrames;
-
-	int vertexOffsets[3];
-	float t0, t1;
-
-	if (animFrame >= 0.0f)
-	{
-		int frame0, frame1;
-		SequenceFrames(seq, animFrame, frame0, frame1, t0);
-		t1 = 0.0f;
-		vertexOffsets[0] = (seq->StartFrame + frame0) * mesh->FrameVerts;
-		vertexOffsets[1] = (seq->StartFrame + frame1) * mesh->FrameVerts;
-		vertexOffsets[2] = 0;
-	}
-	else if (!mesh->GetSequence(animSource->AnimSequence()))
-	{
-		// A sequence the mesh lacks is drawn at the mesh's frame 0, not
-		// tweened, as the original's GetFrame draws it: a held item's
-		// first-person sequence on its third-person mesh
-		t0 = 0.0f;
-		t1 = 0.0f;
-		vertexOffsets[0] = 0;
-		vertexOffsets[1] = 0;
-		vertexOffsets[2] = 0;
-	}
-	else // Tween from old animation
-	{
-		TweenStart(animSource, mesh, vertexOffsets[0], vertexOffsets[1], t0);
-		t1 = clamp(animFrame + 1.0f, 0.0f, 1.0f);
-		vertexOffsets[2] = seq->StartFrame * mesh->FrameVerts;
-	}
-
+	MeshPose pose;
 	BlendInfo blends[4];
 	int blendCount = 0;
-
-	for (int i = 0; i < 4; i++)
-	{
-		if (animSource->BlendAnimSequence()[i].IsNone())
-			continue;
-
-		MeshAnimSeq* seq = mesh->GetSequence(animSource->BlendAnimSequence()[i]);
-		if (!seq || seq->Name != animSource->BlendAnimSequence()[i])
-			continue;
-
-		float frame = animSource->BlendAnimFrame()[i] * seq->NumFrames;
-
-		BlendInfo& b = blends[blendCount++];
-
-		if (frame >= 0.0f)
-		{
-			int f0, f1;
-			SequenceFrames(seq, frame, f0, f1, b.t0);
-			b.t1 = 0.0f;
-
-			b.offsets[0] = (seq->StartFrame + f0) * mesh->FrameVerts;
-			b.offsets[1] = (seq->StartFrame + f1) * mesh->FrameVerts;
-			b.offsets[2] = 0;
-
-			b.weight = 1.0f;
-		}
-		else // Tween from old blend state to new frame 0
-		{
-			float tweenFactor = clamp(frame + 1.0f, 0.0f, 1.0f);
-
-			if (animSource->TweenFromBlendAnimFrame[i].T < 0.0f)
-			{
-				b.offsets[0] = seq->StartFrame * mesh->FrameVerts;
-				b.offsets[1] = seq->StartFrame * mesh->FrameVerts;
-				b.offsets[2] = seq->StartFrame * mesh->FrameVerts;
-				b.t0 = 0.0f;
-				b.t1 = 0.0f;
-				b.weight = tweenFactor;
-			}
-			else
-			{
-				b.offsets[0] = animSource->TweenFromBlendAnimFrame[i].V0;
-				b.offsets[1] = animSource->TweenFromBlendAnimFrame[i].V1;
-				b.offsets[2] = seq->StartFrame * mesh->FrameVerts;
-				b.t0 = animSource->TweenFromBlendAnimFrame[i].T;
-				b.t1 = tweenFactor;
-				b.weight = 1.0f;
-			}
-		}
-	}
+	PoseMesh(frame, actor, lightLocationActor, mesh, false, pose, blends, blendCount);
 
 	SetupMeshTextures(actor, mesh);
 
@@ -719,17 +676,10 @@ bool VisibleMesh::DrawMeshDX(VisibleFrame* frame, UActor* actor, UActor* lightLo
 		bool inside = true;
 		for (int i = 0; i < 3 && inside; i++)
 		{
-			size_t vindex0 = tri.Indices[i] + vertexOffsets[0];
-			size_t vindex1 = tri.Indices[i] + vertexOffsets[1];
-			size_t vindex2 = tri.Indices[i] + vertexOffsets[2];
-			inside = vindex0 < mesh->Verts.size() && vindex1 < mesh->Verts.size() && (t1 == 0.0f || vindex2 < mesh->Verts.size());
+			vec3 vertex;
+			inside = PosedVertex(mesh, tri.Indices[i], pose, blends, blendCount, vertex);
 			if (inside)
-			{
-				vec3 vertex = mix(mesh->Verts[vindex0], mesh->Verts[vindex1], t0);
-				if (t1 != 0.0f)
-					vertex = mix(vertex, mesh->Verts[vindex2], t1);
 				corners[i] = (ObjectToWorld * vec4(vertex, 1.0f)).xyz();
-			}
 		}
 		if (inside)
 			attachmentTris.assign(corners, corners + 3);
@@ -749,36 +699,10 @@ bool VisibleMesh::DrawMeshDX(VisibleFrame* frame, UActor* actor, UActor* lightLo
 			for (int i = 0; i < 3; i++)
 			{
 				size_t vindex = tri.Indices[i];
-				size_t vindex0 = vindex + vertexOffsets[0];
-				size_t vindex1 = vindex + vertexOffsets[1];
-				if (vindex0 >= mesh->Verts.size() || vindex1 >= mesh->Verts.size())
+				vec3 vertex, normal;
+				if (!PosedVertex(mesh, vindex, pose, blends, blendCount, vertex) || !pose.At(mesh->Normals, vindex, normal))
 					return false;
-				vec3 vertex = mix(mesh->Verts[vindex0] + mesh->Normals[vindex0] * fatness, mesh->Verts[vindex1] + mesh->Normals[vindex1] * fatness, t0);
-				if (t1 != 0.0f)
-				{
-					size_t vindex2 = vindex + vertexOffsets[2];
-					if (vindex2 >= mesh->Verts.size())
-						return false;
-					vertex = mix(vertex, mesh->Verts[vindex2] + mesh->Normals[vindex2] * fatness, t1);
-				}
-				vec3 restPose = mesh->Verts[vindex];
-				for (int j = 0; j < blendCount; j++)
-				{
-					BlendInfo& b = blends[j];
-					size_t blendVindex0 = vindex + b.offsets[0];
-					size_t blendVindex1 = vindex + b.offsets[1];
-					if (b.weight <= 0.0f || blendVindex0 >= mesh->Verts.size() || blendVindex1 >= mesh->Verts.size())
-						continue;
-					vec3 blendVertex = mix(mesh->Verts[blendVindex0], mesh->Verts[blendVindex1], b.t0);
-					if (b.t1 != 0.0f)
-					{
-						size_t blendVindex2 = vindex + b.offsets[2];
-						if (blendVindex2 >= mesh->Verts.size())
-							continue;
-						blendVertex = mix(blendVertex, mesh->Verts[blendVindex2], b.t1);
-					}
-					vertex += (blendVertex - restPose) * b.weight;
-				}
+				vertex += normal * fatness;
 				points[i] = (ObjectToWorld * vec4(vertex, 1.0f)).xyz();
 			}
 			for (int i = 0; i < 3; i++)
@@ -798,14 +722,9 @@ bool VisibleMesh::DrawMeshDX(VisibleFrame* frame, UActor* actor, UActor* lightLo
 		particlePoints.clear();
 		for (int v = 0; v < mesh->FrameVerts; v++)
 		{
-			size_t vindex0 = v + vertexOffsets[0];
-			size_t vindex1 = v + vertexOffsets[1];
-			size_t vindex2 = v + vertexOffsets[2];
-			if (vindex0 >= mesh->Verts.size() || vindex1 >= mesh->Verts.size() || (t1 != 0.0f && vindex2 >= mesh->Verts.size()))
+			vec3 vertex;
+			if (!PosedVertex(mesh, v, pose, blends, blendCount, vertex))
 				return false;
-			vec3 vertex = mix(mesh->Verts[vindex0], mesh->Verts[vindex1], t0);
-			if (t1 != 0.0f)
-				vertex = mix(vertex, mesh->Verts[vindex2], t1);
 			particlePoints.push_back((ObjectToWorld * vec4(vertex, 1.0f)).xyz());
 		}
 		return DrawParticles(frame, actor, polyflags, pass);
@@ -883,60 +802,10 @@ bool VisibleMesh::DrawMeshDX(VisibleFrame* frame, UActor* actor, UActor* lightLo
 		for (int i = 0; i < 3; i++)
 		{
 			size_t vindex = tri.Indices[i];
-			size_t vindex0 = vindex + vertexOffsets[0];
-			size_t vindex1 = vindex + vertexOffsets[1];
-
-			if (vindex0 >= mesh->Verts.size() || vindex1 >= mesh->Verts.size())
+			vec3 vertex, normal;
+			if (!PosedVertex(mesh, vindex, pose, blends, blendCount, vertex) || !pose.At(mesh->Normals, vindex, normal))
 				return false; // out of bounds
-
-			const vec3& v0 = mesh->Verts[vindex0];
-			const vec3& v1 = mesh->Verts[vindex1];
-			const vec3& n0 = mesh->Normals[vindex0];
-			const vec3& n1 = mesh->Normals[vindex1];
-			vec3 vertex = mix(v0 + n0 * fatness, v1 + n1 * fatness, t0);
-			vec3 normal = mix(n0, n1, t0);
-			if (t1 != 0.0f)
-			{
-				size_t vindex2 = vindex + vertexOffsets[2];
-				if (vindex2 >= mesh->Verts.size())
-					return false; // out of bounds
-
-				const vec3& v2 = mesh->Verts[vindex2];
-				const vec3& n2 = mesh->Normals[vindex2];
-				vertex = mix(vertex, v2 + n2 * fatness, t1);
-				normal = mix(normal, n2, t1);
-			}
-			vec3 restPose = mesh->Verts[vindex];
-			for (int i = 0; i < blendCount; i++)
-			{
-				BlendInfo& b = blends[i];
-				if (b.weight > 0.0f)
-				{
-					size_t blendVindex0 = vindex + b.offsets[0];
-					size_t blendVindex1 = vindex + b.offsets[1];
-
-					// A blend's frames from before the mesh changed (a script's
-					// change of mesh mid-blend) lie past the vertices: left out, as
-					// the LOD mesh's draw leaves them
-					if (blendVindex0 >= mesh->Verts.size() || blendVindex1 >= mesh->Verts.size())
-						continue;
-
-					const vec3& bv0 = mesh->Verts[blendVindex0];
-					const vec3& bv1 = mesh->Verts[blendVindex1];
-					vec3 blendVertex = mix(bv0, bv1, b.t0);
-
-					if (b.t1 != 0.0f)
-					{
-						size_t blendVindex2 = vindex + b.offsets[2];
-						if (blendVindex2 >= mesh->Verts.size())
-							continue;
-						const vec3& bv2 = mesh->Verts[blendVindex2];
-						blendVertex = mix(blendVertex, bv2, b.t1);
-					}
-
-					vertex += (blendVertex - restPose) * b.weight;
-				}
-			}
+			vertex += normal * fatness;
 
 			vertices[i].Point = (ObjectToWorld * vec4(vertex, 1.0f)).xyz();
 			vertices[i].UV = { tri.UV[i].x * uscale, tri.UV[i].y * vscale };
@@ -1005,105 +874,20 @@ bool VisibleMesh::DrawMeshDX(VisibleFrame* frame, UActor* actor, UActor* lightLo
 
 bool VisibleMesh::DrawLodMeshDX(VisibleFrame* frame, UActor* actor, UActor* lightLocationActor, ULodMesh* mesh, const mat4& ObjectToWorld, const mat3& ObjectNormalToWorld, MeshPass pass)
 {
-	UActor* animSource = actor;
-	if (actor->bAnimByOwner() && actor->Owner())
-		animSource = actor->Owner();
-
-	const MeshAnimSeq* seq = SequenceOrFirstFrame(mesh, animSource->AnimSequence());
-	float animFrame = animSource->AnimFrame() * seq->NumFrames;
-
-	int vertexOffsets[3];
-	float t0, t1;
-
-	if (animFrame >= 0.0f)
-	{
-		int frame0, frame1;
-		SequenceFrames(seq, animFrame, frame0, frame1, t0);
-		t1 = 0.0f;
-		vertexOffsets[0] = (seq->StartFrame + frame0) * mesh->FrameVerts;
-		vertexOffsets[1] = (seq->StartFrame + frame1) * mesh->FrameVerts;
-		vertexOffsets[2] = 0;
-	}
-	else if (!mesh->GetSequence(animSource->AnimSequence()))
-	{
-		// A sequence the mesh lacks is drawn at the mesh's frame 0, not
-		// tweened, as the original's GetFrame draws it: a held item's
-		// first-person sequence on its third-person mesh
-		t0 = 0.0f;
-		t1 = 0.0f;
-		vertexOffsets[0] = 0;
-		vertexOffsets[1] = 0;
-		vertexOffsets[2] = 0;
-	}
-	else // Tween from old animation
-	{
-		TweenStart(animSource, mesh, vertexOffsets[0], vertexOffsets[1], t0);
-		t1 = clamp(animFrame + 1.0f, 0.0f, 1.0f);
-		vertexOffsets[2] = seq->StartFrame * mesh->FrameVerts;
-	}
-
+	MeshPose pose;
 	BlendInfo blends[4];
 	int blendCount = 0;
-
-	for (int i = 0; i < 4; i++)
-	{
-		if (animSource->BlendAnimSequence()[i].IsNone())
-			continue;
-
-		MeshAnimSeq* seq = mesh->GetSequence(animSource->BlendAnimSequence()[i]);
-		if (!seq || seq->Name != animSource->BlendAnimSequence()[i])
-			continue;
-
-		float frame = animSource->BlendAnimFrame()[i] * seq->NumFrames;
-
-		BlendInfo& b = blends[blendCount++];
-
-		if (frame >= 0.0f)
-		{
-			int f0, f1;
-			SequenceFrames(seq, frame, f0, f1, b.t0);
-			b.t1 = 0.0f;
-
-			b.offsets[0] = (seq->StartFrame + f0) * mesh->FrameVerts;
-			b.offsets[1] = (seq->StartFrame + f1) * mesh->FrameVerts;
-			b.offsets[2] = 0;
-
-			b.weight = 1.0f;
-		}
-		else // Tween from old blend state to new frame 0
-		{
-			float tweenFactor = clamp(frame + 1.0f, 0.0f, 1.0f);
-
-			if (animSource->TweenFromBlendAnimFrame[i].T < 0.0f)
-			{
-				b.offsets[0] = seq->StartFrame * mesh->FrameVerts;
-				b.offsets[1] = seq->StartFrame * mesh->FrameVerts;
-				b.offsets[2] = seq->StartFrame * mesh->FrameVerts;
-				b.t0 = 0.0f;
-				b.t1 = 0.0f;
-				b.weight = tweenFactor;
-			}
-			else
-			{
-				b.offsets[0] = animSource->TweenFromBlendAnimFrame[i].V0;
-				b.offsets[1] = animSource->TweenFromBlendAnimFrame[i].V1;
-				b.offsets[2] = seq->StartFrame * mesh->FrameVerts;
-				b.t0 = animSource->TweenFromBlendAnimFrame[i].T;
-				b.t1 = tweenFactor;
-				b.weight = 1.0f;
-			}
-		}
-	}
+	PoseMesh(frame, actor, lightLocationActor, mesh, true, pose, blends, blendCount);
 
 	// The textures brought up to date as the draw takes them, in the frame's
 	// order, not ahead of it
 	if (!PrepareInto)
 		SetupMeshTextures(actor, mesh);
-	FindAttachmentPoints(mesh, ObjectToWorld, vertexOffsets, t0, t1);
-	return DrawLodMeshFaceDX(frame, actor, lightLocationActor, mesh, mesh->Faces, ObjectToWorld, ObjectNormalToWorld, mesh->SpecialVerts, vertexOffsets, t0, t1, pass, blends, blendCount);
+	FindAttachmentPoints(mesh, ObjectToWorld, pose, blends, blendCount);
+	return DrawLodMeshFaceDX(frame, actor, lightLocationActor, mesh, mesh->Faces, ObjectToWorld, ObjectNormalToWorld, mesh->SpecialVerts, pose, pass, blends, blendCount);
 }
 
-bool VisibleMesh::DrawLodMeshFaceDX(VisibleFrame* frame, UActor* actor, UActor* lightLocationActor, ULodMesh* mesh, const Array<MeshFace>& faces, const mat4& ObjectToWorld, const mat3& ObjectNormalToWorld, int baseVertexOffset, const int* vertexOffsets, float t0, float t1, MeshPass pass, BlendInfo* blends, int blendCount)
+bool VisibleMesh::DrawLodMeshFaceDX(VisibleFrame* frame, UActor* actor, UActor* lightLocationActor, ULodMesh* mesh, const Array<MeshFace>& faces, const mat4& ObjectToWorld, const mat3& ObjectNormalToWorld, int baseVertexOffset, const MeshPose& pose, MeshPass pass, BlendInfo* blends, int blendCount)
 {
 	auto lightsys = &engine->Level->Light;
 	float fatness = actor->Fatness() / 16.0f - 8.0f;
@@ -1217,48 +1001,9 @@ bool VisibleMesh::DrawLodMeshFaceDX(VisibleFrame* frame, UActor* actor, UActor* 
 	// it; false if the mesh's data is out of bounds
 	auto animateVertex = [&](size_t vindex, vec3& point) -> bool
 	{
-		size_t vindex0 = vindex + vertexOffsets[0];
-		size_t vindex1 = vindex + vertexOffsets[1];
-
-		if (vindex0 >= mesh->Verts.size() || vindex1 >= mesh->Verts.size())
+		vec3 vertex;
+		if (!PosedVertex(mesh, vindex, pose, blends, blendCount, vertex))
 			return false; // out of bounds
-
-		vec3 vertex = mix(mesh->Verts[vindex0], mesh->Verts[vindex1], t0);
-		if (t1 != 0.0f)
-		{
-			size_t vindex2 = vindex + vertexOffsets[2];
-			if (vindex2 >= mesh->Verts.size())
-				return false; // out of bounds
-
-			vertex = mix(vertex, mesh->Verts[vindex2], t1);
-		}
-		vec3 restPose = mesh->Verts[vindex];
-		for (int j = 0; j < blendCount; j++)
-		{
-			BlendInfo& b = blends[j];
-			if (b.weight > 0.0f)
-			{
-				size_t blendVindex0 = vindex + b.offsets[0];
-				size_t blendVindex1 = vindex + b.offsets[1];
-
-				if (blendVindex0 >= mesh->Verts.size() || blendVindex1 >= mesh->Verts.size())
-					continue;
-
-				vec3 blendVertex = mix(mesh->Verts[blendVindex0], mesh->Verts[blendVindex1], b.t0);
-
-				if (b.t1 != 0.0f)
-				{
-					size_t blendVindex2 = vindex + b.offsets[2];
-					if (blendVindex2 >= mesh->Verts.size())
-						continue;
-
-					blendVertex = mix(blendVertex, mesh->Verts[blendVindex2], b.t1);
-				}
-
-				vertex += (blendVertex - restPose) * b.weight;
-			}
-		}
-
 		point = (ObjectToWorld * vec4(vertex, 1.0f)).xyz();
 		return true;
 	};

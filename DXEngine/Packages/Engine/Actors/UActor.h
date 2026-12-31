@@ -1,5 +1,8 @@
 #pragma once
 
+#include "Packages/Engine/Resources/Mesh/MeshPose.h"
+#include <array>
+#include <memory>
 #include "Packages/Core/UObject.h"
 #include "Math/bbox.h"
 
@@ -493,27 +496,9 @@ public:
 		} ProxyBox;
 	} BspInfo;
 
-	// Tweening animation state: where the tween began, as offsets into the
-	// vertices of the actor's Mesh, and as the sequence and frame it was at,
-	// for a draw with another mesh of the actor's (a held item's
-	// ThirdPersonMesh, VisibleMesh.cpp's TweenStart)
-	struct
-	{
-		int V0 = 0;
-		int V1 = 0;
-		float T = -1.0f;
-		UMesh* Mesh = nullptr; // compared alone, never read through
-		NameString Sequence;
-		float Frame = 0.0f;
-	} TweenFromAnimFrame;
-
-	// Tweening blend animation state (per slot)
-	struct
-	{
-		int V0 = 0;
-		int V1 = 0;
-		float T = -1.0f;
-	} TweenFromBlendAnimFrame[4];
+	// The pose its mesh was last drawn in and its four blend slots', from
+	// which a tween starts (VisibleMesh::PoseMesh); made with its first draw
+	std::unique_ptr<std::array<KeptPose, 5>> KeptPoses;
 
 	int LastDrawFrame = -1;
 
@@ -558,8 +543,6 @@ public:
 	void AddChildActor(UActor* actor);
 	void RemoveChildActor(UActor* actor);
 
-	void SetTweenFromAnimFrame();
-	void SetTweenFromBlendAnimFrame(int slot);
 
 	UTexture* GetMultiskin(int index);
 

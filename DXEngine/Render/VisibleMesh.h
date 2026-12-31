@@ -1,5 +1,6 @@
 #pragma once
 
+#include "Packages/Engine/Resources/Mesh/MeshPose.h"
 #include "Math/mat.h"
 #include "RenderDevice/RenderDevice.h"
 #include "Light/LightSystem.h"
@@ -13,9 +14,7 @@ class VisibleFrame;
 
 struct BlendInfo
 {
-	int offsets[3];
-	float t0, t1;
-	float weight;
+	MeshPose Pose;
 };
 
 // One vertex of a mesh as DrawLodMeshFaceDX last computed it: valid for the
@@ -129,7 +128,7 @@ private:
 	bool DrawMeshAtLocation(VisibleFrame* frame, UActor* actor, UActor* lightLocationActor, UMesh* mesh, const mat4& meshToWorld, const mat3& meshNormalToWorld, MeshPass pass);
 	bool DrawMeshDX(VisibleFrame* frame, UActor* actor, UActor* lightLocationActor, UMesh* mesh, const mat4& ObjectToWorld, const mat3& ObjectNormalToWorld, MeshPass pass);
 	bool DrawLodMeshDX(VisibleFrame* frame, UActor* actor, UActor* lightLocationActor, ULodMesh* mesh, const mat4& ObjectToWorld, const mat3& ObjectNormalToWorld, MeshPass pass);
-	bool DrawLodMeshFaceDX(VisibleFrame* frame, UActor* actor, UActor* lightLocationActor, ULodMesh* mesh, const Array<MeshFace>& faces, const mat4& ObjectToWorld, const mat3& ObjectNormalToWorld, int baseVertexOffset, const int* vertexOffsets, float t0, float t1, MeshPass pass, BlendInfo* blends, int blendCount);
+	bool DrawLodMeshFaceDX(VisibleFrame* frame, UActor* actor, UActor* lightLocationActor, ULodMesh* mesh, const Array<MeshFace>& faces, const mat4& ObjectToWorld, const mat3& ObjectNormalToWorld, int baseVertexOffset, const MeshPose& pose, MeshPass pass, BlendInfo* blends, int blendCount);
 	void SetupMeshTextures(UActor* actor, UMesh* mesh);
 	// Which of the mesh's texture slots SetupMeshTextures fills, a bit each,
 	// and whether it finds an environment map: read alone, nothing updated
@@ -141,7 +140,9 @@ private:
 	bool DrawPreparedFaces(VisibleFrame* frame, ULodMesh* mesh, const MeshPrep& prepared, const VertexLight& vertexLight, float fatness, uint32_t polyFlags, MeshPass pass);
 	// A bParticles mesh's vertices, particlePoints, each drawn as a tile
 	bool DrawParticles(VisibleFrame* frame, UActor* actor, uint32_t polyFlags, MeshPass pass);
-	void FindAttachmentPoints(ULodMesh* mesh, const mat4& ObjectToWorld, const int* vertexOffsets, float t0, float t1);
+	void PoseMesh(VisibleFrame* frame, UActor* actor, UActor* lightLocationActor, UMesh* mesh, bool lod, MeshPose& pose, BlendInfo* blends, int& blendCount);
+	static bool PosedVertex(UMesh* mesh, size_t vindex, const MeshPose& pose, const BlendInfo* blends, int blendCount, vec3& vertex);
+	void FindAttachmentPoints(ULodMesh* mesh, const mat4& ObjectToWorld, const MeshPose& pose, const BlendInfo* blends, int blendCount);
 
 	Array<vec3> attachmentTris;
 	Array<vec3> particlePoints;
