@@ -112,7 +112,7 @@ void UPawn::DeusExPhysSwimming(float deltaTime, int iterations)
 	{
 		bool changedZ = velZ != Velocity().z;
 		velZ = Velocity().z;
-		Velocity() = (Location() - OldLocation()) / (deltaTime - remaining);
+		Velocity() = X87::Per(Location() - OldLocation(), X87::Round((double)deltaTime - remaining));
 		if (changedZ)
 			Velocity().z = velZ;
 	}
@@ -123,7 +123,7 @@ void UPawn::DeusExPhysSwimming(float deltaTime, int iterations)
 		if (Physics() == PHYS_Swimming)
 			SetPhysics(PHYS_Falling, nullptr);
 		if (Velocity().z < 160.0f && Velocity().z > 0.0f)
-			Velocity().z = length(Velocity().xy()) * 0.4f + 40.0f;
+			Velocity().z = (float)X87::Round(X87::Round(X87::Round(std::sqrt(X87::Round(X87::Round((double)Velocity().x * Velocity().x) + X87::Round((double)Velocity().y * Velocity().y)))) * 0.4) + 40.0);
 	}
 
 	if (remaining > 0.01f)
@@ -157,7 +157,7 @@ void UPawn::DeusExStartSwimming(const vec3& oldVelocity, float timeTick, float r
 	// (the original would divide by 0); its velocity is kept then.
 	if (!bBounce() && !bJustTeleported() && timeTick - waterTime > 0.0f)
 	{
-		vec3 velocity = (Location() - OldLocation()) / (timeTick - waterTime) * 2.0f - oldVelocity;
+		vec3 velocity = X87::Per(Location() - OldLocation(), X87::Round((double)timeTick - waterTime)) * 2.0f - oldVelocity;
 		if (dot(velocity, velocity) > 16000000.0f)
 			velocity = X87::SafeNormal(velocity) * 4000.0f;
 		Velocity() = velocity;

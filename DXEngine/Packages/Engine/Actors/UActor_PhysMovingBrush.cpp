@@ -107,5 +107,5 @@ void UActor::TickMovingBrush(float elapsed)
 	}
 
 	if (elapsed > 0.0f)
-		Velocity() = (Location() - OldLocation()) / elapsed;
+		Velocity() = X87::Per(Location() - OldLocation(), elapsed);
 }

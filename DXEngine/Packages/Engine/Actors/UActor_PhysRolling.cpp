@@ -122,7 +122,7 @@ void UActor::TickRolling(float deltaTime, int iterations)
 			if (Physics() == PHYS_Falling)
 			{
 				if (!bJustTeleported() && deltaTime > remaining)
-					Velocity() = (Location() - OldLocation()) / (deltaTime - remaining);
+					Velocity() = X87::Per(Location() - OldLocation(), X87::Round((double)deltaTime - remaining));
 				Velocity().z = 0.0f;
 				if (remaining > 0.005f)
 					TickFalling(remaining, iterations);
@@ -140,5 +140,5 @@ void UActor::TickRolling(float deltaTime, int iterations)
 	}
 
 	if (!bJustTeleported())
-		Velocity() = (Location() - OldLocation()) / deltaTime;
+		Velocity() = X87::Per(Location() - OldLocation(), deltaTime);
 }

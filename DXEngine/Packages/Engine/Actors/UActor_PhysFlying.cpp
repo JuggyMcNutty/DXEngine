@@ -102,7 +102,7 @@ void UPawn::DeusExPhysFlying(float deltaTime)
 		}
 	}
 	if (!bJustTeleported())
-		Velocity() = (Location() - OldLocation()) / deltaTime;
+		Velocity() = X87::Per(Location() - OldLocation(), deltaTime);
 }
 
 // The texture of the level's surface a line meets first (the world and

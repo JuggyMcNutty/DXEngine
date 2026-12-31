@@ -132,7 +132,7 @@ void UPawn::Tick(float elapsed)
 		// 0x103c0410), so SeePlayer is only ever sent a player; a pawn due
 		// to look checks its enemy (APawn::CheckEnemyVisible 0x103c0280).
 		if (SightCounter() < 0.0f)
-			SightCounter() += 0.2f;
+			SightCounter() = (float)(SightCounter() + 0.2);
 		SightCounter() -= elapsed;
 		if (bIsPlayer() && !bHidden())
 			ShowSelf();
@@ -311,7 +311,10 @@ bool UPawn::DeusExMoveToward(const vec3& dest)
 			CallEvent(target, EventName::Touch, { ExpressionValue::ObjectValue(this) });
 	}
 
-	float dist = length(dir);
+	// The sums from here the x87's (X87), what the original keeps of them
+	// floats
+	auto R = X87::Round;
+	float dist = X87::Length(dir);
 	bool glider = bCanGlide() && !bCanStrafe() && (Physics() == PHYS_Flying || Physics() == PHYS_Swimming);
 
 	if (dir.x * dir.x + dir.y * dir.y < 256.0f && std::abs(dir.z) < std::max(CollisionHeight(), 48.0f))
@@ -325,25 +328,35 @@ bool UPawn::DeusExMoveToward(const vec3& dest)
 	if (glider)
 		dir = Coords::Rotation(Rotation()).XAxis;
 	else if (dist > 0.0f)
-		dir = dir * (1.0f / dist);
+	{
+		float over = (float)R(1.0 / dist);
+		dir = vec3(dir.x * over, dir.y * over, (float)R(R(1.0 / dist) * dir.z));
+	}
 	Acceleration() = dir * AccelRate();
 
 	if (MoveTimer() < 0.0f)
 		return true;
 	if (target && UObject::TryCast<UPawn>(target))
-		return target->CollisionRadius() + CollisionRadius() + MeleeRange() * 0.8f > dist;
+		return R(R((double)target->CollisionRadius() + CollisionRadius()) + R(MeleeRange() * 0.8)) > dist;
 
 	// Moving fast, it steers its velocity onto the spot's line.
-	float speed = length(Velocity());
+	float speed = X87::Length(Velocity());
 	if (!glider && speed > 100.0f)
 	{
-		vec3 velDir = Velocity() * (1.0f / speed);
-		Acceleration() -= (velDir - dir) * ((1.0f - dot(velDir, dir)) * speed * 0.2f);
+		double over = R(1.0 / speed);
+		float velX = (float)R(over * Velocity().x), velY = (float)R(over * Velocity().y);
+		double velZ = R(over * Velocity().z);
+		double along = R(R(R(velZ * dir.z) + R((double)velY * dir.y)) + R((double)velX * dir.x));
+		double turn = R(R(R(1.0 - along) * speed) * 0.2);
+		float offX = velX - dir.x, offY = velY - dir.y, offZ = (float)R(velZ - dir.z);
+		Acceleration().x = (float)R((double)Acceleration().x - (float)R(offX * turn));
+		Acceleration().y = (float)R((double)Acceleration().y - (float)R(offY * turn));
+		Acceleration().z = (float)R(Acceleration().z - R(turn * offZ));
 	}
 
 	// Within a tick and a half of it, it slows: to half its speed once, and
 	// to 200 units a second over its speed.
-	if (AvgPhysicsTime() * speed * 1.4f <= dist)
+	if (R(R((double)AvgPhysicsTime() * speed) * 1.4) <= dist)
 		return false;
 	if (!bReducedSpeed())
 	{
@@ -351,7 +364,7 @@ bool UPawn::DeusExMoveToward(const vec3& dest)
 		bReducedSpeed() = true;
 	}
 	if (speed > 0.0f)
-		DesiredSpeed() = std::min(DesiredSpeed(), 200.0f / speed);
+		DesiredSpeed() = (float)std::min((double)DesiredSpeed(), R(200.0 / speed));
 	return glider;
 }
 
@@ -520,8 +533,9 @@ void UPawn::WaitForLanding()
 
 void UPawn::SetMoveDuration(const vec3& deltaMove)
 {
-	float scale = DesiredSpeed() * GetSpeed();
-	MoveTimer() = scale > 0.0f ? 1.0f + 1.3f * length(deltaMove) / scale : 0.5f;
+	auto R = X87::Round;
+	double scale = R((double)GetSpeed() * DesiredSpeed());
+	MoveTimer() = scale == 0.0 ? 0.5f : (float)R(R(R(X87::Length(deltaMove) * 1.3) / scale) + 1.0);
 }
 
 float UPawn::GetSpeed()

@@ -33,8 +33,10 @@ bool UPawn::DeusExLineOfSightTo(UActor* other, bool useLOSFlag, bool ignoreDista
 		bLOSflag() = !bLOSflag();
 
 	UPawn* otherPawn = UObject::TryCast<UPawn>(other);
+	auto R = X87::Round;
 	vec3 delta = other->Location() - Location();
-	float distSq = dot(delta, delta);
+	dvec3 off(R((double)other->Location().x - Location().x), R((double)other->Location().y - Location().y), R((double)other->Location().z - Location().z));
+	float distSq = (float)R(R(R(off.x * off.x) + R(off.y * off.y)) + R(off.z * off.z));
 
 	// How far it can be: with the LOS flag, the pawn's sight radius (for a
 	// pawn, times its visibility), nothing outside its peripheral vision,
@@ -49,19 +51,20 @@ bool UPawn::DeusExLineOfSightTo(UActor* other, bool useLOSFlag, bool ignoreDista
 		}
 		else
 		{
-			float sight = std::min(otherPawn->Visibility() * 0.0078125f, 1.0f) * SightRadius();
-			maxDistSq = std::min(sight * sight, bIsPlayer() ? 16000000.0f : 12000000.0f);
+			double sight = R(std::min(otherPawn->Visibility() * 0.0078125, 1.0) * SightRadius());
+			maxDistSq = (float)std::min(R(sight * sight), bIsPlayer() ? 16000000.0 : 12000000.0);
 		}
 		if (distSq > maxDistSq)
 			return false;
 
 		vec3 dir = X87::SafeNormal(delta);
-		float facing = dot(Coords::Rotation(Rotation()).XAxis, dir) - PeripheralVision();
-		Stimulus() = (facing > 0.0f ? facing * 0.8f : facing * 0.17f) + 0.2f;
+		vec3 ahead = Coords::Rotation(Rotation()).XAxis;
+		double facing = R(R(R(R((double)ahead.x * dir.x) + R((double)ahead.y * dir.y)) + R((double)ahead.z * dir.z)) - PeripheralVision());
+		Stimulus() = (float)R(R(facing * (facing < 0.0 ? 0.17 : 0.8)) + 0.2);
 		if (Stimulus() <= 0.0f)
 			return false;
-		float height = std::abs(other->Location().z - Location().z) / std::max(Skill() + 1.0f, 1.0f);
-		distSq = (height * height + distSq) / (Stimulus() * Stimulus());
+		double height = R(std::abs(off.z) / std::max(R(Skill() + 1.0), 1.0));
+		distSq = (float)R(R(R(height * height) + distSq) / R((double)Stimulus() * Stimulus()));
 		if (distSq > maxDistSq && !ignoreDistance)
 			return false;
 		Stimulus() = 1.0f;

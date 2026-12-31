@@ -270,7 +270,7 @@ void UPawn::DeusExPhysWalking(float deltaTime, int iterations)
 			{
 				float velZ = Velocity().z;
 				if (!bJustTeleported() && deltaTime > remaining)
-					Velocity() = (Location() - OldLocation()) / (deltaTime - remaining);
+					Velocity() = X87::Per(Location() - OldLocation(), X87::Round((double)deltaTime - remaining));
 				Velocity().z = velZ;
 				if (remaining > 0.01f)
 					TickFalling(remaining, iterations);
@@ -297,7 +297,7 @@ void UPawn::DeusExPhysWalking(float deltaTime, int iterations)
 	}
 
 	if (!bJustTeleported())
-		Velocity() = (Location() - OldLocation()) / deltaTime;
+		Velocity() = X87::Per(Location() - OldLocation(), deltaTime);
 	Velocity().z = 0.0f;
 }
 

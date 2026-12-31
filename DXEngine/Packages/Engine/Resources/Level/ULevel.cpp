@@ -206,7 +206,7 @@ void ULevel::TickDeusEx(float elapsed, bool gamePaused)
 			for (size_t i = FirstDynamicActor; i < Actors.size(); i++)
 			{
 				if (UActor* actor = Actors[i])
-					actor->DistanceFromPlayer() = length(actor->Location() - at);
+					actor->DistanceFromPlayer() = X87::Length(dvec3(actor->Location()) - dvec3(at));
 			}
 		}
 	}

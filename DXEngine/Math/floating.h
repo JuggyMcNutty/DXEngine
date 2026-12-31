@@ -127,6 +127,15 @@ public:
 		return V((float)(move.x * over), (float)(move.y * over), (float)(move.z * over));
 	}
 
+	// A vector's length as the original takes it inline: the squares summed
+	// y, x, z, given to appSqrt a double, its fsqrt stored as a float
+	template<typename V>
+	static inline float Length(const V& v)
+	{
+		double squared = Round(Round(Round((double)v.y * v.y) + Round((double)v.x * v.x)) + Round((double)v.z * v.z));
+		return (float)Round(std::sqrt(squared));
+	}
+
 	// Two vectors' product as the x87 holds it, unstored, the sum in the
 	// order y, z, x
 	template<typename V>

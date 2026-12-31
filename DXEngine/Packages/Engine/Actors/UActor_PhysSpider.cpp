@@ -225,7 +225,7 @@ void UPawn::DeusExPhysSpider(float deltaTime, int iterations)
 	}
 
 	if (!bJustTeleported())
-		Velocity() = (Location() - OldLocation()) / deltaTime;
+		Velocity() = X87::Per(Location() - OldLocation(), deltaTime);
 }
 
 // APawn::findNewFloor (Engine.dll 0x103d5db0): a box of the pawn's size

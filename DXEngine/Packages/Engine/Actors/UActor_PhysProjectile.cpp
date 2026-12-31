@@ -74,5 +74,5 @@ void UActor::TickProjectile(float deltaTime, int iterations)
 	}
 
 	if (!bBounce() && !bJustTeleported())
-		Velocity() = (Location() - OldLocation()) / deltaTime;
+		Velocity() = X87::Per(Location() - OldLocation(), deltaTime);
 }
