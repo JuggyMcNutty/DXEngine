@@ -106,8 +106,6 @@ void UPawn::Tick(float elapsed)
 		return;
 
 	UActor::Tick(elapsed);
-	if (bDeleteMe())
-		return;
 
 	if (bIsPlayer() && Role() >= ROLE_AutonomousProxy)
 	{

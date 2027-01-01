@@ -102,8 +102,6 @@ void UActor::TickInterpolating(float elapsed)
 				rotation = Scaled(next->Rotation(), (float)a) + Scaled(target->Rotation(), (float)(1.0 - a));
 			}
 			TryMoveHeldOff(location - Location());
-			if (bDeleteMe())
-				return;
 			SetRotation(rotation);
 			if (UPawn* pawn = UObject::TryCast<UPawn>(this))
 				pawn->ViewRotation() = Rotation();
@@ -146,8 +144,6 @@ void UActor::TickInterpolating(float elapsed)
 		}
 		else
 			timeLeft = 0.0f;
-		if (bDeleteMe())
-			return;
 	}
 
 	if (elapsed > 0.0f)

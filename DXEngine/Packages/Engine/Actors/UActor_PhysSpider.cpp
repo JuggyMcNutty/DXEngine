@@ -147,8 +147,6 @@ void UPawn::DeusExPhysSpider(float deltaTime, int iterations)
 		{
 			hit = TryMoveHeldOff(delta);
 			Rotation() = DesiredRotation();
-			if (bDeleteMe())
-				return;
 			if (hit.Fraction < 1.0f)
 			{
 				if (!(hit.Normal.z >= 0.0f))
@@ -191,8 +189,6 @@ void UPawn::DeusExPhysSpider(float deltaTime, int iterations)
 					down = gravDir * (MaxStepHeight() + 4.0f);
 				}
 				DeusExStepUp(gravDir, X87::SafeNormal(delta), delta * (1.0f - hit.Fraction), hit);
-				if (bDeleteMe())
-					return;
 				if (Physics() == PHYS_Falling)
 				{
 					if ((double)remaining > 0.005)
@@ -206,8 +202,6 @@ void UPawn::DeusExPhysSpider(float deltaTime, int iterations)
 		// again from where the tick began; one met is the floor, and its
 		// actor the base but for a pawn
 		hit = TryMoveHeldOff(down);
-		if (bDeleteMe())
-			return;
 		if (hit.Fraction == 1.0f)
 		{
 			if (!DeusExFindNewFloor(OldLocation(), deltaTime, remaining, iterations))

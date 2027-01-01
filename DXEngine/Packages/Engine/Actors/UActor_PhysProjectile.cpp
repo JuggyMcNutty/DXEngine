@@ -69,8 +69,6 @@ void UActor::TickProjectile(float deltaTime, int iterations)
 		if (hit.Fraction < 1.0f && !bDeleteMe() && !bJustTeleported())
 		{
 			CallEvent(this, EventName::HitWall, { ExpressionValue::VectorValue(hit.Normal), ExpressionValue::ObjectValue(hit.Actor ? hit.Actor : Level()) });
-			if (bDeleteMe())
-				return;
 			if (bBounce())
 			{
 				if (bounces < 2)
@@ -80,8 +78,6 @@ void UActor::TickProjectile(float deltaTime, int iterations)
 					TickFalling(remaining, iterations);
 			}
 		}
-		if (bDeleteMe())
-			return;
 	}
 
 	if (!bBounce() && !bJustTeleported())

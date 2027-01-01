@@ -594,9 +594,11 @@ void UActor::Tick(float elapsed)
 		}
 	}
 
-	if (bDeleteMe())
-		return;
-
+	// An actor destroyed in its own tick (its state's code, its timer) ticks on
+	// to the end, as the original's: one still walking looks for its floor,
+	// which is sent SupportActor. Events to it are not taken (TakenEvent), its
+	// zone not set (UpdateActorZone), a fall ends (0x103d1ca2), and a
+	// projectile hits nothing (0x103d48de).
 	// An autonomous proxy -- on a client its own player's pawn -- has its
 	// physics in its own moves (AutonomousPhysics), not here (0x103a2763).
 	if (Role() != ROLE_AutonomousProxy && !clientsPawn)

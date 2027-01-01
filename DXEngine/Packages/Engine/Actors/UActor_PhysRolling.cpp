@@ -40,7 +40,7 @@ void UActor::TickRolling(float deltaTime, int iterations)
 	// (0x103d4dd5), a move of nothing leaving it as it was.
 	CollisionHit hit;
 	hit.Fraction = 1.0f;
-	auto move = [&](const vec3& delta) { TryMoveHeldOff(delta, hit); return !bDeleteMe(); };
+	auto move = [&](const vec3& delta) { TryMoveHeldOff(delta, hit); };
 
 	float remaining = deltaTime;
 	int bounces = 0;
@@ -57,8 +57,7 @@ void UActor::TickRolling(float deltaTime, int iterations)
 		// (X87::NearlyZero3; 0x103d4e90-0x103d4f20), is not moved
 		if (!X87::NearlyZero3(delta))
 		{
-			if (!move(delta))
-				return;
+			move(delta);
 			if (hit.Fraction < 1.0f)
 			{
 				FireHitWall(hit);
@@ -74,22 +73,19 @@ void UActor::TickRolling(float deltaTime, int iterations)
 					vec3 oldHitNormal = hit.Normal;
 					if (X87::Slide(oldDelta, hit.Normal, hit.Fraction, delta, false))
 					{
-						if (!move(delta))
-							return;
+						move(delta);
 						if (hit.Fraction < 1.0f)
 						{
 							FireHitWall(hit);
 							TwoWallAdjust(X87::SafeNormal(desiredMove), delta, hit.Normal, oldHitNormal, hit.Fraction);
-							if (!move(delta))
-								return;
+							move(delta);
 						}
 					}
 				}
 			}
 		}
 
-		if (!move(down))
-			return;
+		move(down);
 		float floorZ = hit.Normal.z;
 		float floorFraction = hit.Fraction;
 		if (hit.Fraction < 1.0f && hit.Normal.z < 1.0f && hit.Normal.z * zone->ZoneGroundFriction() < 3.3f)
@@ -99,8 +95,7 @@ void UActor::TickRolling(float deltaTime, int iterations)
 			vec3 along;
 			if (X87::Slide(slide, hit.Normal, 0.0, along, false))
 			{
-				if (!move(along))
-					return;
+				move(along);
 				if (floorZ < hit.Normal.z)
 					floorZ = hit.Normal.z;
 			}
@@ -108,8 +103,7 @@ void UActor::TickRolling(float deltaTime, int iterations)
 
 		if (floorFraction == 1.0f || floorZ < 0.7f)
 		{
-			if (!move(-(down * floorFraction)))
-				return;
+			move(-(down * floorFraction));
 			// A step of nothing makes this NaN, which the original holds to
 			// 1 as it does what is over it (0x103d566e): all its time spent.
 			float moved = length(vec2(Location().x - stepStart.x, Location().y - stepStart.y)) / length(stepMove);
@@ -128,8 +122,7 @@ void UActor::TickRolling(float deltaTime, int iterations)
 					TickFalling(remaining, iterations);
 				return;
 			}
-			if (!move(desiredMove * remaining))
-				return;
+			move(desiredMove * remaining);
 		}
 		else
 		{

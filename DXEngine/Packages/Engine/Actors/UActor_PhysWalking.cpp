@@ -169,14 +169,10 @@ void UPawn::DeusExPhysWalking(float deltaTime, int iterations)
 				hit = TryMoveHeldOff(delta);
 				bHitSlopedWall() = SlopedWall(hit);
 			}
-			if (bDeleteMe())
-				return;
 
 			if (hit.Fraction < 1.0f)
 			{
 				DeusExStepUp(gravDir, X87::SafeNormal(delta), delta * (1.0f - hit.Fraction), hit);
-				if (bDeleteMe())
-					return;
 				if (Physics() == PHYS_Falling)
 				{
 					// The step up left it falling: what the step did not move
@@ -232,8 +228,6 @@ void UPawn::DeusExPhysWalking(float deltaTime, int iterations)
 		else
 		{
 			floor = TryMoveHeldOff(down);
-			if (bDeleteMe())
-				return;
 			floorActor = floor.Fraction < 1.0f ? (floor.Actor ? floor.Actor : Level()) : nullptr;
 			if (floorActor != ActorBase())
 				SetSupportBase(floorActor);
@@ -293,8 +287,6 @@ void UPawn::DeusExPhysWalking(float deltaTime, int iterations)
 			vec3 slide;
 			if (X87::Slide(slideMove, floor.Normal, 0.0, slide, false))
 				TryMoveHeldOff(slide);
-			if (bDeleteMe())
-				return;
 			if (Physics() == PHYS_Swimming)
 			{
 				DeusExStartSwimming(Velocity(), timeTick, remaining, iterations);

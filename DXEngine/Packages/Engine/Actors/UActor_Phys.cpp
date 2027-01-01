@@ -53,8 +53,7 @@ void UActor::TickPhysics(float elapsed)
 			case PHYS_Trailer: TickTrailer(elapsed); break;
 			}
 		}
-		if (!bDeleteMe())
-			TickRotating(elapsed);
+		TickRotating(elapsed);
 	}
 
 	// The pending touch ends performPhysics (0x103c9917; APawn's,
