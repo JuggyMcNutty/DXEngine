@@ -4788,7 +4788,8 @@ Nameless Mod shares in part:
   window handed to it before its `InitWindow` (`ModifyNewChild`); the
   interface's scale by its `ScaleMode`; a loading screen of the map's own, drawn
   by its console (`PrePaintProgress`, `PaintProgress`) over the load and the
-  precaching after it (`RevLoadConsole`: the same pictures); 200 frames a second at
+  precaching after it (`RevLoadConsole`: the same pictures); a frame of the new level
+  drawn before its first tick; 200 frames a second at
   most; negative slots saved and deleted, no SAVING drawn for its automatic
   saves.
 - **Its renderer's one setting that shows**

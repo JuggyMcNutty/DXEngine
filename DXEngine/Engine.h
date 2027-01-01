@@ -533,6 +533,7 @@ public:
 	// The render device's PrecacheOnFlip: set by a map's load with its
 	// UsePrecache on, cleared by the frame that shows PRECACHING
 	bool PrecacheOnFlip = false;
+	bool RFFrameDue = false; // RF's frame at a map load's end, drawn once the player is in (LoginPlayer)
 
 	std::unique_ptr<NetPendingLevel> PendingLevel;
 	std::unique_ptr<NetDriver> LevelNetDriver;

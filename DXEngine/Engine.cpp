@@ -1579,6 +1579,7 @@ bool Engine::LoadMap(const UnrealURL& url, const std::map<std::string, std::stri
 	LoadingURL = url.ToString();
 	LoadedThisFrame = true;
 	Lockstep::MapLoad();
+	RFFrameDue = Level && !LaunchInfo.dedicatedServer && !asClient && RFGameEngine::Active();
 	if (Level && !LaunchInfo.dedicatedServer)
 		PaintLoading(asClient);
 
@@ -2088,6 +2089,7 @@ bool Engine::LoadFromSaveFile(const UnrealURL& url)
 	LoadingURL = deusExMapName + "." + packages->GetSaveExtension() + "?load?loadonly?loadgame";
 	LoadedThisFrame = true;
 	Lockstep::MapLoad();
+	RFFrameDue = Level && !LaunchInfo.dedicatedServer && RFGameEngine::Active();
 	if (Level && !LaunchInfo.dedicatedServer)
 		PaintLoading(false);
 
@@ -3452,6 +3454,15 @@ void Engine::LoginPlayer(const UnrealURL& loginURL)
 	// first.
 	audiodev->StopEffects();
 	render->OnMapLoaded();
+
+	// RF's map load ends with a frame of the new level, before its first tick
+	// (URFGameEngine::LoadMap, RF.dll 0x10009de8): what is in view counts as
+	// drawn from the start, its state code run in the first tick
+	if (RFFrameDue)
+	{
+		RFFrameDue = false;
+		Draw(0.0f, 0.0f, nullptr);
+	}
 }
 
 // What an arriving player takes of the level's travel info, as the
