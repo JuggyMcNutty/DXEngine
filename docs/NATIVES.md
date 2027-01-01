@@ -915,7 +915,8 @@ Each zone has a span buffer of its own, as the original's walk keeps them:
 the view's zone starts with the frame, any other with nothing, and a zone
 portal gives the zone beyond what shows of it. A surface, a node's box and an
 actor's proxy are tested against the zone they are seen in, and a subtree
-none of whose zones has anything left to show is passed over. A node's box is
+none of whose zones has anything left to show is passed over. An opaque zone
+portal is a wall, nothing seen through it. A node's box is
 tested while it was last found hidden, and otherwise one frame in 16, so the
 walk goes on into some nodes that are hidden and an actor there can count as
 drawn, as in the original. The view's axes and a mesh's render box are worked
@@ -927,7 +928,8 @@ one such pixel or node, the same in both engines over 600 ticks).
 Differs by choice:
 
 - **Drawing** is DXEngine's own box test, the depth buffer hiding the rest;
-  only whether an actor counts as drawn is the original's.
+  only whether an actor counts as drawn is the original's, and one that
+  counts is drawn whatever its box gave.
 
 ## On screen
 
@@ -1306,7 +1308,8 @@ Matches the original
 a mirror's frame is seen from the eye reflected in the mirror's plane, its
 BSP walked front to back and its faces, a mesh's too, culled from there; it
 starts in the zone on the viewer's side, and the mirrors of one plane seen
-from one zone share one. A mirror seen from behind opens no frame, and one
+from one zone share one. Its view's sides, as a sky's, are drawn in to the
+rectangle it shows in. A mirror seen from behind opens no frame, and one
 opens a frame three frames deep at most, a sky's and a warp zone's counted;
 a translucent mirror reflects only while the render device's
 `ShinySurfaces` is on, and is drawn solid without it. The player shows in a
@@ -1964,6 +1967,8 @@ the pass crossed `AnimLast`) or a sequence's end, so a long tick through a
 fast loop plays four loops of it and sends four `AnimEnd`s, the rest of its
 time unplayed (`PassesConsole`: a tarp's Blowing looped at 20 a second
 through a 0.4 s tick, four `AnimEnd`s and frame 0 after in both).
+A tween starts from the pose the actor was last drawn in, and one first
+drawn within a tween is at its end.
 `FinishAnim` waits as the original's does: not at all with nothing playing
 or tweening, or with the frame at `AnimLast` or past, else until the
 animation finishes -- a tween's whole time after a `TweenAnim`
@@ -3634,7 +3639,9 @@ but the hard-coded ones (`ChurnConsole`'s memory: the table above).
 ([destroyed actors](https://github.com/JuggyMcNutty/dx-reverse-info/blob/main/engine-dll.md#destroyed-actors)):
 step by step as the original's, `bDeleteMe` set only at the end, so an actor
 takes its own `EndState`, `BaseChange`, `Detach` and `LostChild` as it goes
-and its `Destroyed` still finds it in `AllActors` (`DestroyConsole`); each
+and its `Destroyed` still finds it in `AllActors` (`DestroyConsole`); one
+destroyed in its own tick, as a pawn by its `Dying` state's code, ticks on to
+the end, its floor still sent `SupportActor`; each
 joins the level's chain (`FirstDeleted`, through `Deleted`), and at the
 end of a level's tick, once 128 wait, or before a save, every live actor's
 references to them are made None and the event manager is told. The original
