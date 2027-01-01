@@ -243,6 +243,9 @@ cmd_side() {
             unset DXCAP_MOD_DLLS DXCAP_PACKAGE_DIR DXCAP_SYSTEM DXCAP_EXE DXCAP_EXE_FILE DXCAP_TITLE
             case "$id" in
                 hx|hxcoop) export DXCAP_MOD_DLLS="$(folder hx)/System/HX.dll" ;;
+                # It installs over the game's System: a file there is found
+                # before any path's
+                gmdx) export DXCAP_MOD_DLLS="$(find -L "$(folder gmdx)/System" -maxdepth 1 \( -iname '*.int' -o -iname '*.u' \) | paste -sd ' ')" ;;
                 transcended) export DXCAP_MOD_DLLS="$t/RF.dll $t/EngineI.dll $t/RenderExt.dll $t/HTK.dll $t/lib3ds.dll $t/WinDrvExt.dll $t/WinDrvLite.dll $t/msvcr120.dll" ;;
                 dxrando)
                     [ -f "$R/build/dxcap-rando/System/DXCapture.u" ] || die "tools/dxcap/mods.sh rando first"

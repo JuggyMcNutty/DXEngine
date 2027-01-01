@@ -71,6 +71,12 @@ static float __cdecl AppFrand(void) { Draws++; return Next(&Main) / 32767.0f; }
 static int __cdecl DrawRand(void) { return Next(&Draw); }
 static float __cdecl DrawFrand(void) { return Next(&Draw) / 32767.0f; }
 static double __cdecl Seconds(void) { return Clock; }
+// One noon, 1 January 2026, a Thursday (appSystemTime)
+static void __cdecl SystemTime(int* y, int* mo, int* dow, int* d, int* h, int* mi, int* s, int* ms)
+{
+	*y = 2026; *mo = 1; *dow = 4; *d = 1; *h = 12; *mi = *s = *ms = 0;
+}
+static float __fastcall NoTickRate(Obj engine) { return 0; }
 
 // ---- the dump
 
@@ -283,6 +289,10 @@ static ActorTickFn ActorTick;
 static LevelTickFn LevelTickOld;
 static GameTickFn GameTickOld;
 static LoadMapFn LoadMapOld;
+// A mod's engine's own, called in its place; the game's within it is passed on
+static GameTickFn ModTick;
+static LoadMapFn ModLoad;
+static int InTick, InLoad;
 static EventFn ActorEventOld;
 static int* GTimestampP;
 static Obj GameLevel;
@@ -618,18 +628,22 @@ static void Install(void);
 static int GLEVEL;
 static void __fastcall OnGameTick(Obj engine, int edx, float dt)
 {
+	if (InTick) { GameTickOld(engine, dt); return; }
 	static int begun;
 	if (!begun) { begun = 1; Install(); }
 	*GTimestampP = 0;
 	GameLevel = (Obj)((char*)engine + GLEVEL);
 	float step = Loaded ? 0.4f : (float)Step;
 	Loaded = 0;
-	GameTickOld(engine, step);
+	InTick = 1;
+	(ModTick ? ModTick : GameTickOld)(engine, step);
+	InTick = 0;
 	Clock += Step;
 }
 
 static Obj __fastcall OnLoadMap(Obj engine, int edx, void* url, void* pending, void* travel, void* error)
 {
+	if (InLoad) return LoadMapOld(engine, url, pending, travel, error);
 	*GTimestampP = 0;
 	if (Out) fprintf(Out, "L\n");
 	// A class may go with its map, another take its place
@@ -647,11 +661,13 @@ static Obj __fastcall OnLoadMap(Obj engine, int edx, void* url, void* pending, v
 	// The worlds drawn (DrawWorld 0x10b1cbed), by which a walk picks the nodes
 	// whose boxes it tests
 	HMODULE render = GetModuleHandleA("Render.dll");
-	if (render) F(render, 0x5a700, int) = 0;
+	if (render && ((IMAGE_NT_HEADERS*)((char*)render + ((IMAGE_DOS_HEADER*)render)->e_lfanew))->FileHeader.TimeDateStamp == 0x3ab162e9) F(render, 0x5a700, int) = 0;
 	LevelTick = 0;
 	Draws = 0;
 	InLevelTick = 1;
-	Obj r = LoadMapOld(engine, url, pending, travel, error);
+	InLoad = 1;
+	Obj r = (ModLoad ? ModLoad : LoadMapOld)(engine, url, pending, travel, error);
+	InLoad = 0;
 	InLevelTick = 0;
 	if (Out) fprintf(Out, "R load %d\n", Draws);
 	memset(Layouts, 0, sizeof Layouts);
@@ -723,6 +739,24 @@ static void Install(void)
 	}
 }
 
+// A mod's game engine with a tick or a map load of its own, in its DLL by the
+// time its Init calls UEngine's: HX's both, RF.dll's (Revision's) load, whose
+// frame rate, held to 200, would wait on the clock for ever
+typedef void (__thiscall* InitFn)(Obj);
+static InitFn InitOld;
+static void __fastcall OnInit(Obj engine, int edx)
+{
+	static int done;
+	if (!done)
+	{
+		done = 1;
+		HMODULE hx = GetModuleHandleA("HX.dll"), rf = GetModuleHandleA("RF.dll");
+		if (hx) { ModTick = Detour((char*)hx + 0x3c3b0, OnGameTick); ModLoad = Detour((char*)hx + 0x3f3d0, OnLoadMap); }
+		if (rf) { Detour((char*)rf + 0x6520, NoTickRate); ModLoad = Detour((char*)rf + 0x7b00, OnLoadMap); }
+	}
+	InitOld(engine);
+}
+
 static int Env(const char* name, int def) { const char* v = getenv(name); return v && *v ? strtol(v, 0, 0) : def; }
 
 
@@ -745,6 +779,8 @@ BOOL WINAPI DllMain(HINSTANCE self, DWORD why, void* p)
 	Rethunk(RandThunk, AppRand);
 	Rethunk(FrandThunk, AppFrand);
 	Rethunk((char*)Core + 0x1c08, Seconds);
+	Rethunk((char*)Core + 0x33be, SystemTime);
+	InitOld = Rethunk(GetProcAddress(Engine, "?Init@UEngine@@UAEXXZ"), OnInit);
 	IsProbing = (ProbingFn)((char*)Core + 0x258b);
 	ActorEventOld = Rethunk((char*)Engine + 0x2d74, ActorEvent);
 	WalkMoveOld = Rethunk((char*)Engine + 0x254a, OnWalkMove);

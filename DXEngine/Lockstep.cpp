@@ -18,10 +18,22 @@
 #include <cstdarg>
 #include <cstdlib>
 #include <cstring>
+#include <ctime>
 #include <unordered_map>
 
 bool Lockstep::On = false;
 std::chrono::steady_clock::time_point Lockstep::Clock = std::chrono::steady_clock::time_point(std::chrono::seconds(1000));
+
+std::chrono::system_clock::time_point Lockstep::Date()
+{
+	std::tm noon = {};
+	noon.tm_year = 126;
+	noon.tm_mday = 1;
+	noon.tm_hour = 12;
+	noon.tm_isdst = -1;
+	static const auto date = std::chrono::system_clock::from_time_t(std::mktime(&noon));
+	return date;
+}
 
 namespace
 {

@@ -24,6 +24,8 @@ public:
 	{
 		return On ? Clock : std::chrono::steady_clock::now();
 	}
+	// The date the level is told: one noon, in either engine
+	static std::chrono::system_clock::time_point Date();
 	// The frame's time, and the clock moved past it once the frame is done
 	static float FrameTime();
 	static void MapLoad();

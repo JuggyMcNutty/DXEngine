@@ -75,15 +75,13 @@ void TraceAABBModel::Walk(int iParent, int iNode, bool outside, CollisionHitList
 }
 
 // A node's plane as the walk and the hulls test it, in floats: the level's
-// as its BSP keeps it, a brush's turned into the world, a scaled one's made a
-// unit's again for the hit's normal
+// as its BSP keeps it, a brush's turned into the world
 vec4 TraceAABBModel::WalkPlane(const BspNode* node) const
 {
 	vec4 plane(node->PlaneX, node->PlaneY, node->PlaneZ, node->PlaneW);
 	if (!Placed)
 		return plane;
-	plane = Placed->Plane(plane);
-	return Placed->IsUnit() ? plane : plane / length(plane.xyz());
+	return Placed->Plane(plane);
 }
 
 // A solid leaf's hull (0x103f42f0): its planes, at most 64, each flipped

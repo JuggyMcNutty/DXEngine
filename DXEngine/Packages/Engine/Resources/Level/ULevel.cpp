@@ -97,7 +97,10 @@ void ULevel::Tick(float elapsed, bool gamePaused)
 	// it, the level's clock taking the whole time: a long frame -- a load, a
 	// hitch -- moves nothing further. Its floor of 5 ms is not carried: above
 	// 200 frames a second it would run the game fast.
+	// Lockstep has it, to tick a slowed level as the original does.
 	elapsed = std::min(elapsed, 0.4f);
+	if (Lockstep::On)
+		elapsed = std::max(elapsed, 0.005f);
 
 	inTick = true;
 	TickDeusEx(elapsed, gamePaused);

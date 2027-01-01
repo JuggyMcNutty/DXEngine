@@ -13,65 +13,29 @@
 // it, as the original's does. A sum of two comes out the same either way round; one of
 // three is kept as the original adds it.
 
-// ToWorld's axes are the turn's rows -- the unit coords turned by the
-// rotator, as InverseRotation turns them --, each times the scale for a
-// vector and over it for a plane, alike for the stock brushes' MainScale of
-// 1 or -1
-BrushPlanes::BrushPlanes(UBrush* brush, const vec3& location, const Rotator& rotation) : Location(location), PostScale(brush->PostScale().Scale), PrePivot(brush->PrePivot())
+BrushPlanes::BrushPlanes(UBrush* brush, const vec3& location, const Rotator& rotation)
 {
-	const vec3& scale = brush->MainScale().Scale;
-	Unit = std::abs(scale.x) == 1.0f && std::abs(scale.y) == 1.0f && std::abs(scale.z) == 1.0f && PostScale == vec3(1.0f);
 	ToWorld = brush->ToWorldAt(location, rotation);
 	TurnedOrigin = CoreCoords::TransformVector(ToWorld.Origin, ToWorld);
-	Coords turn = Coords::InverseRotation(rotation);
-	XAxis = turn.XAxis / scale;
-	YAxis = turn.YAxis / scale;
-	ZAxis = turn.ZAxis / scale;
-	TurnX = turn.XAxis * scale;
-	TurnY = turn.YAxis * scale;
-	TurnZ = turn.ZAxis * scale;
 }
 
-// The brush's plane where the brush stands: the normal dotted with each axis
-// and over PostScale along the world's axes, W the place's dot with the new
-// normal less PrePivot's with the old -- the plane the brush's points on it
-// go to. With a MainScale of 1 or -1 and no PostScale it is worked as the
-// original's TransformPlaneByOrtho (Core.dll 0x1011a000) with the owner's
-// ToWorld, whose sums the box walks' own planes share (0x103f4328). The
-// original's checks meet a brush with a PostScale where its points are, as
-// its filing puts them: on DXMP_CMD, where the ortho plane PostScale
-// stretches would fill a box 2,300 units across round DeusExMover10, a bot
-// door scaled to 6 by 80 by 80, the original's lines from within it meet
-// RepairBot2 and the walls beyond and never the door (PostScaleConsole), as
-// the door's own place gives. A scaled brush's W is in doubles, within a bit
-// of the original's chain of floats.
+// The brush's plane where the brush stands, as the original's walks turn it:
+// TransformPlaneByOrtho (Core.dll 0x1011a000) with the owner's ToWorld, whose
+// sums the box walks' own planes share (0x103f4328). A PostScale is in
+// ToWorld's axes and the transform is an ortho one, so a scaled brush's planes
+// are no units and lie off its polygons: a thing bumps a mover squashed to
+// 0.8 of its height a unit short of its face (16_HotelCarone_House's Mover2).
+// What is asked of a mover at all is the hash's to say, by its filed place.
 vec4 BrushPlanes::Plane(const vec4& p) const
 {
-	if (Unit)
-		return CoreCoords::TransformPlaneByOrtho(p, ToWorld, TurnedOrigin);
-	vec4 world;
-	world.x = (XAxis.y * p.y + XAxis.z * p.z) + p.x * XAxis.x;
-	world.y = (YAxis.y * p.y + YAxis.z * p.z) + p.x * YAxis.x;
-	world.z = (ZAxis.y * p.y + ZAxis.z * p.z) + p.x * ZAxis.x;
-	world = vec4(world.x / PostScale.x, world.y / PostScale.y, world.z / PostScale.z, 0.0f);
-	double moved = (double)Location.x * world.x + (double)Location.y * world.y + (double)Location.z * world.z;
-	double pivot = (double)PrePivot.x * p.x + (double)PrePivot.y * p.y + (double)PrePivot.z * p.z;
-	world.w = (float)((double)p.w + moved - pivot);
-	return world;
+	return CoreCoords::TransformPlaneByOrtho(p, ToWorld, TurnedOrigin);
 }
 
 // UModel::LineCheck's hit normal with an owner (0x103f3e41): the walk's
-// node's own normal turned by the owner's ToWorld as a vector, PostScale
-// times the turned and mirrored normal along the world's axes
+// node's own normal turned by the owner's ToWorld as a vector
 vec3 BrushPlanes::HitNormal(const vec3& n) const
 {
-	if (Unit)
-		return CoreCoords::TransformVector(n, ToWorld);
-	vec3 turned;
-	turned.x = (TurnX.y * n.y + TurnX.z * n.z) + n.x * TurnX.x;
-	turned.y = (TurnY.y * n.y + TurnY.z * n.z) + n.x * TurnY.x;
-	turned.z = (TurnZ.y * n.y + TurnZ.z * n.z) + n.x * TurnZ.x;
-	return vec3(turned.x * PostScale.x, turned.y * PostScale.y, turned.z * PostScale.z);
+	return CoreCoords::TransformVector(n, ToWorld);
 }
 
 // UModel::PointCheck (Engine.dll 0x103f1570): a model of no nodes solid or

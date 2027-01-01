@@ -23,17 +23,9 @@ public:
 	// PostScale's too, so not a unit where PostScale is not 1
 	vec3 HitNormal(const vec3& normal) const;
 
-	// No scale but a mirror's: the planes are the original's to the bit, and
-	// their normals units
-	bool IsUnit() const { return Unit; }
-
 private:
-	bool Unit;
-	Coords ToWorld;   // the owner's coordinates
+	Coords ToWorld;    // the owner's coordinates
 	vec3 TurnedOrigin; // their origin turned by them
-	vec3 XAxis, YAxis, ZAxis; // the turn's rows over MainScale, for a plane
-	vec3 TurnX, TurnY, TurnZ; // and times it, for a vector
-	vec3 Location, PostScale, PrePivot;
 };
 
 class OverlapAABBModel

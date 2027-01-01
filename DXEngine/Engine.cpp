@@ -599,8 +599,8 @@ void Engine::Run()
 		// next frame's tick. Each frame still takes the window's events and
 		// the windows' tick, a net driver's and a demo's packets in and out,
 		// a travel, a join and the draw, by the frame's own time.
-		float levelTick = Level->GatherTick(levelElapsed);
-		float entryLevelTick = EntryLevel && EntryLevel != Level ? EntryLevel->GatherTick(entryLevelElapsed) : 0.0f;
+		float levelTick = Lockstep::On ? levelElapsed : Level->GatherTick(levelElapsed);
+		float entryLevelTick = EntryLevel && EntryLevel != Level ? (Lockstep::On ? entryLevelElapsed : EntryLevel->GatherTick(entryLevelElapsed)) : 0.0f;
 
 		// The windows tick before the engine, as the original's
 		// (Extension.dll XGameEngineExt::Tick 0x100266a0): what the level
@@ -622,7 +622,7 @@ void Engine::Run()
 
 		// Update the time fields: the local time to the millisecond, as the
 		// original's ULevel::UpdateTime has it from GetLocalTime.
-		auto clockNow = std::chrono::system_clock::now();
+		auto clockNow = Lockstep::On ? Lockstep::Date() : std::chrono::system_clock::now();
 		std::time_t now = std::chrono::system_clock::to_time_t(clockNow);
 		std::tm* timedesc = std::localtime(&now);
 		int milliseconds = (int)(std::chrono::duration_cast<std::chrono::milliseconds>(clockNow.time_since_epoch()).count() % 1000);
