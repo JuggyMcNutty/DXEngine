@@ -722,6 +722,7 @@ private:
 	void GetLevelInfoObject();
 	void GetLevelObject();
 	void LinkActorsToLevel();
+	void UpdateLevelDate();
 	void BeginPlay(const UnrealURL& url);
 	void CallPostPostBeginPlay();
 

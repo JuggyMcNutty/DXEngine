@@ -622,26 +622,7 @@ void Engine::Run()
 			Level->Light.AdvanceLevelTime(LevelInfo->TimeSeconds(), levelTick);
 		Logger::Get()->SetTimeSeconds(LevelInfo->TimeSeconds());
 
-		// Update the time fields: the local time to the millisecond, as the
-		// original's ULevel::UpdateTime has it from GetLocalTime.
-		auto clockNow = Lockstep::On ? Lockstep::Date() : std::chrono::system_clock::now();
-		std::time_t now = std::chrono::system_clock::to_time_t(clockNow);
-		std::tm* timedesc = std::localtime(&now);
-		int milliseconds = (int)(std::chrono::duration_cast<std::chrono::milliseconds>(clockNow.time_since_epoch()).count() % 1000);
-
-		// As the original has them: the full year and the month 1 to 12, which is
-		// what the scripts read them as -- StatLog pads a month below 10 and
-		// writes the year as it stands, and MenuScreenSaveGame builds its
-		// timestamp from the save info's the same way. tm counts the year
-		// from 1900 and the month from 0.
-		LevelInfo->Year() = timedesc->tm_year + 1900;
-		LevelInfo->Month() = timedesc->tm_mon + 1;
-		LevelInfo->Day() = timedesc->tm_mday;
-		LevelInfo->DayOfWeek() = timedesc->tm_wday;
-		LevelInfo->Hour() = timedesc->tm_hour;
-		LevelInfo->Minute() = timedesc->tm_min;
-		LevelInfo->Second() = timedesc->tm_sec;
-		LevelInfo->Millisecond() = milliseconds;
+		UpdateLevelDate();
 
 		SetPause(!LevelInfo->Pauser().empty());
 
@@ -1812,6 +1793,10 @@ bool Engine::LoadMap(const UnrealURL& url, const std::map<std::string, std::stri
 	// managers, the key ring).
 	GameInfo = UObject::TryCast<UGameInfo>(LevelInfo->Game());
 	UActor* hxSteve = nullptr;
+	// The date, before the level's game and its actors' events, which may read
+	// it, as the original's map load sets it (Engine.dll 0x1038d3a0)
+	UpdateLevelDate();
+
 	const bool newGameForBegunLevel = !GameInfo && LevelInfo->bBegunPlay();
 	if (!GameInfo)
 	{
@@ -1921,6 +1906,30 @@ void Engine::SaveHubLevel(int32_t hubStackLevel)
 		const std::string what = e.what();
 		LogMessage("Hub save not written: " + file.string() + ": " + what.substr(0, what.find('\n')));
 	}
+}
+
+void Engine::UpdateLevelDate()
+{
+	// Update the time fields: the local time to the millisecond, as the
+	// original's ULevel::UpdateTime has it from GetLocalTime.
+	auto clockNow = Lockstep::On ? Lockstep::Date() : std::chrono::system_clock::now();
+	std::time_t now = std::chrono::system_clock::to_time_t(clockNow);
+	std::tm* timedesc = std::localtime(&now);
+	int milliseconds = (int)(std::chrono::duration_cast<std::chrono::milliseconds>(clockNow.time_since_epoch()).count() % 1000);
+
+	// As the original has them: the full year and the month 1 to 12, which is
+	// what the scripts read them as -- StatLog pads a month below 10 and
+	// writes the year as it stands, and MenuScreenSaveGame builds its
+	// timestamp from the save info's the same way. tm counts the year
+	// from 1900 and the month from 0.
+	LevelInfo->Year() = timedesc->tm_year + 1900;
+	LevelInfo->Month() = timedesc->tm_mon + 1;
+	LevelInfo->Day() = timedesc->tm_mday;
+	LevelInfo->DayOfWeek() = timedesc->tm_wday;
+	LevelInfo->Hour() = timedesc->tm_hour;
+	LevelInfo->Minute() = timedesc->tm_min;
+	LevelInfo->Second() = timedesc->tm_sec;
+	LevelInfo->Millisecond() = milliseconds;
 }
 
 void Engine::BeginPlay(const UnrealURL& url)
