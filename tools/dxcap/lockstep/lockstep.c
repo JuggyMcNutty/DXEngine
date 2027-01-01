@@ -309,6 +309,10 @@ static void Trace(Obj o, Obj fn)
 	if (!IsProbing(o, F(fn, 0x20, int)) || (F(o, 0x28, unsigned) & 0x80)) return;
 	if (strcmp(f, "Tick") && strcmp(f, "PlayerTick")) {
 		fprintf(Out, "E %s %s\n", ObjName(o), f);
+		// LOCKSTEP_DRAWS: the numbers a map's load had drawn by each event
+		static int draws = -1;
+		if (draws < 0) draws = getenv("LOCKSTEP_DRAWS") != 0;
+		if (draws && InLoad) fprintf(Out, "V %s after %d\n", ObjName(o), Draws);
 		// Where and how fast, for what physics sends
 		if (!strcmp(f, "HitWall") || !strcmp(f, "Landed") || !strcmp(f, "BumpWall") || !strcmp(f, "FootZoneChange") || !strcmp(f, "Bump"))
 			fprintf(Out, "V %s %s at %.6f,%.6f,%.6f going %.6f,%.6f,%.6f\n", ObjName(o), f, F(o, 0x114, float), F(o, 0x118, float), F(o, 0x11c, float), F(o, 0x144, float), F(o, 0x148, float), F(o, 0x14c, float));
@@ -446,6 +450,13 @@ static int TickSeeded(ActorTickFn tick, Obj o, float dt, int type)
 static int __fastcall OnActorTick(Obj o, int edx, float dt, int type) { return TickSeeded(ActorTick, o, dt, type); }
 // AScriptedPawn::Tick (DeusEx.dll 0x100195a0), which bleeds before its AActor's
 static int __fastcall OnPawnTick(Obj o, int edx, float dt, int type) { return TickSeeded(PawnTick, o, dt, type); }
+
+// HX.dll's own ticks, each of which draws before its AActor's
+static ActorTickFn HXTicks[4];
+static int __fastcall OnHX0(Obj o, int edx, float dt, int type) { return TickSeeded(HXTicks[0], o, dt, type); }
+static int __fastcall OnHX1(Obj o, int edx, float dt, int type) { return TickSeeded(HXTicks[1], o, dt, type); }
+static int __fastcall OnHX2(Obj o, int edx, float dt, int type) { return TickSeeded(HXTicks[2], o, dt, type); }
+static int __fastcall OnHX3(Obj o, int edx, float dt, int type) { return TickSeeded(HXTicks[3], o, dt, type); }
 
 static void __fastcall OnLevelTick(Obj level, int edx, int type, float dt)
 {
@@ -729,11 +740,11 @@ static void Install(void)
 	static const unsigned char begins[] = { 0x55, 0x8b, 0xec, 0x6a, 0xff };
 	HMODULE game = GetModuleHandleA("DeusEx.dll");
 	if (game && !memcmp((char*)game + 0x195a0, begins, 5)) PawnTick = Detour((char*)game + 0x195a0, OnPawnTick);
-	const char* mods[] = { "Fire.dll", "Render.dll" };
-	for (int i = 0; i < 2; i++)
+	const char* mods[] = { "Fire.dll", "Render.dll", "RenderExt.dll" };
+	for (int i = 0; i < 3; i++)
 	{
 		HMODULE m = GetModuleHandleA(mods[i]);
-		if (!m) m = LoadLibraryA(mods[i]);
+		if (!m && i < 2) m = LoadLibraryA(mods[i]);
 		Import(m, RandThunk, DrawRand);
 		Import(m, FrandThunk, DrawFrand);
 		if (i == 1 && m && DrawnName) { PieceOld = Rethunk((char*)m + 0x1104, OnPiece); FilterOld = Rethunk((char*)m + 0x114a, OnFilter); SetupOld = Rethunk((char*)m + 0x10e6, OnSetup); LodOld = Rethunk((char*)m + 0x10a5, OnLod); }
@@ -753,6 +764,13 @@ static void __fastcall OnInit(Obj engine, int edx)
 	{
 		done = 1;
 		HMODULE hx = GetModuleHandleA("HX.dll"), rf = GetModuleHandleA("RF.dll");
+		if (hx)
+		{
+			HXTicks[0] = Detour((char*)hx + 0x1e6f0, OnHX0); // AHXDecoration
+			HXTicks[1] = Detour((char*)hx + 0x1c890, OnHX1); // AHXEffects
+			HXTicks[2] = Detour((char*)hx + 0x20080, OnHX2); // AHXPlayerPawn
+			HXTicks[3] = Detour((char*)hx + 0x22880, OnHX3); // AHXScriptedPawn
+		}
 		if (hx) { ModLevelTick = Detour((char*)hx + 0x49620, OnLevelTick); ModTick = Detour((char*)hx + 0x3c3b0, OnGameTick); ModLoad = Detour((char*)hx + 0x3f3d0, OnLoadMap); }
 		if (rf) { ModLevelTick = Detour((char*)rf + 0x4fd0, OnLevelTick); Detour((char*)rf + 0x6520, NoTickRate); ModLoad = Detour((char*)rf + 0x7b00, OnLoadMap); }
 	}

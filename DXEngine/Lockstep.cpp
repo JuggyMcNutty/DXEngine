@@ -411,6 +411,10 @@ void Lockstep::Event(UObject* object, const std::string& name)
 	if (InLevel && name != "Tick" && name != "PlayerTick" && UObject::TryCast<UActor>(object))
 	{
 		fprintf(Out, "E %s %s\n", object->Name.ToString().c_str(), name.c_str());
+		// LOCKSTEP_DRAWS: the numbers a map's load had drawn by each event
+		static const bool draws = std::getenv("LOCKSTEP_DRAWS") != nullptr;
+		if (draws && LevelTick == 0)
+			fprintf(Out, "V %s after %d\n", object->Name.ToString().c_str(), RandomDraws);
 		if (name == "HitWall" || name == "Landed" || name == "BumpWall" || name == "FootZoneChange" || name == "Bump")
 		{
 			UActor* a = static_cast<UActor*>(object);
