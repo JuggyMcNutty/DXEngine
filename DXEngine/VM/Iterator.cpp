@@ -448,6 +448,15 @@ TraceTextureIterator::TraceTextureIterator(UObject* BaseClass, UObject** OutActo
 {
 	m_CollList = DeusExMultiLineCheck(Start, End, Extent, false);
 	m_Iterator = m_CollList.begin();
+
+	// The Nameless Mod's sets the place to the line's end and the normal back
+	// along it before its first hit (TNMFU.dll 0x10002f43), so a line that
+	// meets nothing leaves them so
+	if (TNMHooks::Get().TraceTexture)
+	{
+		*HitLoc = End;
+		*HitNorm = X87::SafeNormal(Start - End);
+	}
 }
 
 bool TraceTextureIterator::Next()

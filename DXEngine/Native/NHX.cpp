@@ -149,6 +149,66 @@ static CollisionHitList HXMultiLineCheck(ULevel* level, ULevelInfo* levelInfo, c
 	return result;
 }
 
+// The node of the plane the hit was on whose polygon holds the place, from the
+// node met down its chain of coplanar ones; null for none. HX's
+// UHXModel::FindNode (HX.dll 0x100527a0), TNMFU.dll's (0x100032d0) and RF.dll's
+// (0x10003610): the place on one side of every edge, a place on an edge's line
+// within 1e-8 taken as on either.
+static const BspNode* PolygonAt(ULevel* level, const CollisionHit& hit)
+{
+	UModel* model = level->Model;
+	const Array<BspNode>& nodes = level->Collision.LineNodes();
+	// A box's hit names the level's own node, a line's the walked list's
+	auto indexIn = [&](const Array<BspNode>& list) { return !list.empty() && hit.Node >= list.data() && hit.Node < list.data() + list.size() ? (int)(hit.Node - list.data()) : -1; };
+	int index = indexIn(nodes);
+	if (index < 0)
+		index = indexIn(model->Nodes);
+
+	Array<vec3> corners;
+	for (; index >= 0 && (size_t)index < nodes.size(); index = nodes[index].Plane)
+	{
+		const BspNode& node = nodes[index];
+		if (node.Surf < 0 || node.NumVertices == 0)
+			continue;
+		corners.clear();
+		if ((size_t)index < model->Nodes.size())
+		{
+			const BspVert* v = &model->Vertices[model->Nodes[index].VertPool];
+			for (int i = 0; i < node.NumVertices; i++)
+				corners.push_back(model->Points[v[i].Vertex]);
+		}
+		else
+		{
+			// A mover's polygon the tracker filed, its corners in its brush's
+			// own space
+			UMover* mover = UObject::TryCast<UMover>(level->Collision.LineSurface(node.Surf).BrushActor);
+			if (!mover)
+				continue;
+			mat4 toWorld = mover->BrushToWorld();
+			const vec3* local = level->Collision.FiledCorners(index);
+			for (int i = 0; i < node.NumVertices; i++)
+				corners.push_back((toWorld * vec4(local[i], 1.0f)).xyz());
+		}
+
+		dvec3 normal(node.PlaneX, node.PlaneY, node.PlaneZ);
+		int side = 0;
+		bool inside = true;
+		for (size_t i = 0; i < corners.size() && inside; i++)
+		{
+			dvec3 corner = to_dvec3(corners[i]);
+			dvec3 across = cross(to_dvec3(corners[(i + 1) % corners.size()]) - corner, normal);
+			double d = dot(to_dvec3(hit.Location) - corner, across);
+			if (side * d < -1e-8)
+				inside = false;
+			else if (side == 0 && std::abs(d) > 1e-8)
+				side = d > 0.0 ? 1 : -1;
+		}
+		if (inside && side != 0)
+			return &node;
+	}
+	return nullptr;
+}
+
 // UHXLevel::FindTexture (HX.dll 0x100529a0): a level's hit gives the surface
 // of the polygon the line crossed, a mover's the surface of its brush's node
 // it crossed; anything else no texture and flags 0
@@ -159,7 +219,10 @@ UTexture* HXFindTexture(ULevel* level, ULevelInfo* levelInfo, const CollisionHit
 		return nullptr;
 	if (levelInfo && hit.Actor == levelInfo)
 	{
-		const BspSurface& surface = level->Collision.LineSurface(hit.Node->Surf);
+		const BspNode* node = PolygonAt(level, hit);
+		if (!node)
+			return nullptr;
+		const BspSurface& surface = level->Collision.LineSurface(node->Surf);
 		flags = (int)surface.PolyFlags;
 		return surface.Material;
 	}
