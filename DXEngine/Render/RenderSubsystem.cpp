@@ -17,20 +17,25 @@
 #include "VM/ScriptCall.h"
 #include "Engine.h"
 #include "Package/PackageManager.h"
+#include "Packages/TNM/UTNM.h"
 #include "Utils/StrTools.h"
 #include "Packages/Engine/Actors/Brush/UMover.h"
 #include <chrono>
 
 RenderSubsystem::RenderSubsystem(RenderDevice* renderdevice) : Device(renderdevice)
 {
-	// RenderExt.dll's one setting that shows (dx-reverse-info
+	// RenderExt.dll's one setting that shows, and the meshes it keeps behind
+	// the eye, as The Nameless Mod's own Render.dll does (dx-reverse-info
 	// renderext-dll.md), for an ini that names that renderer
 	PackageManager* packages = engine->packages.get();
 	if (StrTools::equals_ignore_case(packages->GetIniValue("system", "Engine.Engine", "Render", ""), "RenderExt.RenderExt"))
 	{
 		int depth = std::atoi(packages->GetIniValue("system", "RenderExt.RenderExt", "MaxFrameRecursion", "4").c_str());
 		MaxFrameDepth = std::clamp(depth, 1, 16) - 1;
+		MeshesBehindEye = true;
 	}
+	if (StrTools::equals_ignore_case(packages->GetIniValue("system", "Engine.Engine", "Root", ""), "TNMGUI.tnmRootWindow"))
+		MeshesBehindEye = true;
 }
 
 void RenderSubsystem::DrawGame(float levelTimeElapsed)
@@ -118,7 +123,7 @@ void RenderSubsystem::DrawGame(float levelTimeElapsed)
 		// Nothing of the world while a joining client's player waits in
 		// the Entry level, the renderer's level the game's.
 		UPlayerPawn* viewer = engine->viewport->Actor();
-		if (viewer && viewer->XLevel() == engine->Level && (!engine->dxRootWindow || engine->dxRootWindow->bRender()))
+		if (viewer && viewer->XLevel() == engine->Level && (!engine->dxRootWindow || engine->dxRootWindow->bRender() || TNMHooks::Get().SceneWhole()))
 		{
 			DrawScene();
 			RenderOverlays();

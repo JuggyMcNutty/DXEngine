@@ -530,7 +530,13 @@ static int __fastcall OnSetup(Obj sprite, int edx, Obj frame)
 	int r = SetupOld(sprite, frame);
 	Obj actor = F(sprite, 148, Obj);
 	if (Out && actor && !_stricmp(ObjName(actor), DrawnName))
+	{
+		float* at = &F(actor, 0x114, float);
+		float* eye = &F(frame, 52, float);
+		fprintf(Out, "D %s at %.6f,%.6f,%.6f in frame %d by %d at %d,%d from %.6f,%.6f,%.6f along %.6f,%.6f,%.6f sides %.6f,%.6f,%.6f,%.6f\n", ObjName(actor), at[0], at[1], at[2],
+			F(frame, 168, int), F(frame, 172, int), F(frame, 176, int), F(frame, 180, int), eye[0], eye[1], eye[2], eye[9], eye[10], eye[11], F(frame, 0xec, float), F(frame, 0xf0, float), F(frame, 0xf4, float), F(frame, 0xf8, float));
 		fprintf(Out, "D %s %s %d,%d to %d,%d depth %.6f\n", ObjName(actor), r ? "rectangle" : "none", F(sprite, 152, int), F(sprite, 156, int), F(sprite, 160, int), F(sprite, 164, int), F(sprite, 8, float));
+	}
 	return r;
 }
 
@@ -740,6 +746,10 @@ static void Install(void)
 	static const unsigned char begins[] = { 0x55, 0x8b, 0xec, 0x6a, 0xff };
 	HMODULE game = GetModuleHandleA("DeusEx.dll");
 	if (game && !memcmp((char*)game + 0x195a0, begins, 5)) PawnTick = Detour((char*)game + 0x195a0, OnPawnTick);
+	// The Nameless Mod's Render.dll, built again: its sprites' setup alone
+	// (sub esp, 44h; push ebx; push ebp)
+	static const unsigned char tnm[] = { 0x83, 0xec, 0x44, 0x53, 0x55 };
+	int rebuilt = 0;
 	const char* mods[] = { "Fire.dll", "Render.dll", "RenderExt.dll" };
 	for (int i = 0; i < 3; i++)
 	{
@@ -747,8 +757,10 @@ static void Install(void)
 		if (!m && i < 2) m = LoadLibraryA(mods[i]);
 		Import(m, RandThunk, DrawRand);
 		Import(m, FrandThunk, DrawFrand);
-		if (i == 1 && m && DrawnName) { PieceOld = Rethunk((char*)m + 0x1104, OnPiece); FilterOld = Rethunk((char*)m + 0x114a, OnFilter); SetupOld = Rethunk((char*)m + 0x10e6, OnSetup); LodOld = Rethunk((char*)m + 0x10a5, OnLod); }
-		if (i == 1 && m && RowOf >= 0) { ClipSurfOld = Rethunk((char*)m + 0x11fe, OnClipSurf); CopyOld = Rethunk((char*)m + 0x107d, OnCopy); UpdateOld = Rethunk((char*)m + 0x116d, OnUpdate); BoundOld = Rethunk((char*)m + 0x1041, OnBound); BoxOld = Rethunk((char*)m + 0x11ef, OnBox); }
+		if (i == 1 && m) rebuilt = !memcmp((char*)m + 0x1bcb0, tnm, 5);
+		if (i == 1 && m && DrawnName && rebuilt) SetupOld = Detour((char*)m + 0x1bcb0, OnSetup);
+		if (i == 1 && m && DrawnName && !rebuilt) { PieceOld = Rethunk((char*)m + 0x1104, OnPiece); FilterOld = Rethunk((char*)m + 0x114a, OnFilter); SetupOld = Rethunk((char*)m + 0x10e6, OnSetup); LodOld = Rethunk((char*)m + 0x10a5, OnLod); }
+		if (i == 1 && m && RowOf >= 0 && !rebuilt) { ClipSurfOld = Rethunk((char*)m + 0x11fe, OnClipSurf); CopyOld = Rethunk((char*)m + 0x107d, OnCopy); UpdateOld = Rethunk((char*)m + 0x116d, OnUpdate); BoundOld = Rethunk((char*)m + 0x1041, OnBound); BoxOld = Rethunk((char*)m + 0x11ef, OnBox); }
 	}
 }
 

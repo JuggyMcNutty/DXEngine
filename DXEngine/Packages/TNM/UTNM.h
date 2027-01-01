@@ -53,4 +53,11 @@ struct TNMHooks
 
 	// The scale the player's CustomUIScale asks, 0 for none
 	int PlayerUIScale() const;
+
+	// Whether the scene keeps the whole frame: KentiesUIFix stands in for
+	// PreRenderWindows (TNMFU.dll 0x10003a20) and lays the root out alone,
+	// where the game's then cuts the scene to the render viewport and stops
+	// it with rendering off (Extension.dll 0x1003a7dd). A conversation's bars
+	// and a menu's background are drawn over it
+	bool SceneWhole() const { return PlayerUIScale() != 0; }
 };

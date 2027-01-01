@@ -4792,11 +4792,12 @@ Nameless Mod shares in part:
   drawn before its first tick; 200 frames a second at
   most; negative slots saved and deleted, no SAVING drawn for its automatic
   saves.
-- **Its renderer's one setting that shows**
+- **What its renderer does otherwise**
   ([renderext-dll.md](https://github.com/JuggyMcNutty/dx-reverse-info/blob/main/renderext-dll.md)),
   when `Render=` is `RenderExt.RenderExt`: how many mirrors deep a frame opens
-  (`MaxFrameRecursion`). Its tables' sizes are no matter here: DXEngine's have
-  none.
+  (`MaxFrameRecursion`), and a mesh whose place is behind the eye but which
+  reaches past it counts as drawn (lockstep: a terrorist at the player's back in
+  03_NYC_MolePeople). Its tables' sizes are no matter here: DXEngine's have none.
 - **Its modes** (Biomod, Shifter, Human Revolution, Vanilla): `GET` and `SET
   LaunchSystem`, by which its scripts know the mode and its Gameplay Mode
   changes it, are `Core.System`'s settings here, and its text folders
@@ -4840,8 +4841,17 @@ by its own natives alone, 34:
   are written in the engine's own folder, and a wrong expression is logged and
   finds nothing, fatal in the original.
 - **`TNMFU`**: the interface's scale by the player's setting, a hit's texture,
-  the free disk space. `PatchUnlitSurfaces` does nothing: DXEngine draws an unlit
-  surface with no light map as it is.
+  the free disk space. Its scale stands in for the game's `PreRenderWindows`, so a
+  conversation's bars and a menu are drawn over a scene that keeps the whole frame
+  (lockstep: which drops of 20_FCDowntown's rain count as drawn).
+  `PatchUnlitSurfaces` does nothing: DXEngine draws an unlit surface with no
+  light map as it is.
+- **Its `Render.dll`** keeps a mesh that reaches past the eye, as Revision's
+  renderer does.
+- **Its text** is read from its paths' folders, by choice as any mod's (below):
+  the Workshop item's `DeusEx.opt` and the game's `Engine.int` give theirs, where
+  the original, reading `TNM2` alone, finds neither. So the game's napalm canister
+  has the belt text `BUG!!!`, the original's `NAPALM`.
 - **`TNMSaveBugHotfix`** records that it is on: what it mends in the original's
   save, a level's info taken for another's, is not so here.
 

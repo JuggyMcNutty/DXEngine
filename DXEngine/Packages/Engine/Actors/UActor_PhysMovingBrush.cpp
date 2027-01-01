@@ -51,6 +51,11 @@ void UActor::TickMovingBrush(float elapsed)
 	UMover* mover = UObject::TryCast<UMover>(this);
 	if (mover)
 	{
+		// The key is taken once, before the loop (Engine.dll 0x103de6e1): what
+		// is left of a tick in which InterpolateEnd sent the mover on to
+		// another key still moves it to the key it has reached, so it starts
+		// for the new one on the next tick, its PhysAlpha already begun
+		const int keyIndex = clamp((int)mover->KeyNum(), 0, 7);
 		float timeLeft = elapsed;
 		while (timeLeft > 0.0f)
 		{
@@ -83,7 +88,6 @@ void UActor::TickMovingBrush(float elapsed)
 			}
 			float t = (float)share;
 
-			int keyIndex = clamp((int)mover->KeyNum(), 0, 7);
 			vec3 oldpos = mover->OldPos();
 			vec3 basepos = mover->BasePos();
 			vec3 keypos = mover->KeyPos()[keyIndex];

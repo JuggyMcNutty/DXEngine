@@ -11,6 +11,7 @@
 #include "RenderDevice/RenderDevice.h"
 #include "Packages/Engine/UViewport.h"
 #include "Packages/Engine/URenderIterator.h"
+#include "Packages/TNM/UTNM.h"
 #include "Packages/Engine/Resources/Level/UModel.h"
 #include "Packages/Engine/Resources/Level/UPolys.h"
 #include "Packages/Engine/Actors/Brush/UMover.h"
@@ -407,15 +408,34 @@ bool VisibleFrame::SpriteRectangle(UActor* actor, ProxyRect& rect)
 	return SpriteRectangle(candidate, rect);
 }
 
+// Whether a mesh whose place is behind the eye may reach past it, as
+// RenderExt.dll (0x10015d6d) and The Nameless Mod's Render.dll (0x10b1bdcc)
+// ask it: within 200 units of the eye, and no further than its size, half its
+// box's longest side and its origin's furthest, scaled, times the root of 3
+static bool ReachesPastEye(UActor* actor, const vec3& eye)
+{
+	UMesh* mesh = actor->Mesh();
+	vec3 away = actor->Location() - eye;
+	float distance = (away.z * away.z + away.y * away.y) + away.x * away.x;
+	if (!(distance <= 40000.0f))
+		return false;
+	vec3 size = mesh->BoundingBox.max - mesh->BoundingBox.min;
+	float side = std::max({ size.x * mesh->Scale.x, size.y * mesh->Scale.y, size.z * mesh->Scale.z });
+	float origin = std::max({ std::abs(mesh->Origin.x), std::abs(mesh->Origin.y), std::abs(mesh->Origin.z) });
+	float reach = ((side * 0.5f + origin) * actor->DrawScale()) * 1.7320510149002075f;
+	return reach * reach >= distance;
+}
+
 // An actor's rectangle as the original's FDynamicSprite::Setup makes it
 // (Render.dll 0x10b23910), its sums floats'
 bool VisibleFrame::SpriteRectangle(ProxyCandidate& candidate, ProxyRect& rect)
 {
 	// Only a mesh or a sprite has one: at the depth of the actor's location,
-	// none when that is behind the viewer.
+	// none when that is behind the viewer, but for a mod's renderer that
+	// keeps a mesh reaching past the eye.
 	vec3 location = Clipper.ToView(candidate.Location);
 	rect.Z = location.z;
-	if (location.z < 0.0f)
+	if (location.z < 0.0f && !(candidate.Mesh && engine->render->MeshesBehindEye && ReachesPastEye(candidate.Actor, ViewLocation.xyz())))
 		return false;
 
 	if (candidate.Mesh)
@@ -932,6 +952,10 @@ void VisibleFrame::ProcessRenderIterators()
 	{
 		if (actor->bDeleteMe())
 			continue;
+		// Hidden, or kept from this viewer, it lists nothing: the original
+		// asks that before its iterator (SetupDynamics, Render.dll 0x10b22e7b)
+		if (VisibleActor::PassedOver(actor, PortalDepth))
+			continue;
 		URenderIterator* iterator = actor->RenderInterface();
 		if (!iterator)
 			continue;
@@ -1010,7 +1034,7 @@ void VisibleFrame::SetupSceneFrame(const mat4& worldToView)
 		Frame.FX = (float)Frame.X;
 		Frame.FY = (float)Frame.Y;
 	}
-	else if (engine->dxRootWindow && engine->dxRootWindow->RenderViewportSet)
+	else if (engine->dxRootWindow && engine->dxRootWindow->RenderViewportSet && !TNMHooks::Get().SceneWhole())
 	{
 		float virtscale = engine->dxRootWindow->GetVirtualScale();
 		float x = engine->dxRootWindow->renderX();

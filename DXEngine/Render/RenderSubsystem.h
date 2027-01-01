@@ -22,6 +22,11 @@ public:
 	// How many frames deep a mirror or a warp zone opens one: Render.dll's 3
 	int MaxFrameDepth = 3;
 
+	// Whether a mesh whose place is behind the eye may still have a rectangle,
+	// as RenderExt.dll's and The Nameless Mod's Render.dll give it one and the
+	// game's does not (VisibleFrame::SpriteRectangle)
+	bool MeshesBehindEye = false;
+
 	void PreRenderWindows(UCanvas* canvas);
 	void PostRenderWindows(UCanvas* canvas);
 	void DrawWindowInfo(UFont* font, UWindow* window, int depth, float& curY);
