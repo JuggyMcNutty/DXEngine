@@ -80,10 +80,11 @@ vec3 BrushPlanes::HitNormal(const vec3& n) const
 // middle lies nearest in front of, the box pushed out 1.02 times the
 // overlap), which no caller reads: FindSpot and the encroachment ask only
 // whether it hit. No caller passes node flags (the walk would read them).
-bool OverlapAABBModel::TestOverlap(UModel* model, const vec3& location, const vec3& extent, const BrushPlanes* brush)
+bool OverlapAABBModel::TestOverlap(UModel* model, const vec3& location, const vec3& extent, const BrushPlanes* brush, const Array<BspNode>* pointNodes)
 {
 	Model = model;
 	Brush = brush;
+	PointNodes = pointNodes;
 	Location = location;
 	Extent = extent;
 	if (!Model)
@@ -98,13 +99,17 @@ bool OverlapAABBModel::TestOverlap(UModel* model, const vec3& location, const ve
 // With no extent (0x103f16c5): the point down its side of each plane, on the
 // plane counting as behind, the front of a solid boundary empty and its back
 // solid, any other node leaving the space as it was; in solid where it ends.
+// The level's are taken with the movers filed in them, so a point within a
+// mover is in solid: smoke drifting into a fan is gone. A box needs none of
+// them: a filed node has no hull.
 bool OverlapAABBModel::PointInSolid()
 {
+	const Array<BspNode>& nodes = PointNodes ? *PointNodes : Model->Nodes;
 	bool outside = Model->RootOutside != 0;
 	int iNode = 0;
 	while (iNode >= 0)
 	{
-		const BspNode& node = Model->Nodes[iNode];
+		const BspNode& node = nodes[iNode];
 		vec4 plane = NodePlane(node);
 		auto R = X87::Round;
 		double dist = R(R(R(R((double)plane.z * Location.z) + R((double)plane.y * Location.y)) + R((double)plane.x * Location.x)) - plane.w);

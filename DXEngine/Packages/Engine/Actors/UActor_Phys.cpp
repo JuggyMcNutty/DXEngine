@@ -600,7 +600,7 @@ bool UActor::CheckEncroachment(const vec3& location, const Rotator& rotation, bo
 		XLevel()->Collision.EncroachedActors(location, CollisionHeight(), CollisionRadius());
 	for (UActor* other : others)
 	{
-		if (other == this || other == Level() || other->bDeleteMe() || !EncroachBlockedBy(other))
+		if (other == this || other == Level() || !EncroachBlockedBy(other))
 			continue;
 		if (movingBrush)
 		{
@@ -629,7 +629,7 @@ bool UActor::CheckEncroachment(const vec3& location, const Rotator& rotation, bo
 	}
 	for (UActor* other : others)
 	{
-		if (other == this || other == Level() || other->bDeleteMe())
+		if (other == this || other == Level())
 			continue;
 		if (EncroachBlockedBy(other))
 			CallEvent(other, EventName::EncroachedBy, { ExpressionValue::ObjectValue(this) });

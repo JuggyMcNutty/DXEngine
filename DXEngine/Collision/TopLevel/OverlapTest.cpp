@@ -38,7 +38,7 @@ CollisionHitList OverlapTester::TestOverlap(const vec3& location, float height, 
 	if (testWorld)
 	{
 		OverlapAABBModel overlapmodel;
-		if (overlapmodel.TestOverlap(GetLevel()->Model, location, extents))
+		if (overlapmodel.TestOverlap(GetLevel()->Model, location, extents, nullptr, &GetLevel()->Collision.LineNodes()))
 			hits.push_back({ 0.0f, vec3(0.0f), nullptr, nullptr, nullptr });
 	}
 

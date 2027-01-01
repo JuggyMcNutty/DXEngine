@@ -43,7 +43,9 @@ public:
 	// along the world's axes, overlaps the model's solid; with no extent,
 	// whether the point lies in it. brush: the model is a brush standing
 	// there, its planes taken into the world; none, the level's own.
-	bool TestOverlap(UModel* model, const vec3& location, const vec3& extent, const BrushPlanes* brush = nullptr);
+	// pointNodes: the nodes a point is taken down, the level's with the movers
+	// filed in them; none, the model's.
+	bool TestOverlap(UModel* model, const vec3& location, const vec3& extent, const BrushPlanes* brush = nullptr, const Array<BspNode>* pointNodes = nullptr);
 
 private:
 	bool PointInSolid();
@@ -55,6 +57,7 @@ private:
 
 	UModel* Model = nullptr;
 	const BrushPlanes* Brush = nullptr;
+	const Array<BspNode>* PointNodes = nullptr;
 	vec3 Location = vec3(0.0f);
 	vec3 Extent = vec3(0.0f);
 };

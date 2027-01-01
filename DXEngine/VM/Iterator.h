@@ -103,12 +103,11 @@ public:
 	bool Next() override;
 	void Mark(GCMarker& marker) override;
 private:
-	bool NextByScan();
-
 	UStruct* BaseClass = nullptr;
 	UObject** Actor = nullptr;
 	int* outIndex = nullptr;
-	size_t position = 0;
+	size_t position = 0; // the slot looked at next
+	size_t total = 0;    // the lap's slots
 	size_t visited = 0;
 	ULevel* Level = nullptr; // the caller's own level, the actors walked
 };
