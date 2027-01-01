@@ -22,13 +22,16 @@
 //           more played on it, before the next map
 //   bMortal the player can be hurt
 //   Flags   each that many ticks every flag is logged (512)
+//   Shot    each that many ticks a picture is taken, the HUD hidden: the
+//           tick's frame is marked for the original's grabber, which
+//           lockstep.c holds it for, and the next tick takes DXEngine's
 // and the next map, or an exit, after Ticks (640). Lines start "DXLOCK:".
 //=============================================================================
 class LockstepConsole extends Console;
 
 var config string TargetMap, Maps, More;
 var config string Gives;
-var config int Ticks, Hop, HopSkip, Frob, Fire, Flags;
+var config int Ticks, Hop, HopSkip, Frob, Fire, Flags, Shot;
 var config int Talk, TalkFor, Bark, Trig;
 var config bool bMortal, bTravel, bReload;
 
@@ -39,6 +42,7 @@ var int TalkAt, TalkWait, TalkRun, TalkPick, BarkMode, TrigAt;
 var Actor Talker;
 var Conversation Con;
 var int Wait;
+var int Marking, MarkShot; // Marking read by lockstep.c
 
 function string TakeWord(out string List)
 {
@@ -307,6 +311,37 @@ function NextMap(DeusExPlayer P)
 	LastTime = -1;
 }
 
+event PostRender(canvas C)
+{
+	local int i;
+	Super.PostRender(C);
+	if (Marking == 0)
+		return;
+	C.Style = 1;
+	C.SetPos(0, 0);
+	C.DrawColor.R = 255;
+	C.DrawColor.G = 0;
+	C.DrawColor.B = 255;
+	C.DrawRect(Texture'Solid', 12, 12);
+	for (i = 0; i < 8; i++)
+	{
+		if ((MarkShot & (1 << i)) != 0)
+		{
+			C.DrawColor.R = 255;
+			C.DrawColor.G = 255;
+			C.DrawColor.B = 255;
+		}
+		else
+		{
+			C.DrawColor.R = 0;
+			C.DrawColor.G = 0;
+			C.DrawColor.B = 0;
+		}
+		C.SetPos(12 + 12 * i, 0);
+		C.DrawRect(Texture'Solid', 12, 12);
+	}
+}
+
 event Tick(float Delta)
 {
 	local DeusExPlayer P;
@@ -381,6 +416,19 @@ event Tick(float Delta)
 		TrigOn(P);
 	if (Count % Flags == 0 || Count == Ticks)
 		LogFlags(P);
+	if (Marking != 0)
+	{
+		P.ConsoleCommand("shot");
+		Marking = 0;
+		MarkShot++;
+	}
+	if (Shot > 0 && Count % Shot == 0 && Count < Ticks)
+	{
+		Log("DXLOCK: shot " $ MarkShot $ " " $ TargetMap $ " tick " $ Count);
+		if (DeusExRootWindow(P.rootWindow) != None && DeusExRootWindow(P.rootWindow).hud != None)
+			DeusExRootWindow(P.rootWindow).hud.Hide();
+		Marking = 1;
+	}
 	if (Count >= Ticks)
 	{
 		Log("DXLOCK: done at " $ Count);

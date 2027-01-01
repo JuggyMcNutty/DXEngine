@@ -642,6 +642,27 @@ static void __fastcall OnLod(Obj render, int edx, Obj frame, Obj actor, Obj ligh
 	}
 }
 
+// LockstepConsole's marked frame (its Marking), on the window since the last
+// draw: held there for grab.py, which reads the window five times a second
+static void HoldMark(void)
+{
+	static Obj console;
+	static int at, looked;
+	if (!looked)
+	{
+		for (int i = 0; i < ((int*)GObjects)[1] && !console; i++)
+		{
+			Obj o = GObjects[0][i];
+			Obj c = o ? F(o, 0x24, Obj) : 0;
+			if (!c || strcmp(ObjName(c), "LockstepConsole")) continue;
+			for (Obj p = F(c, CHILDREN, Obj); p; p = F(p, NEXT, Obj))
+				if (!strcmp(ObjName(p), "Marking")) { console = o; at = F(p, OFFSET, int); }
+		}
+		looked = console != 0;
+	}
+	if (console && F(console, at, int)) Sleep(900);
+}
+
 static void Install(void);
 static int GLEVEL;
 static void __fastcall OnGameTick(Obj engine, int edx, float dt)
@@ -650,6 +671,7 @@ static void __fastcall OnGameTick(Obj engine, int edx, float dt)
 	// Not in Init: Render.dll loaded there hangs the game
 	static int begun;
 	if (!begun) { begun = 1; Install(); }
+	HoldMark();
 	*GTimestampP = 0;
 	GameLevel = (Obj)((char*)engine + GLEVEL);
 	float step = Loaded ? 0.4f : (float)Step;
