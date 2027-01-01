@@ -15,6 +15,7 @@ public:
 	CollisionHit(float fraction, vec3 normal, UActor* actor, BspNode* node, BspNode* nodeHead, vec3 location = vec3(0.0f)) : Fraction(fraction), Normal(normal), Actor(actor), Node(node), NodeHead(nodeHead), Location(location) { }
 
 	float Fraction = 1.0;
+	bool Refused = false; // the move not made, its EncroachingOn having stopped it
 	vec3 Normal = vec3(0.0);
 	UActor* Actor = nullptr;
 	BspNode* Node = nullptr;

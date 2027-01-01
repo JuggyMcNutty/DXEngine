@@ -99,7 +99,9 @@ void ULevel::Tick(float elapsed, bool gamePaused)
 	// 200 frames a second it would run the game fast.
 	elapsed = std::min(elapsed, 0.4f);
 
+	inTick = true;
 	TickDeusEx(elapsed, gamePaused);
+	inTick = false;
 
 	// Without a nulled slot the compacted list is the same list; the first
 	// dynamic actor moves down by the static slots emptied before it.
@@ -248,12 +250,13 @@ void ULevel::TickDeusEx(float elapsed, bool gamePaused)
 
 // One actor's tick in Deus Ex's level tick: whether it counted as ticked (in
 // stasis too), not waiting for its owner. Its class's tick starts with
-// UActor::StartTick, which says how it went (TickStarted).
+// UActor::StartTick, which says how it went (TickStarted). One destroyed before
+// its turn in the second pass is ticked all the same, as the original's second
+// pass asks no bDeleteMe (0x103a56e9): an item a conversation spawned and
+// destroyed falls that tick, what it meets told by EncroachedBy. The list's
+// own pass finds no destroyed actor, its slot None.
 bool ULevel::TickActorDeusEx(float elapsed, UActor* actor)
 {
-	if (actor->bDeleteMe())
-		return false;
-
 	lastStart = TickStart::Ticked;
 	if (Lockstep::On)
 	{
@@ -275,6 +278,14 @@ void ULevel::TickStarted(UActor* actor, TickStart start)
 {
 	lastStart = start;
 	if (start == TickStart::Waiting)
+		ownerWait.push_back(actor);
+}
+
+// An actor spawned in the level's tick joins those the second pass ticks if the
+// list's own has not, as the original's SpawnActor adds it (0x10394f60)
+void ULevel::SpawnedInTick(UActor* actor)
+{
+	if (inTick)
 		ownerWait.push_back(actor);
 }
 

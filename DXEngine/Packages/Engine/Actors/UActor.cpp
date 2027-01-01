@@ -134,6 +134,7 @@ UActor* UActor::Spawn(UClass* SpawnClass, std::optional<UActor*> SpawnOwner, std
 		// finds it (0x1039569c)
 		actor->InitBase();
 		CallEvent(actor, "PostPostBeginPlay");
+		XLevel()->SpawnedInTick(actor);
 
 		static bool spawnNotificationLocked = false;
 		if (!spawnNotificationLocked)
@@ -629,7 +630,8 @@ void UActor::Tick(float elapsed)
 // (dx-reverse-info/engine-dll.md, moving).
 bool UActor::Move(const vec3& delta)
 {
-	return TryMoveHeldOff(delta).Fraction > 0.0f;
+	CollisionHit hit = TryMoveHeldOff(delta);
+	return hit.Fraction > 0.0f && !hit.Refused;
 }
 
 // The script's MoveSmooth (AActor::execMoveSmooth, Engine.dll 0x103c8e10):
@@ -638,7 +640,8 @@ bool UActor::Move(const vec3& delta)
 bool UActor::MoveSmooth(const vec3& delta)
 {
 	bJustTeleported() = false;
-	return TryMoveSmooth(delta).Fraction > 0.0f;
+	CollisionHit hit = TryMoveSmooth(delta);
+	return hit.Fraction > 0.0f && !hit.Refused;
 }
 
 void UActor::MakeNoise(float loudness)

@@ -235,6 +235,8 @@ bool UActor::SetRotation(const Rotator& newRotation, bool checkBrush)
 	// of two actors a line meets at one time it is the one found first.
 	bool whole = StandingCount() != 0 && !identical(oldRotation, newRotation);
 	TurnBasedActors(oldRotation, newRotation);
+	if (whole && !UObject::TryCast<UPawn>(this) && CheckEncroachment(Location(), newRotation))
+		return false;
 	if (whole)
 		XLevel()->Collision.RemoveFromCollision(this);
 	Rotation() = newRotation;
@@ -844,26 +846,33 @@ CollisionHit UActor::FinishMove(const vec3& actuallyMoved, const CollisionHitLis
 {
 	StatClock clock(XLevel()->Stats.Move);
 
+	// What stands on it is carried first, in the level's order, whatever comes
+	// of its own move (0x103998b9); a destroyed rider is passed over, as the
+	// move's two twins pass it (TurnBasedActors, MoveBrush): a destroyed Fire
+	// based on its burning carrier again by its BaseChange inside Destroy
+	if (!BasedActors.empty())
+	{
+		Array<UActor*> riders = BasedActors;
+		std::sort(riders.begin(), riders.end(), [](UActor* a, UActor* b) { return a->Index < b->Index; });
+		for (UActor* rider : riders)
+		{
+			if (rider->ActorBase() == this && !rider->bDeleteMe())
+				rider->TryMove(actuallyMoved, false, false);
+		}
+	}
+
+	// Any but a pawn is then asked about what it would overlap there, as at a
+	// placing: stopped by its EncroachingOn it stays, and what blocks it hears
+	// EncroachedBy, each move it makes inside it (0x10399bcb)
+	if (!UObject::TryCast<UPawn>(this) && CheckEncroachment(Location() + actuallyMoved))
+	{
+		blockingHit.Refused = true;
+		return blockingHit;
+	}
+
 	XLevel()->Collision.RemoveFromCollision(this);
 	Location() += actuallyMoved;
 	XLevel()->Collision.AddToCollision(this);
-
-	for (size_t i = 0; i < BasedActors.size(); )
-	{
-		UActor* basedActor = BasedActors[i];
-		// A destroyed rider is passed over, as the move's two twins pass it
-		// (TurnBasedActors, MoveBrush): a destroyed Fire based on its
-		// burning carrier again by its BaseChange inside Destroy
-		if (basedActor->bDeleteMe())
-		{
-			i++;
-			continue;
-		}
-		basedActor->TryMove(actuallyMoved, false, false);
-		// UnrealScript events triggered in TryMove can call methods such as SetBase or Destroy, so need to guard while iterating.
-		if (i < BasedActors.size() && BasedActors[i] == basedActor)
-			i++;
-	}
 
 	// Send bump notification if we hit an actor
 	if (blockingHit.Actor)
