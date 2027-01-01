@@ -937,6 +937,39 @@ void PackageManager::ScanPaths()
 	}
 }
 
+// The original looks for each file along its System's Paths as they stand
+// (appFindPackageFile, Core.dll 0x10148ec0), so a SET of them serves the next
+// map: Revision 2.0's first start puts its EchelonMaps before its Maps. A
+// package already open stays what it is, and a name a net game took a
+// download for keeps the download.
+void PackageManager::RescanPaths()
+{
+	std::map<std::string, std::string> downloads;
+	for (const auto& it : replacedPackageFilenames)
+	{
+		const std::string key = NameString::Folded(it.first.ToString());
+		auto file = packageFilenames.find(key);
+		if (file != packageFilenames.end())
+			downloads[key] = file->second;
+	}
+
+	packageFilenames.clear();
+	mapFolders.clear();
+	maps.clear();
+	ScanPaths();
+	ScanForMaps();
+
+	for (auto& it : replacedPackageFilenames)
+	{
+		const std::string key = NameString::Folded(it.first.ToString());
+		auto file = packageFilenames.find(key);
+		it.second = file != packageFilenames.end() ? file->second : std::string();
+		auto download = downloads.find(key);
+		if (download != downloads.end())
+			packageFilenames[key] = download->second;
+	}
+}
+
 void PackageManager::ScanSaveInfos()
 {
 	// A save folder that cannot be read, or a slot whose SaveInfo is no

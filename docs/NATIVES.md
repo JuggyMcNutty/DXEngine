@@ -4748,7 +4748,7 @@ fraction of a unit from the trigger that sends Paul away: the first frame's 0.4 
 fall to the floor passes it by in both, where falls of a common frame's length set
 it off in either engine (`PlaceConsole` with `Fall`).
 
-**Revision** (1.7.5, Steam's) starts from its own `System` (`--system`): its menu
+**Revision** (2.0.0, Steam's) starts from its own `System` (`--system`): its menu
 and a new game's first map play side by side with the original's
 (`IntroConsole`, `ModStartConsole`, by `tools/dxcap/mods.sh side`), every native
 its packages declare the engine's. What DXEngine carries of its DLLs, which The
@@ -4802,7 +4802,10 @@ Nameless Mod shares in part:
 - **Its modes** (Biomod, Shifter, Human Revolution, Vanilla): `GET` and `SET
   LaunchSystem`, by which its scripts know the mode and its Gameplay Mode
   changes it, are `Core.System`'s settings here, and its text folders
-  (`OverrideLocalizationPaths`) come before any other.
+  (`OverrideLocalizationPaths`) come before any other. A `SET` of the `Paths`
+  serves the next map, as the original's: the first start on the settings of a
+  Revision before 2.0 puts `EchelonMaps` before `Maps`, and the new game begun
+  there opens 2.0's Liberty Island (`TourConsole`: the same actors of each class).
 
 43 of its menus and eight of the player's screens give the same tree of windows
 in both engines, place, size and text (`WindowsConsole`: the disk's free space

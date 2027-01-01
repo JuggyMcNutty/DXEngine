@@ -520,6 +520,9 @@ void SaveNativeConfig(const NativeConfigClass* cls)
 	}
 	// Its arrays in the section now, as the defaults hold them
 	DropArrayDefaults(cls);
+	// The search paths and folders are the running System's own
+	if (std::string_view(cls->Name) == "Core.System")
+		pm->RescanPaths();
 	engine->FlushConfig();
 }
 
