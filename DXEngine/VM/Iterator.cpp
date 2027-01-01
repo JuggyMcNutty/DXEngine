@@ -485,7 +485,7 @@ bool TraceTextureIterator::Next()
 		// mover's too, and no group for a texture in its package alone
 		texture = HXFindTexture(engine->Level, engine->LevelInfo, hit, *flags);
 		*TexName = texture ? texture->Name : NameString();
-		*TexGroup = texture && texture->Outer() ? texture->Outer()->Name : NameString();
+		*TexGroup = HXTextureGroup(texture);
 		return true;
 	}
 	if (hit.Actor == engine->LevelInfo && hit.Node)

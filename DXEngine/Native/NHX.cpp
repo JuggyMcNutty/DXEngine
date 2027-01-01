@@ -10,6 +10,7 @@
 #include "Package/PackageManager.h"
 #include "Packages/HX/UHX.h"
 #include "Packages/HX/HXGame.h"
+#include "Packages/TNM/UTNM.h"
 #include "Packages/Core/UClass.h"
 #include "Packages/Core/UFunction.h"
 #include "Packages/Core/Properties/UProperty.h"
@@ -151,9 +152,10 @@ static CollisionHitList HXMultiLineCheck(ULevel* level, ULevelInfo* levelInfo, c
 
 // The node of the plane the hit was on whose polygon holds the place, from the
 // node met down its chain of coplanar ones; null for none. HX's
-// UHXModel::FindNode (HX.dll 0x100527a0), TNMFU.dll's (0x100032d0) and RF.dll's
-// (0x10003610): the place on one side of every edge, a place on an edge's line
-// within 1e-8 taken as on either.
+// UHXModel::FindNode (HX.dll 0x100527a0) and RF.dll's (0x10003610): each edge's
+// side of the place not the other than the edge's before, a place on an edge's
+// line on either. The Nameless Mod's (TNMFU.dll 0x100032d0) keeps the first
+// side found, a place within 1e-8 of an edge's line on either, and wants one.
 static const BspNode* PolygonAt(ULevel* level, const CollisionHit& hit)
 {
 	UModel* model = level->Model;
@@ -191,19 +193,37 @@ static const BspNode* PolygonAt(ULevel* level, const CollisionHit& hit)
 		}
 
 		dvec3 normal(node.PlaneX, node.PlaneY, node.PlaneZ);
+		const bool margin = TNMHooks::Get().TraceTexture;
 		int side = 0;
+		float before = 0.0f;
 		bool inside = true;
+		auto R = X87::Round;
 		for (size_t i = 0; i < corners.size() && inside; i++)
 		{
-			dvec3 corner = to_dvec3(corners[i]);
-			dvec3 across = cross(to_dvec3(corners[(i + 1) % corners.size()]) - corner, normal);
-			double d = dot(to_dvec3(hit.Location) - corner, across);
+			// The sums in the DLLs' order: the edge's X and Y and its cross
+			// with the normal's X and Y stored as floats, the rest the x87's
+			const vec3& corner = corners[i];
+			const vec3& next = corners[(i + 1) % corners.size()];
+			double ex = (float)((double)next.x - corner.x), ey = (float)((double)next.y - corner.y), ez = R((double)next.z - corner.z);
+			double ax = (float)R(R(ey * normal.z) - R(ez * normal.y));
+			double ay = (float)R(R(ez * normal.x) - R(ex * normal.z));
+			double az = R(R(ex * normal.y) - R(ey * normal.x));
+			double at = R(R(R(corner.z * az) + R(corner.y * ay)) + R(corner.x * ax));
+			double d = R(R(R(R(hit.Location.z * az) + R(hit.Location.y * ay)) + R(hit.Location.x * ax)) - at);
+			if (!margin)
+			{
+				if (X87::Under(R(d * before), 0.0))
+					inside = false;
+				before = (float)d;
+				continue;
+			}
+			d = (float)d;
 			if (side * d < -1e-8)
 				inside = false;
 			else if (side == 0 && std::abs(d) > 1e-8)
 				side = d > 0.0 ? 1 : -1;
 		}
-		if (inside && side != 0)
+		if (inside && (!margin || side != 0))
 			return &node;
 	}
 	return nullptr;
@@ -239,9 +259,12 @@ UTexture* HXFindTexture(ULevel* level, ULevelInfo* levelInfo, const CollisionHit
 
 // The texture's group: its outer's name when it is in a group, None when it
 // is in its package alone, where the game's names the package
-static NameString HXTextureGroup(UTexture* texture)
+NameString HXTextureGroup(UTexture* texture)
 {
-	return texture && texture->Outer() ? texture->Outer()->Name : NameString();
+	// A texture's outer in its package alone is the package's own object,
+	// which has no outer
+	UObject* outer = texture ? texture->Outer() : nullptr;
+	return outer && outer->Outer() ? outer->Name : NameString();
 }
 
 class HXTraceTexturesIterator : public Iterator
