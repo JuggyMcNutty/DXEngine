@@ -287,6 +287,7 @@ typedef Obj (__thiscall* LoadMapFn)(Obj, void*, void*, void*, void*);
 typedef void (__thiscall* EventFn)(Obj, Obj, void*, void*);
 static ActorTickFn ActorTick;
 static LevelTickFn LevelTickOld;
+static LevelTickFn ModLevelTick; // HX.dll's or RF.dll's, the engine's never called
 static GameTickFn GameTickOld;
 static LoadMapFn LoadMapOld;
 // A mod's engine's own, called in its place; the game's within it is passed on
@@ -452,7 +453,7 @@ static void __fastcall OnLevelTick(Obj level, int edx, int type, float dt)
 	if (isGame) LevelTick++;
 	Main = SeedOf("level");
 	InLevelTick = isGame;
-	LevelTickOld(level, type, dt);
+	(ModLevelTick ? ModLevelTick : LevelTickOld)(level, type, dt);
 	InLevelTick = 0;
 	Main = SeedOf("draw");
 	Draw = SeedOf("render");
@@ -629,6 +630,7 @@ static int GLEVEL;
 static void __fastcall OnGameTick(Obj engine, int edx, float dt)
 {
 	if (InTick) { GameTickOld(engine, dt); return; }
+	// Not in Init: Render.dll loaded there hangs the game
 	static int begun;
 	if (!begun) { begun = 1; Install(); }
 	*GTimestampP = 0;
@@ -751,8 +753,8 @@ static void __fastcall OnInit(Obj engine, int edx)
 	{
 		done = 1;
 		HMODULE hx = GetModuleHandleA("HX.dll"), rf = GetModuleHandleA("RF.dll");
-		if (hx) { ModTick = Detour((char*)hx + 0x3c3b0, OnGameTick); ModLoad = Detour((char*)hx + 0x3f3d0, OnLoadMap); }
-		if (rf) { Detour((char*)rf + 0x6520, NoTickRate); ModLoad = Detour((char*)rf + 0x7b00, OnLoadMap); }
+		if (hx) { ModLevelTick = Detour((char*)hx + 0x49620, OnLevelTick); ModTick = Detour((char*)hx + 0x3c3b0, OnGameTick); ModLoad = Detour((char*)hx + 0x3f3d0, OnLoadMap); }
+		if (rf) { ModLevelTick = Detour((char*)rf + 0x4fd0, OnLevelTick); Detour((char*)rf + 0x6520, NoTickRate); ModLoad = Detour((char*)rf + 0x7b00, OnLoadMap); }
 	}
 	InitOld(engine);
 }

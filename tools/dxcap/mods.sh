@@ -287,12 +287,15 @@ open(dst, 'w', encoding='latin1', newline='').writelines(out)
 PY
                 export DXCAP_SOURCE_INI="$out/$id-original.ini"
             fi
+            # The Randomizer's own store, each run's from nothing
+            rm -f "$R/build/dxcap/game/System/DXRDataStorage.ini"
             [ "${DXCAP_ONLY:-}" = dxe ] || "$DXE/tools/dxcap.sh" original "$console" "$secs" > "$out/$id-original.txt" 2>&1 || true
             [ -z "${DXCAP_SYSTEM:-}" ] || { export DXCAP_SOURCE_INI="$p/dxe.ini" DXCAP_USERDIR="$p/engine"; unset DXCAP_SETTINGS; }
             [ -n "${DXCAP_SYSTEM:-}" ] || export DXCAP_SOURCE_INI="$p/DeusEx.ini"
             # On an Xvfb, Mesa's Vulkan on the CPU: with no settings the
             # software device draws, with no coronas, as SoftDrv's ini has it
             [ -n "${DXCAP_SYSTEM:-}" ] || [ -z "${DXCAP_DISPLAY:-}" ] || export DXCAP_SETTINGS="${DXCAP_SETTINGS:-$DXE/tools/dxcap/lavapipe-settings.json}"
+            rm -f "$R/build/dxcap/game/System/DXRDataStorage.ini"
             [ "${DXCAP_ONLY:-}" = original ] || "$DXE/tools/dxcap.sh" dxe "$console" DX.dx "$secs" > "$out/$id-dxe.txt" 2>&1 || true
         )
         o=$(ls -dt "$R"/build/dxcap/runs/original-"$console"-* | head -1)

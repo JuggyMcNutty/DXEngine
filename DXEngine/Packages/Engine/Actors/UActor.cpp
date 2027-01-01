@@ -132,7 +132,7 @@ UActor* UActor::Spawn(UClass* SpawnClass, std::optional<UActor*> SpawnOwner, std
 		CallEvent(actor, EventName::SetInitialState);
 		// Its base found before PostPostBeginPlay, as the original's SpawnActor
 		// finds it (0x1039569c)
-		actor->InitBase();
+		actor->FindRestingBase();
 		CallEvent(actor, "PostPostBeginPlay");
 		XLevel()->SpawnedInTick(actor);
 

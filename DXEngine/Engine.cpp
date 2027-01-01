@@ -441,6 +441,10 @@ void Engine::Run()
 	colorprop->ValueType = ExpressionValueType::ValueColor;
 	rotprop = GC::Alloc<UStructProperty>(NameString(), nullptr, ObjectFlags::NoFlags);
 
+	// Before the first map, whose actors draw random numbers too
+	if (!LaunchInfo.lockstepPath.empty())
+		Lockstep::Start(LaunchInfo.lockstepPath);
+
 	// The Entry level, as the original's Init loads it for a client: a
 	// client that loses its server goes back there (ReturnToEntry).
 	if (!dedicated)
@@ -515,8 +519,6 @@ void Engine::Run()
 		GarbageStressFrames = std::max(std::atoi(stress), 0);
 
 	std::unique_ptr<Timeline> timeline;
-	if (!LaunchInfo.lockstepPath.empty())
-		Lockstep::Start(LaunchInfo.lockstepPath);
 	if (!LaunchInfo.timelinePath.empty())
 	{
 		timeline = std::make_unique<Timeline>();

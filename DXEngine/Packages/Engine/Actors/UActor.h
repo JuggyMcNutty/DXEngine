@@ -225,6 +225,8 @@ public:
 	// and a player's going do; every other call refuses one.
 	bool Destroy(bool netForce = false);
 	void InitBase();
+	// A decoration, item or pawn at rest with no base finds it below
+	void FindRestingBase();
 
 	void SetBase(UActor* newBase, bool sendBaseChangeEvent);
 	// Re-registers this actor into ActorBase()->BasedActors without firing Attach/BaseChange
