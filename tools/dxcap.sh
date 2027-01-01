@@ -522,7 +522,10 @@ make_ini() {
     done
     local src="${DXCAP_SOURCE_INI:-$GAME/System/DeusEx.ini}"
     [ -f "$src" ] || die "no ini $src"
-    DXCAP_LOCALIZE_PATHS="$mods" DXCAP_WINPATHS="$winpaths" python3 - "$src" "$out" "$engine" "$console" "$path" "$WINDOW_X" "$WINDOW_Y" <<'EOF'
+    mkdir -p "$CAP/Save" "$CAP/Cache"
+    local ownsave="$CAP/Save" owncache="$CAP/Cache"
+    if [ "$winpaths" = 1 ]; then ownsave="$(winpath "$ownsave")"; owncache="$(winpath "$owncache")"; fi
+    DXCAP_OWN_SAVE="$ownsave" DXCAP_OWN_CACHE="$owncache" DXCAP_LOCALIZE_PATHS="$mods" DXCAP_WINPATHS="$winpaths" python3 - "$src" "$out" "$engine" "$console" "$path" "$WINDOW_X" "$WINDOW_Y" <<'EOF'
 import os, re, sys
 src, out, engine, console, path, window_x, window_y = sys.argv[1:]
 s = open(src, encoding='latin1', newline='').read()
@@ -559,6 +562,11 @@ if n != 1:
 mods = ''.join('Paths=%s%s' % (p, nl) for p in os.environ.get('DXCAP_LOCALIZE_PATHS', '').split('\n') if p)
 if mods:
     s, n = re.subn(r'^(Paths=)', lambda m: mods + m.group(1), s, count=1, flags=re.M)
+# DXEngine's saves and cache, the harness's own where the ini names the
+# game's (the original's are its view's)
+if engine != 'original':
+    for key, d in (('SavePath', 'Save'), ('CachePath', 'Cache')):
+        s = re.sub(r'^%s=\.\.[\\/]%s\r?$' % (key, d), lambda m: '%s=%s' % (key, os.environ['DXCAP_OWN_' + d.upper()]), s, flags=re.M | re.I)
 if os.environ.get('DXCAP_RECORD') == '1' and os.environ.get('DXCAP_MUSIC') != '1':
     put('MusicVolume', '0')
 # The Join Internet screen asks a live master server: the game's names
@@ -869,12 +877,22 @@ make_view() {
         if [ "$name" = DeusEx.exe ] && [ -f "$GOG_EXE" ]; then
             f="$GOG_EXE"
         fi
-        ln -s "$f" "$view/System/$name"
+        # An ini is copied: a mod's class writes its own there, and through a
+        # link it would write the game's folder
+        case "$name" in
+            *.[Ii][Nn][Ii]) cp "$f" "$view/System/$name" ;;
+            *) ln -s "$f" "$view/System/$name" ;;
+        esac
     done
     for d in "$GAME"/*/; do
         d="${d%/}"
-        [ "${d##*/}" = System ] || ln -s "$d" "$view/${d##*/}"
+        case "${d##*/}" in System|Save|Cache) ;; *) ln -s "$d" "$view/${d##*/}" ;; esac
     done
+    # Its saves and its cache are the harness's, kept from run to run for
+    # either engine to load: no run writes the game's folder
+    mkdir -p "$CAP/Save" "$CAP/Cache"
+    ln -s "$CAP/Save" "$view/Save"
+    ln -s "$CAP/Cache" "$view/Cache"
     # A mod's own System (DXCAP_SYSTEM) at its place below the game's, its
     # folder's others linked, but for its save folders (Save, TNM2Save),
     # empty here: whatever an ini names, no run writes a player's saves
@@ -894,6 +912,7 @@ make_view() {
             name="${f##*/}"
             case "$name" in
                 *.log|*.bmp|*.i64|Running.ini) continue ;;
+                *.[Ii][Nn][Ii]) cp "$f" "$view/$SUB/$name" ;;
                 *.*) [ ! -f "$f" ] || ln -s "$f" "$view/$SUB/$name" ;;
             esac
         done
@@ -1052,6 +1071,15 @@ run_dxe() {
     # settings (DXCAP_SETTINGS) one of the run's own.
     local userdir=() own="" overrides="winemenubuilder.exe=d"
     [ -z "${DXCAP_USERDIR:-}" ] || userdir=(--userdir="$(enginepath "$(realpath -m "$DXCAP_USERDIR")")")
+    # A Linux run with none gets one of its own: without it a mod's class
+    # writes its config file into the game's System
+    if ! windows_engine && [ -z "${DXCAP_USERDIR:-}" ]; then
+        own="$dir/userdir"
+        mkdir -p "$own"
+        local from="${settings:-${XDG_CONFIG_HOME:-$HOME/.config}/DXEngine/Settings.json}"
+        [ ! -f "$from" ] || cp "$from" "$own/Settings.json"
+        userdir=(--userdir="$own")
+    fi
     if windows_engine; then
         [ "${DXCAP_RECORD:-0}" != 1 ] && [ "${DXCAP_PERF:-0}" != 1 ] || die "DXCAP_RECORD and DXCAP_PERF are for Linux builds"
         if [ -n "$settings" ]; then

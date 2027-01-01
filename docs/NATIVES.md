@@ -3166,11 +3166,12 @@ Every other native the scripted runs compare matches the original
   editor's own (`PF_NoAddToBSP`), with `PF_SpecialLit` for a `bSpecialLit`
   mover, which it draws with its texture's own --, a polygon in the plane
   of the level's own node met as that node; and a box meets none. A mover
-  with a `PostScale` meets a line, a box and an encroached actor where its
-  polygons are filed, as the original's lines meet it (`PostScaleConsole` on
-  DXMP_CMD: no line meets the bot door where the plane transform its checks
-  are read to take would stretch it), its hit's normal the original's,
-  scaled by `PostScale`. A brush
+  with a `PostScale` has its planes turned by the original's own transform
+  for a line, a box and an encroached actor, off its polygons where the
+  `PostScale` is not 1 (lockstep: the karkian under 16_HotelCarone_House's
+  `Mover2` stopped at the same place), its hit's normal scaled by
+  `PostScale`; no line on DXMP_CMD meets its bot door there
+  (`PostScaleConsole`), in either engine. A brush
   whose solid holds a line's
   start still meets the line when the level's BSP holds the start too and
   cuts the line to nothing, as the original's actors are checked along the

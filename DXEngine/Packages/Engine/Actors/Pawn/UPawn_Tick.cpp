@@ -222,11 +222,11 @@ void UPawn::DeusExPhysicsRotation(float deltaTime)
 	int yaw = Rotation().Yaw;
 	int pitch = Rotation().Pitch;
 	if (DesiredRotation().Yaw != yaw)
-		yaw = Rotator::TurnToShortest(yaw, DesiredRotation().Yaw, (int)std::abs(RotationRate().Yaw * deltaTime));
+		yaw = Rotator::TurnToShortest(yaw, DesiredRotation().Yaw, (int)std::abs(X87::Round((double)RotationRate().Yaw * deltaTime)));
 	if (DesiredRotation().Pitch != pitch)
 	{
 		int target = (Physics() == PHYS_Walking || Physics() == PHYS_Falling) ? 0 : DesiredRotation().Pitch;
-		pitch = Rotator::TurnToShortest(pitch, target, (int)(deltaTime * 32768.0f));
+		pitch = Rotator::TurnToShortest(pitch, target, (int)X87::Round((double)deltaTime * 32768.0));
 		int limit = RotationRate().Pitch;
 		if (pitch >= 0x8000)
 		{

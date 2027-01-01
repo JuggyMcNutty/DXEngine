@@ -558,17 +558,16 @@ launcher's part, which DXEngine leaves to the launchers.
 | `HeldTweenConsole` | both | `HeldConsole`'s run, then the assault gun put into a tween of `Shoot`, begun again each tick so every frame is within it, and a third marked shot; the gun's `AnimSequence`, `AnimFrame`, `Mesh` and `ThirdPersonMesh` logged at it | `DXHELD:` | shot 2: the gun in the hand as in shot 1 (bugs.md REN.75) |
 
 - `SaveConsole`, `LoadConsole`, `SaveEdgeConsole`, `StartConsole`, `LoadingConsole`, `MoverConsole`,
-  `SleepConsole`, `CensusConsole` and `LocalMapConsole`'s broken slot use the game's own
-  `Save\Save0009` and `Save\Current`, and `QuickLoadConsole` and `DeleteSaveConsole` its
-  `Save\QuickSave`: delete them after, as the launchers' UI tests continue the newest save they find
-  there. A save the original made, copied into `Save0009`, loads in both engines when it is a hub
+  `SleepConsole`, `CensusConsole` and `LocalMapConsole`'s broken slot use
+  `Save0009` and `Current`, and `QuickLoadConsole` and `DeleteSaveConsole` `QuickSave`, in the
+  harness's own save folder, `build/dxcap/Save`, which both engines' runs share and keep: no run
+  writes the game's folder. A save the original made, copied into `Save0009`, loads in both engines when it is a hub
   save (`bCheatsEnabled`); with a quick save there the original never finishes its run.
   `CensusConsole`'s save is Liberty Island's start, saved in the original without cheats
   (`SaveConsole` with `Fresh`, run on the original): the player is under fire there, so a load's
   census 5 s in differs from run to run.
-- `ConfigConsole` writes `DXCapConfig.ini` into the game's `System` folder, the original's into
-  its view (through the view's link when the file is there), DXEngine's with `DXCAP_USERDIR` into
-  that folder: delete it after; `IniEdgeConsole`'s `DXCapEdge.ini` and `ExecFileConsole`'s
+- `ConfigConsole` writes `DXCapConfig.ini`, the original's into its view, DXEngine's into the run's
+  `userdir` or `DXCAP_USERDIR`'s folder; `IniEdgeConsole`'s `DXCapEdge.ini` and `ExecFileConsole`'s
   `ENG21` and `ExecLineConsole`'s `PKG27` files the same. Its object's `StaticSaveConfig` is the
   console's own, into the game ini's `[DXCapture.ConfigConsole]`: an Object of a config class
   made by `new` hangs the original at exit, the run ending at its timeout.
@@ -599,6 +598,8 @@ folder:
 - **What is written**: after each level tick, each property of each dynamic actor, goal and note
   that the tick changed, floats by their bits; the events sent, how many numbers each actor drew,
   and where each `HitWall`, `Bump`, `Landed` and `BumpWall` found it.
+- **The date** the level is told is one noon, and a slowed level's tick is 5 ms at least, as the
+  original's ([housekeeping](NATIVES.md#housekeeping-not-seen-directly)).
 - **The view**: DXEngine's is not widened ([the view's width](NATIVES.md#the-views-width)), so
   that the same actors count as drawn.
 
