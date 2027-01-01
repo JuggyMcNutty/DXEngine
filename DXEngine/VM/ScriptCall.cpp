@@ -165,63 +165,45 @@ ExpressionValue CallEvent(UObject* Context, const NameString& name, Array<Expres
 
 UFunction* FindEventFunction(UObject* Context, const NameString& name)
 {
-	return FindScriptFunction(Context->Class, Context->GetStateName(), name);
+	return FindScriptFunction(Context->Class, Context->StateFrame ? Context->StateFrame->State : nullptr, name);
 }
 
-static UFunction* SearchScriptFunction(UClass* contextClass, const NameString& stateName, const NameString& name)
+// The state frame's own node and the states above it, then the class's, as the
+// original's FindObjectField walks them (Core.dll 0x10150b50; core-dll.md,
+// virtual calls): the node, not the class's state of its name
+static UFunction* SearchScriptFunction(UClass* contextClass, UStruct* stateNode, const NameString& name)
 {
-	// The state first -- the object's and the states above it, the one a
-	// state extends among them, as the original's FindFunction walks them
-	// (core-dll.md, virtual calls) -- then the states of the name up the
-	// classes, for a super link that did not load
-
-	UState* stateNode = nullptr;
-	for (UClass* cls = contextClass; cls != nullptr && !stateNode; cls = static_cast<UClass*>(cls->BaseStruct))
-		stateNode = cls->GetState(stateName);
 	for (UStruct* s = stateNode; s; s = s->BaseStruct)
 	{
 		UState* state = UObject::TryCast<UState>(s);
 		if (!state)
 			break;
-		UFunction* func = state->GetFunction(name);
-		if (func)
+		if (UFunction* func = state->GetFunction(name))
 			return func;
 	}
-
 	for (UClass* cls = contextClass; cls != nullptr; cls = static_cast<UClass*>(cls->BaseStruct))
 	{
-		UState* state = cls->GetState(stateName);
-		if (state)
-		{
-			UFunction* func = state->GetFunction(name);
-			if (func)
-				return func;
-		}
-	}
-
-	// Search normal member functions next
-
-	for (UClass* cls = contextClass; cls != nullptr; cls = static_cast<UClass*>(cls->BaseStruct))
-	{
-		UFunction* func = cls->GetFunction(name);
-		if (func)
+		if (UFunction* func = cls->GetFunction(name))
 			return func;
 	}
-
 	return nullptr;
 }
 
-UFunction* FindScriptFunction(UClass* cls, const NameString& stateName, const NameString& name)
+UFunction* FindScriptFunction(UClass* cls, UStruct* stateNode, const NameString& name)
 {
 	// The search walks the class hierarchy's maps, and the answer depends only
 	// on the class, the state and the name, none of which change once loaded.
 	// Misses are kept too: an event a class does not have is asked for often.
-	uint64_t key = (((uint64_t)(uint32_t)stateName.GetCompareIndex()) << 32) | (uint32_t)name.GetCompareIndex();
+	// The state by a number of its own, never given to another.
+	static uint32_t numbers = 0;
+	if (stateNode && stateNode->LookupNumber == 0)
+		stateNode->LookupNumber = ++numbers;
+	uint64_t key = ((uint64_t)(stateNode ? stateNode->LookupNumber : 0) << 32) | (uint32_t)name.GetCompareIndex();
 	auto it = cls->VirtualFunctionCache.find(key);
 	if (it != cls->VirtualFunctionCache.end())
 		return it->second;
-	UFunction* func = SearchScriptFunction(cls, stateName, name);
-	if (!stateName.IsCollectable() && !name.IsCollectable())
+	UFunction* func = SearchScriptFunction(cls, stateNode, name);
+	if (!name.IsCollectable())
 		cls->VirtualFunctionCache[key] = func;
 	return func;
 }
