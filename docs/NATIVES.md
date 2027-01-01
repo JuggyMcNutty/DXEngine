@@ -176,7 +176,10 @@ run first and the save holds what they did: the Save Game screen's
 `localRoot.Show()`, after its `SaveGame`, comes before the save and its
 `SAVING` frame (`LoadingConsole` and `MissingSlotConsole`: the `SAVING` tick
 and frame after the line `SaveHelper` logs after its call, before it in the
-original's). A new slot takes the number past the highest of the
+original's). So the saved event manager is a slot further on, and a noise
+still sounding at the save is weighed for one tick less after its load
+(lockstep: one `LoudNoiseScore` in some listeners' ticks, nothing else
+apart over 300). A new slot takes the number past the highest of the
 `Save` folders' whole numbers, by choice, where the original's reads each
 folder's number past its first digit (DeusEx.dll `0x10017cc0`), so that
 `Save1000` counts as 0 and its 1001st save can overwrite a slot. A bare
