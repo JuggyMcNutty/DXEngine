@@ -4772,7 +4772,8 @@ Nameless Mod shares in part:
   engine's own mix (the menu's first 13 s recorded in both engines: correlation
   1.0000, level 1.000), and the place a song gives, 4 to 5 s ahead as the
   original's. A file that is no Ogg Vorbis is logged and not played, by choice,
-  fatal in the original.
+  fatal in the original. A song with no comment tags plays as any other (59 of
+  Revision's 314 and 39 of The Nameless Mod's 180 have none).
 - **`ConversationList.BindConversations`** (2063), the rebuilt `ConSys.dll`'s.
 - **Its settings**: with no section of DXEngine's own in the ini yet, the client's
   and the audio's are read from the classes its `ViewportManager=` and
