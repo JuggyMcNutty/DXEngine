@@ -635,7 +635,12 @@ These variables have both engines say more, for a tick that parts:
 | `LOCKSTEP_DRAWS=1` | how many random numbers a map's load had drawn by each of its events |
 | `LOCKSTEP_ROW=<row>` and `LOCKSTEP_ROWTICK=<tick>` | on that tick, each surface's span of that row of the frame and what its zone's span buffer leaves free of it, with the view's axes and the surface's points; `DXE_WALK_AHEAD=0` has every surface's points told |
 
-What it does not see: the picture, the sound, and what a real player's frame rate changes.
+`LockstepConsole`'s `Shot=<ticks>` takes a picture of the same tick in both engines, which
+`shots.py` compares: the tick's frame is marked, and `lockstep.c` holds it on the original's
+window for the grabber. Revision's `Brightness` is 0.5, so its shots take `--gamma 1.25`, and The
+Nameless Mod's ini has settings of its own for `OpenGLDrv` that brighten the original's walls.
+
+What the files do not hold: the picture, the sound, and what a real player's frame rate changes.
 
 ### Timelines
 

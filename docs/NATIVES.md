@@ -4847,7 +4847,10 @@ by its own natives alone, 34:
   `PatchUnlitSurfaces` does nothing: DXEngine draws an unlit surface with no
   light map as it is.
 - **Its `Render.dll`** keeps a mesh that reaches past the eye, as Revision's
-  renderer does.
+  renderer does, and lights a mesh by 3 lights where the game's takes 8, a
+  cylinder light as any other (lockstep pictures of 20_FCDowntown, the original's
+  `OpenGLDrv` at the stock game's settings: a watchman's helmet and a tree within
+  1% of the original's brightness in four shots).
 - **Its text** is read from its paths' folders, by choice as any mod's (below):
   the Workshop item's `DeusEx.opt` and the game's `Engine.int` give theirs, where
   the original, reading `TNM2` alone, finds neither. So the game's napalm canister

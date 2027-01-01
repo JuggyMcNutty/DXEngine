@@ -35,7 +35,11 @@ RenderSubsystem::RenderSubsystem(RenderDevice* renderdevice) : Device(renderdevi
 		MeshesBehindEye = true;
 	}
 	if (StrTools::equals_ignore_case(packages->GetIniValue("system", "Engine.Engine", "Root", ""), "TNMGUI.tnmRootWindow"))
+	{
 		MeshesBehindEye = true;
+		MeshLightLimit = 3;
+		MeshCylinderLights = false;
+	}
 }
 
 void RenderSubsystem::DrawGame(float levelTimeElapsed)

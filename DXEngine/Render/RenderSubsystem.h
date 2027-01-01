@@ -27,6 +27,13 @@ public:
 	// game's does not (VisibleFrame::SpriteRectangle)
 	bool MeshesBehindEye = false;
 
+	// How many lights a mesh is lit by, its static ones and all of them each
+	// held to it, and whether a cylinder light counts at three quarters:
+	// Render.dll's 8 and so, The Nameless Mod's Render.dll's 3 and not
+	// (LightSystem::SetupForActorDX)
+	int MeshLightLimit = 8;
+	bool MeshCylinderLights = true;
+
 	void PreRenderWindows(UCanvas* canvas);
 	void PostRenderWindows(UCanvas* canvas);
 	void DrawWindowInfo(UFont* font, UWindow* window, int depth, float& curY);

@@ -745,7 +745,7 @@ void LightSystem::SetupForActorDX(VertexLight& out, UActor* actor, bool leafLigh
 				continue;
 			float radius = reach;
 			float brightnessScale = 1.0f;
-			if (light->LightEffect() == LE_Cylinder)
+			if (light->LightEffect() == LE_Cylinder && engine->render->MeshCylinderLights)
 			{
 				radius *= 0.75f;
 				brightnessScale = 0.75f;
@@ -763,7 +763,9 @@ void LightSystem::SetupForActorDX(VertexLight& out, UActor* actor, bool leafLigh
 		// frame count and the light's index, and for every light on the
 		// actor's first draw, when one found open is full at once; between,
 		// as its fade's lowest bit has it, so that a moving light new to the
-		// actor is lit full until its line is run, a static one dark. Each
+		// actor is lit full until its line is run, a static one dark. The
+		// Nameless Mod's Render.dll takes 3 for the 8 (0x10b08bac), and a
+		// cylinder light as any other (0x10b0881c). Each
 		// fade steps by the viewport's time since its last frame x 768, at
 		// most 255 (a third of a second): lit, up and odd, to 255; else down
 		// and even, to 0. A light off or of no brightness takes its place in
@@ -772,6 +774,7 @@ void LightSystem::SetupForActorDX(VertexLight& out, UActor* actor, bool leafLigh
 		// strongest first; one that no longer reaches the actor is dropped
 		// at once.
 		int step = std::clamp((int)(LastFrameElapsed * 768.0f), 0, 255);
+		const int limit = engine->render->MeshLightLimit;
 		int threshold = -1, litStatics = 0, litAll = 0;
 		Array<UActor::MeshLightEntry> kept;
 		for (const Candidate& candidate : reaching)
@@ -786,7 +789,7 @@ void LightSystem::SetupForActorDX(VertexLight& out, UActor* actor, bool leafLigh
 			// an actor's or a light's place being none, 0, on every CPU
 			int strength = ftol(candidate.Strength * 1024.0f);
 			bool lit = false;
-			if (strength >= threshold && (candidate.Static ? litStatics : litAll) < 8)
+			if (strength >= threshold && (candidate.Static ? litStatics : litAll) < limit)
 			{
 				if (moving)
 				{
