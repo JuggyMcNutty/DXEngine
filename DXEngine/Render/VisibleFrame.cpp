@@ -862,6 +862,11 @@ void VisibleFrame::TestFragment(int index)
 		if (x0 < x1 && Clipper.IsVisible((int16_t)y, (int16_t)x0, (int16_t)x1))
 		{
 			proxy.Actor->LastRenderTime() = Now;
+			// What of it shows is drawn, though its box, tested as the walk
+			// met its node, was hidden: the original draws an actor by this
+			// alone
+			if (!proxy.Item)
+				VisibleActor::List(this, proxy.Actor);
 			return;
 		}
 	}
@@ -966,7 +971,10 @@ void VisibleFrame::ProcessRenderIterators()
 
 			// The proxy counts as drawn if some item survives the world in
 			// front of it
+			size_t before = Proxies.size();
 			AddOcclusionProxy(item);
+			if (Proxies.size() > before)
+				Proxies.back().Item = true;
 
 			VisibleIteratorItem visitem;
 			visitem.Actor = item;

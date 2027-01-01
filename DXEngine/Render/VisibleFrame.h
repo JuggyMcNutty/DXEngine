@@ -127,6 +127,7 @@ public:
 	struct OcclusionProxy
 	{
 		UActor* Actor = nullptr;
+		bool Item = false; // a render iterator's, drawn with its iterator's
 		int X1 = 0, Y1 = 0, X2 = 0, Y2 = 0;
 		vec3 Corners[4];
 	};

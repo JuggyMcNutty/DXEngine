@@ -65,15 +65,6 @@ void VisibleActor::Process(VisibleFrame* frame, UActor* actor)
 	if (!(mover && mover->Filed) && PassedOver(actor, frame->PortalDepth))
 		return;
 
-	// Behind a mirror, or before a warp zone's portal, nothing shows in its
-	// frame: the original draws an actor only through its zone's spans, which
-	// that frame never reaches
-	const BBox& box = actor->BspInfo.BoundingBox;
-	const vec4& plane = frame->PortalPlane;
-	vec3 farthest(plane.x >= 0.0f ? box.max.x : box.min.x, plane.y >= 0.0f ? box.max.y : box.min.y, plane.z >= 0.0f ? box.max.z : box.min.z);
-	if (dot(plane, vec4(farthest, 1.0f)) < 0.0f)
-		return;
-
 	if (!frame->Clipper.IsAABBVisible(actor->BspInfo.BoundingBox))
 	{
 		if (Lockstep::On && Lockstep::Drawing(actor))
@@ -84,26 +75,45 @@ void VisibleActor::Process(VisibleFrame* frame, UActor* actor)
 	// Drawn for the depth buffer to hide; counted as drawn only if some of
 	// its proxy, which the walk takes from the root (VisibleFrame::
 	// AddActorProxies), survives the world in front of it, as the original
-	// counts it
+	// counts it; one whose proxy shows where its box does not is listed then
+	// (VisibleFrame::TestFragment)
+	List(frame, actor);
+}
 
+void VisibleActor::List(VisibleFrame* frame, UActor* actor)
+{
+	if (actor->LastListedFrame == frame->FrameCounter)
+		return;
+	actor->LastListedFrame = frame->FrameCounter;
+
+	// Behind a mirror, or before a warp zone's portal, nothing shows in its
+	// frame: the original draws an actor only through its zone's spans, which
+	// that frame never reaches
+	const BBox& box = actor->BspInfo.BoundingBox;
+	const vec4& plane = frame->PortalPlane;
+	vec3 farthest(plane.x >= 0.0f ? box.max.x : box.min.x, plane.y >= 0.0f ? box.max.y : box.min.y, plane.z >= 0.0f ? box.max.z : box.min.z);
+	if (dot(plane, vec4(farthest, 1.0f)) < 0.0f)
+		return;
+
+	VisibleActor listed;
 	EDrawType dt = (EDrawType)actor->DrawType();
 	if (dt == DT_Mesh && actor->Mesh())
 	{
-		Type = dt;
-		Actor = actor;
-		frame->Actors.push_back(*this);
+		listed.Type = dt;
+		listed.Actor = actor;
+		frame->Actors.push_back(listed);
 	}
 	else if ((dt == DT_Sprite || dt == DT_SpriteAnimOnce) && actor->Texture())
 	{
-		Type = dt;
-		Actor = actor;
-		frame->Actors.push_back(*this);
+		listed.Type = dt;
+		listed.Actor = actor;
+		frame->Actors.push_back(listed);
 	}
 	else if (dt == DT_Brush && actor->Brush() && actor->Brush()->Polys && UActor::TryCast<UMover>(actor))
 	{
-		Type = dt;
-		Actor = actor;
-		frame->Actors.push_back(*this);
+		listed.Type = dt;
+		listed.Actor = actor;
+		frame->Actors.push_back(listed);
 	}
 }
 

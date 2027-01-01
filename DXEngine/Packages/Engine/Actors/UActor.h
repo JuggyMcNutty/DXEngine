@@ -501,6 +501,7 @@ public:
 	std::unique_ptr<std::array<KeptPose, 5>> KeptPoses;
 
 	int LastDrawFrame = -1;
+	int LastListedFrame = -1; // the frame it was last listed to be drawn in (VisibleActor::List)
 
 	// Stasis, as the original's: whether the whole tick is skipped, and
 	// whether this actor carries Deus Ex's bTransient, a script property
