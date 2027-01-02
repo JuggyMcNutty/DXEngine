@@ -4809,14 +4809,15 @@ Nameless Mod shares in part:
 
 43 of its menus and eight of the player's screens give the same tree of windows
 in both engines, place, size and text (`WindowsConsole`: the disk's free space
-and the connection speed's text alone differ). Each engine loads the other's save, and three saves of a
-playthrough on 1.7.5, with the same actors, items and health (`SaveConsole`,
-`LoadConsole`, `ActorsConsole`). Each mode's Liberty Island has the same pawns,
+and the connection speed's text alone differ). Each engine loads the other's
+save, and three saves of a playthrough on 1.7.5, with the same actors, items and
+health (`SaveConsole`, `LoadConsole`, `ActorsConsole`). Each mode's Liberty Island has the same pawns,
 movers, decorations and items, but for what is random, a pocket's food and
-credits and the flies (`ActorsConsole`). Each of its 110 maps, the campaign's and the
-arenas', challenges and survival, opens in both engines with the same actors of
-each class 3 s in, but for what comes by chance or by the frame, rain, drips,
-smoke and flies (`TourConsole`).
+credits and the flies (`ActorsConsole`). Each of its 110 maps, the campaign's, 2.0's
+own among them, and the arenas', challenges and survival, opens in both engines
+with the same actors of each class 3 s in, but for what comes by chance or by the
+frame, rain, drips, smoke, dust, blood and flies (`TourConsole`; in lockstep
+09_NYC_Graveyard's blood and 15_Area51_Bunker's dust are the original's).
 
 Travelled from map to map and back, a mission's end crossed, the player keeps what
 he carries and a level what was left in it, as the original's (`TourConsole` with
@@ -4832,7 +4833,6 @@ console and root window its own ini names, by `DynamicLoadObject` of an
 engine's section, Deus Ex's where Revision's has none. With New Vision on, the
 original's client joins no server
 ([a conformed package](#multiplayer)); DXEngine's does.
-
 
 **The Nameless Mod** (2.0, the Workshop's) starts from its own `System`, named
 `TNM2`, on the game's own game engine and renderer. What DXEngine carries of its

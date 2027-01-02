@@ -337,6 +337,7 @@ launcher's part, which DXEngine leaves to the launchers.
 | `SizeConsole` | both | the root's size and scale; the size a new window takes | `DXSIZE:` |  |
 | `LayoutConsole` | both | on the main menu, a window of the package's own placing its first two children itself (`CapLayoutWindow`): their places as made, the second moved by `SetPos`, the first left out of the holder's next layout, each at once and on the next frame | `DXLAYOUT:` | every line |
 | `PerfConsole` | both | what a frame costs on `TargetMap`: sixty one-second windows (`Face`, `FaceYaw`, `FacePitch`: the view held that way) | `DXPERF:` | `tools/perf/frame-report.py`, with `DXCAP_PERF=1` ([measuring both engines](#measuring-both-engines)) |
+| `PlaceConsole` | both | what a player's place sets off: on `TargetMap`, 3 s in, the player set at each of `Places` (`x,y,z;x,y,z`) in turn, 1 s apart, falling from it with `Fall`, or with `Spawned` a pawn of his class spawned there: how many actors of `ClassName` are left, and who touches him, before and after | `DXPLACE:` | NATIVES.md, Mods |
 | `PerfTurnConsole` | both | `PerfConsole` with the view turning | `DXPERF:` | the same |
 | `BeltConsole` | both | the object belt | `DXBELT:` |  |
 | `FrobConsole` | both | the frob highlight round two decorations; what `ConvertVectorToCoordinates` gives a window on the root (`ProjectionWindow`, asking from its `DrawWindow` as the highlight does) for each decoration's box, a point off the screen and one behind | `DXFROB:` | the two logs' `projected` lines, at `DXCAP_WINDOW=1024x768`; the shots' boxes |
