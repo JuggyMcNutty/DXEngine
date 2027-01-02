@@ -3,6 +3,9 @@
 #include <cmath>
 #include <cfloat>
 #include <cstdint>
+#if defined(__SSE2__) || defined(_M_X64)
+#include <emmintrin.h>
+#endif
 
 // The original's float to int (MSVCRT's _ftol, RotatorConsole): truncated
 // to 64 bits and the low 32 kept, so past an int's range it wraps; NaN, or
@@ -26,9 +29,24 @@ inline int ftol(float v)
 // on Windows, so it gave a value past an int's range by the platform.
 inline int fistp(float v)
 {
+#if defined(__SSE2__) || defined(_M_X64)
+	// cvtss2si is the same rounding with the same integer indefinite
+	return _mm_cvtss_si32(_mm_set_ss(v));
+#else
 	if (!(v >= -2147483648.0f && v < 2147483648.0f))
 		return INT32_MIN;
+#if defined(__PPC__) && defined(__GNUC__)
+	// The one instruction, where nearbyint is a call to the C library: the
+	// walk's points and boxes take thousands a frame
+	int32_t n;
+	double word;
+	__asm__("fctiw %0,%1" : "=d"(word) : "d"((double)v));
+	__asm__("stfiwx %1,0,%2" : "=m"(n) : "d"(word), "b"(&n));
+	return n;
+#else
 	return (int)std::nearbyint(v);
+#endif
+#endif
 }
 
 // The precision the original's x87 works its sums out at: 24 bits from its

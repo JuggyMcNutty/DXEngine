@@ -323,6 +323,20 @@ Array<PortalSpan> BspClipper::ProjectPortal(const vec3* vertices, uint32_t count
 	return VisibleSpans;
 }
 
+void BspClipper::ProjectPortal(const vec3* vertices, uint32_t count, Array<PortalSpan>& spans)
+{
+	CollectOnly = true;
+	CheckPortal(vertices, count, spans);
+	CollectOnly = false;
+}
+
+void BspClipper::ProjectPortal(const PolygonRows& rows, uint32_t count, Array<PortalSpan>& spans)
+{
+	CollectOnly = true;
+	CheckPortal(rows, count, spans);
+	CollectOnly = false;
+}
+
 bool BspClipper::CheckSurface(const vec3* vertices, uint32_t count, bool solid)
 {
 	if (count < 3)
@@ -365,10 +379,14 @@ bool BspClipper::TakeRows(const PolygonRows& rows, uint32_t count, bool solid)
 	Stats.Clips += rows.Clips ? 1 : 0;
 	Stats.Rasters += rows.Rasters ? 1 : 0;
 	Stats.RasterAccepts += rows.RasterAccepts ? 1 : 0;
-	LastBounds = {};
+	LastSeen = false;
 	if (!rows.RasterAccepts)
 		return false;
-	LastBounds = { (float)rows.Left, (float)rows.TopY, (float)rows.Right, (float)rows.BottomY, true };
+	LastSeen = true;
+	LastRect[0] = rows.Left;
+	LastRect[1] = rows.TopY;
+	LastRect[2] = rows.Right;
+	LastRect[3] = rows.BottomY;
 
 	// Each row given to the grid from the top, its ends read long after
 	// they were stored: a conversion read back at once waits for its store

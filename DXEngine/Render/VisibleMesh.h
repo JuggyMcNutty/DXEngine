@@ -68,6 +68,12 @@ struct MeshPrep
 	UMesh* Mesh = nullptr;
 	VertexLight Light;
 	Array<CachedMeshVertex> Vertices;
+	// The pose it was worked out in and its weapon triangle, which its draws
+	// take as they are
+	MeshPose Pose;
+	BlendInfo Blends[4];
+	int BlendCount = 0;
+	Array<vec3> Attachment;
 	uint32_t Generation = 0;
 	bool Ready = false; // worked out whole; else the draw works its own out
 	// The faces its draws go through, worked out ahead as a draw goes
@@ -128,7 +134,7 @@ private:
 	bool DrawMeshAtLocation(VisibleFrame* frame, UActor* actor, UActor* lightLocationActor, UMesh* mesh, const mat4& meshToWorld, const mat3& meshNormalToWorld, MeshPass pass);
 	bool DrawMeshDX(VisibleFrame* frame, UActor* actor, UActor* lightLocationActor, UMesh* mesh, const mat4& ObjectToWorld, const mat3& ObjectNormalToWorld, MeshPass pass);
 	bool DrawLodMeshDX(VisibleFrame* frame, UActor* actor, UActor* lightLocationActor, ULodMesh* mesh, const mat4& ObjectToWorld, const mat3& ObjectNormalToWorld, MeshPass pass);
-	bool DrawLodMeshFaceDX(VisibleFrame* frame, UActor* actor, UActor* lightLocationActor, ULodMesh* mesh, const Array<MeshFace>& faces, const mat4& ObjectToWorld, const mat3& ObjectNormalToWorld, int baseVertexOffset, const MeshPose& pose, MeshPass pass, BlendInfo* blends, int blendCount);
+	bool DrawLodMeshFaceDX(VisibleFrame* frame, UActor* actor, UActor* lightLocationActor, ULodMesh* mesh, const Array<MeshFace>& faces, const mat4& ObjectToWorld, const mat3& ObjectNormalToWorld, int baseVertexOffset, const MeshPose& pose, MeshPass pass, const BlendInfo* blends, int blendCount);
 	void SetupMeshTextures(UActor* actor, UMesh* mesh);
 	// Which of the mesh's texture slots SetupMeshTextures fills, a bit each,
 	// and whether it finds an environment map: read alone, nothing updated
