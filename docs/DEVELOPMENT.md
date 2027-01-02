@@ -124,9 +124,9 @@ are gone.
 | `DXCAP_INI="<Section>:<Key>=<Value> ..."` | each key set in its section of the run's ini, added where the section has none, the section where the ini has none: `Galaxy.GalaxyAudioSubsystem:UseStereo=False` |
 | `DXCAP_SERVERPKGS=<dir>` | the server offers the packages in `<dir>` (`ServerPackages`) for a client to download |
 | `DXCAP_MAPS=<dir>` | the maps in `<dir>` found by the run's paths, by their names: `tools/dxcap/clientonly.py`'s copy of a map with one actor client-only (`ClientOnlyConsole`, `ClientOnlyServer`); `tools/dxcap/badpackage.py`'s map that does not load (`LocalMapConsole`); a copy of a stock map named in another case, `02_nyc_bar.dx` (`MapListConsole`) |
-| `DXCAP_SOURCE_INI=<file>` | the run's ini made from that one in place of the game's `DeusEx.ini`: a DXLauncher profile's, a mod's, its folders by their absolute paths (Wine's `Z:` for the original's run), every window key set in each client's section, the harness's package after the mod's first package path where it has no `..\System\*.u` (Transcended's); with `DXCAP_USERINI` the profile's `User.ini`, so both engines run a mod as the launcher runs it |
-| `DXCAP_PACKAGE_DIR=<dir>` | the harness's `DXCapture.u` taken from that folder, compiled against a mod's own packages -- one that replaces `DeusEx.u`, Deus Ex Randomizer's: its `System` beside the harness's, the mod's `DeusEx.u` over the game's, `UCC make` there -- in place of `build/dxcap/System`'s |
-| `DXCAP_MOD_DLLS="<dll> ..."` | each linked beside the original's `DeusEx.exe`, a mod's own DLLs its packages load (HX's `HX.dll`, Transcended's `RF.dll` and the rest), which DXEngine carries the work of itself |
+| `DXCAP_SOURCE_INI=<file>` | the run's ini made from that one in place of the game's `DeusEx.ini`: a DXLauncher profile's, a mod's, its folders by their absolute paths (Wine's `Z:` for the original's run), every window key set in each client's section, the harness's package after the mod's first package path where it has no `..\System\*.u`; with `DXCAP_USERINI` the profile's `User.ini`, so both engines run a mod as the launcher runs it |
+| `DXCAP_PACKAGE_DIR=<dir>` | the harness's `DXCapture.u` taken from that folder, compiled against a mod's own packages -- one that replaces `DeusEx.u`: its `System` beside the harness's, the mod's `DeusEx.u` over the game's, `UCC make` there -- in place of `build/dxcap/System`'s |
+| `DXCAP_MOD_DLLS="<dll> ..."` | each linked beside the original's `DeusEx.exe`, a mod's own DLLs its packages load (`HX.dll`, `RF.dll` and the rest), which DXEngine carries the work of itself |
 | `DXCAP_PATHS="<path> ..."` | each a `Paths=` of the run's ini before the game's own, in order, as DXLauncher puts DXController's or a mod's folders first: `build/dxcap/dxc/*.u`, DXController's two packages, with `DXCAP_INI=Engine.Engine:Root=DXController.ControllerRootWindow` (`NavRectConsole`); an original run's through Wine's `Z:` |
 
 ### The console classes
@@ -287,7 +287,7 @@ launcher's part, which DXEngine leaves to the launchers.
 | `TravelConsole` | both | a `CapTravelMarker` (an Info with a `PreTravel` function) spawned on the island, then UNATCO HQ opened: whether the marker's PreTravel runs | `DXTRAVEL:` | the two logs' lines |
 | `OpenLineConsole` | both | from the menu map, a `CapPreTravel` spawned, then the console's `open` alone and `open DX.dx?Name=Two Words`: the PreTravel each sends, whether the level stays, told by its clock, and the URL and player's name the travel ends at | `DXOPEN:` | the two logs' lines |
 | `ReturnConsole` | both | Liberty Island, UNATCO HQ and back: what travels and what stays; the player's goals, notes and keys, two augmentation canisters, the inventory grid, the augmentation slots, a vector and a rotator flag (`Items`: as a map exit travels) | `DXRETURN:` | the two logs' lines diffed; run from the menu map (`dxe ReturnConsole DX`), as the original's starts: begun on the island, its map names come out empty and it waits for good |
-| `ModStartConsole` | both | a mod's new game as its menu begins one (`ShowIntro(True)` on the menu map 3 s in, its intro left by `PostIntro`), then on its first map the HUD hidden and a marked shot from `First` s (5) every `Every` s (5), `Shots` of them (4), each with the map, the player's place, facing, health and the level's time; no first map by `At` s (90) logged | `DXMODSTART:` | with `DXCAP_SOURCE_INI` a mod's DXLauncher profile, both engines run its opening and its first map as the launcher does; the Randomizer's with `DXCAP_PACKAGE_DIR` |
+| `ModStartConsole` | both | a mod's new game as its menu begins one (`ShowIntro(True)` on the menu map 3 s in, its intro left by `PostIntro`), then on its first map the HUD hidden and a marked shot from `First` s (5) every `Every` s (5), `Shots` of them (4), each with the map, the player's place, facing, health and the level's time; no first map by `At` s (90) logged | `DXMODSTART:` | with `DXCAP_SOURCE_INI` a mod's DXLauncher profile, both engines run its opening and its first map as the launcher does; one that replaces `DeusEx.u` with `DXCAP_PACKAGE_DIR` |
 | `NewGameConsole` | both | a new game begun from inside another, as the main menu's New Game begins one: the first game's belt pistol drawn on the island, the intro shown (`ShowIntro(True)`) and skipped by Fire once the player is `Paralyzed`; on the island again each item carried, its state and belt slot, and what is in hand (`Weapon`, `inHand`, `inHandPending`, `LastinHand`), then the belt's slots 1 and 2 drawn | `DXNEWGAME:` | the two logs' lines diffed, alike to the second game's arrival; from there the original's carry the first game's destroyed pistol, its ammo and key ring too, DXEngine's not ([saving, loading and travel](NATIVES.md#saving-loading-and-travel)); `dxe NewGameConsole DX` |
 | `CarryConsole` | both | a new game on Liberty Island, binoculars and soy food spawned beside the player and named by its `ClientinHandPending` and `SelectedItem` alone, then a map exit to UNATCO HQ with the items: what is carried before and after, item by item (state, belt slot, `bTravel`), the two properties and the belt's slots (`Untravelled`: the binoculars' and the prod's `bTravel` cleared first) | `DXCARRY:` | the two logs' lines diffed; `dxe CarryConsole DX` |
 | `DefaultConsole` | both | on Liberty Island an item of the package's own (`CapTravelItem`) given to the player, its spawn setting its two travel properties from their defaults, one set back to its default and one away from it, then a map exit to UNATCO HQ with the items: what arrives | `DXDEFAULT:` | the two logs' lines diffed; `dxe DefaultConsole DX.dx` |
@@ -368,7 +368,7 @@ launcher's part, which DXEngine leaves to the launchers.
 | `PreemptConsole` | both | a `GotoState` from within `EndState` and from within `BeginState` (`CapPreempter`): the state the actor ends in, the labels run | `DXPREEMPT:` |  |
 | `NewOuterConsole` | both | objects `new` makes with no outer, with None and with Self, from the console and from an actor (`CapNewMaker`) | `DXNEWOUTER:` | each one's path and `Outer` |
 | `Vm29Console` | both | through `CapVm29Probe`: a static array argument before a later one that changes it, an `out` static array, `out` arguments of calls held off (singular, a disabled probe's), an `out` bool of an instance bool not first in its word, a `GotoState` to no state in `BeginState` after one to a state; the `Outer` of the probe, the level, the player, a texture in no group and `new(None)`'s object | `DXVM29:` | the lines, and no `Label not found` |
-| `ClassOuterConsole` | both | a class's own `Outer`, `Class` and `Name` against its defaults': one named in the script, the player's class and one `DynamicLoadObject` finds, its package's own `Outer` and `Class`, and the `<package>.<class>` HX's Host Game screen builds of them (bugs.md VM.34) | `DXCLASSOUTER:` | the lines |
+| `ClassOuterConsole` | both | a class's own `Outer`, `Class` and `Name` against its defaults': one named in the script, the player's class and one `DynamicLoadObject` finds, its package's own `Outer` and `Class`, and the `<package>.<class>` a co-op mod's Host Game screen builds of them (bugs.md VM.34) | `DXCLASSOUTER:` | the lines |
 | `NaNConsole` | both | a NaN, the square root of -1, against 0 and itself by each float operator as a value and as a branch; `bool` of it and of vectors holding it; a vector's, a Plane's and a Coords' `==` and `!=` with it in one member; `FMax`, `FMin`, `FClamp`, `Abs` (of it, of its negation, of -0), `Normal`, `int` of it and a float `switch` on it | `DXNAN:` | every line (an aarch64 build's NaN is positive, so its text and `Abs`'s differ) |
 | `StateObjectConsole` | both | an object `new` makes sent to a state it has (`CapStateObject`'s `Foo`): its state, `IsInState` and whose `Which()` it runs, before and after | `DXSTATEOBJ:` | the lines and the `State not found` warning |
 | `NonePreemptConsole` | both | a `GotoState` to no state, and to one the class has not, from within `EndState` (`CapNonePreempter`) | `DXNONEPREEMPT:` | the state after, and `GetStateName` in no state |
@@ -638,8 +638,8 @@ These variables have both engines say more, for a tick that parts:
 
 `LockstepConsole`'s `Shot=<ticks>` takes a picture of the same tick in both engines, which
 `shots.py` compares: the tick's frame is marked, and `lockstep.c` holds it on the original's
-window for the grabber. Revision's `Brightness` is 0.5, so its shots take `--gamma 1.25`, and The
-Nameless Mod's ini has settings of its own for `OpenGLDrv` that brighten the original's walls.
+window for the grabber. A mod whose ini has a `Brightness` of 0.5 takes `--gamma 1.25`, and one
+whose ini sets `OpenGLDrv` its own way may have the original's walls brighter.
 
 What the files do not hold: the picture, the sound, and what a real player's frame rate changes.
 
@@ -857,26 +857,25 @@ engine's start) or `game` (seconds of the net game). The actions:
 ### Scripted runs of a mod
 
 `tools/dxcap/mods.sh` runs a mod in both engines as DXLauncher plays it. The mods are those of
-`reference/mods`: The Zodiac, Hotel Carone, GMDX, Deus Ex Randomizer, Transcended, HX; and, named
-to `side`, Steam's Revision and The Nameless Mod (`revision`, `tnm`), which run from a `System` of
-their own (`DXCAP_SYSTEM`).
+`reference/mods`, by the short names the script lists; those that run from a `System` of their own
+(`DXCAP_SYSTEM`) are named to `side`.
 
 | Word | What it does |
 |---|---|
 | `import` | Makes each mod a profile of DXLauncher's in `build/dxcap/mods-home`. Both engines are given that profile's inis (`DXCAP_SOURCE_INI`), the original the mod's own DLLs beside its exe (`DXCAP_MOD_DLLS`). |
-| `rando` | Gives the Randomizer's run the harness's package compiled against its `DeusEx.u` (`DXCAP_PACKAGE_DIR`). |
-| `revcap` | Compiles `DXRevCap.u` (`tools/dxcap/Revision`), a console made from Revision's own, which its loading screens want: `RevLoadConsole` opens `Opens`' maps in turn and shoots each frame drawn mid-load, run with `DXCAP_INI="Engine.Engine:Console=DXRevCap.RevLoadConsole DXRevCap.RevLoadConsole:Opens=<map>,..."`. |
-| `own` | Makes Revision's and The Nameless Mod's inis from their own defaults, in `build/mods-own/<mod>`, with a save folder, a cache and an engine's folder of the run's own there. The original spins at its start on the Workshop folder's whole path, so it is given a short link to it. |
+| `rando` | Gives a mod that replaces `DeusEx.u` the harness's package compiled against it (`DXCAP_PACKAGE_DIR`). |
+| `revcap` | Compiles `DXRevCap.u` (`tools/dxcap/Revision`), a console made from the mod's own, which its loading screens want: `RevLoadConsole` opens `Opens`' maps in turn and shoots each frame drawn mid-load, run with `DXCAP_INI="Engine.Engine:Console=DXRevCap.RevLoadConsole DXRevCap.RevLoadConsole:Opens=<map>,..."`. |
+| `own` | Makes the inis of the mods with a `System` of their own from their own defaults, in `build/mods-own/<mod>`, with a save folder, a cache and an engine's folder of the run's own there. The original spins at its start on a Steam Workshop folder's whole path, so it is given a short link to it. |
 | `side <console>` | Runs each under a console class, `IntroConsole` for its menu's flyby and `ModStartConsole` for a new game's first map, at 4:3 and 60 frames a second, its shots' pairs in `build/mods-side/<console>`. `DXCAP_ONLY=original` or `dxe` runs one of the two. It draws where `tools/dxcap.sh` does: the desktop's display unless `DXCAP_DISPLAY` names another ([the display](#the-display)). |
-| `hxfix` | Builds HXFix (`reference/mods/deus-ex-coop-main`) with HX's `HCC.exe` and lays out HX's folder with it as HXFix's installer does, a profile of it. |
-| `coop` | Hosts HX's co-op from that profile with HXFix's game and joins it from a second DXEngine on Xvfb, or with `original` from the original's `HX.exe` under Wine (its game folder `build/hxfix`'s), the client's join and HXFix's package logged. |
+| `hxfix` | Builds the co-op mod's fix package (`reference/mods/deus-ex-coop-main`) with its `HCC.exe` and lays out the mod's folder with it as the fix's installer does, a profile of it. |
+| `coop` | Hosts co-op from that profile with the fix package's game and joins it from a second DXEngine on Xvfb, or with `original` from the original's `HX.exe` under Wine (its game folder `build/hxfix`'s), the client's join and the fix's package logged. |
 
 - **The original's paths are kept short**: it writes a path to a buffer of 256 characters on its
   stack and ends without a word past it, as a mod's package it looks for on this deep a folder's
   paths did. `side` gives it the mods' folders by a link on the prefix's `X:` (`X:\m\<mod>`),
   DXEngine their own.
-- **Steam's `Revision.exe`** starts only under Steam's client; `TNM.exe`, the same build, runs
-  under its name (`DXCAP_EXE_FILE`).
+- **A mod's launcher that starts only under Steam's client** (`Revision.exe`) has another mod's of
+  the same build (`TNM.exe`) run under its name (`DXCAP_EXE_FILE`).
 - **No run writes a player's saves**: the mod's launcher reads its save folder from a section of its
   own ([the mods' launcher](https://github.com/JuggyMcNutty/dx-reverse-info/blob/main/launcher.md#the-mods-launcher)),
   so `own` sets every one, and the view the original runs in has empty folders for the mod's.
@@ -885,14 +884,14 @@ their own (`DXCAP_SYSTEM`).
   `DXCAP_CONFIG="ClassNames=Precipitation.Raindrop Props=LifeSpan"`. `TargetMap` or `Via` (a URL,
   `?loadgame=9`) leaves the menu first; the count waits on the map's own clock.
 - **`WindowsConsole`** opens each window class of `Windows` in turn, by `MenuOpener` on an actor's
-  tick: Revision's root window stops the original when a window is made from a console's, which runs
+  tick: a mod's root window stops the original when a window is made from a console's, which runs
   inside the draw. Each window's tree and texts are logged and it is shot.
 - **`TourConsole`** opens each map of `Maps`, `More` and `Rest`, counts its actors by class 3 s in
   and shoots it: a campaign's maps in both engines.
 - **`MatchConsole`** is either end of a net game, its host with `Serve=True Map=<map>
-  GameType=<class>`, its client without: one class, since Revision's server drops a client whose
-  console is another, and `DXCapture` among the ini's `ServerPackages`, so the class crosses. New
-  Vision's paths are out of both inis, which the original's client refuses.
+  GameType=<class>`, its client without: one class, since a mod's server may drop a client whose
+  console is another, and `DXCapture` among the ini's `ServerPackages`, so the class crosses. A
+  mod's high-resolution textures are out of both inis, which the original's client refuses.
 - **`CommandsConsole`** runs `Commands`, apart by `#`, `_` for a blank and `~` for a double quote,
   and logs each one's answer.
 
