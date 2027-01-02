@@ -46,9 +46,11 @@ public:
 	static void DrawnLine(const std::string& line);
 	// LOCKSTEP_ROW's row of the frame, each surface's span of it written on
 	// the tick LOCKSTEP_ROWTICK, or -1
-	static int DrawnRow();
+	// (asked for each node and polygon of the walk, so off without a call)
+	static int DrawnRow() { return On ? AskedRow() : -1; }
 	static void Event(UObject* object, const std::string& name);
 
 private:
+	static int AskedRow();
 	static std::chrono::steady_clock::time_point Clock;
 };

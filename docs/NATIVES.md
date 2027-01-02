@@ -433,7 +433,7 @@ current, the new one or the old, has its `NextURL` cleared, as the
 original's frame clears it, so a level saved during the travel comes back
 with none; and a server listens once its game is spawned and before it
 begins, as the original's map load does, its server actors after the game
-in the level's list (HX's level from its run's folder, below, their
+in the level's list (a co-op mod's level from its run's folder, below, their
 spawn's relevance asked of the game there).
 
 A map's name with a space after it, as Mission 14's five travels have it
@@ -683,7 +683,7 @@ pawns start later, by what its longer load took over 0.4 s: a console's
 probe 1 s in comes at its first tick, before any pawn has left `StartUp`.
 The first frame after a load is 0.4 s at least here, however short the load,
 as the original's always is: what falls as a map begins lands in its first
-tick, on which mods count (Deus Ex Randomizer's `WeaponModLaser0` on
+tick, on which mods count (one's `WeaponModLaser0` on
 03_NYC_AirfieldHeliBase, put in the place of an item once that has landed,
 with no collision of its own: `TourConsole` with one seed).
 
@@ -1234,9 +1234,9 @@ round the glass's pane among them, which a sight test passes (`GlassConsole`
 at 03_NYC_Airfield's `BreakableGlass2`, `Light56` beyond it). A corona's
 skin is drawn at its current frame, an animated one's or a fractal one's, as
 the original's, the whole skin by its `USize` and `VSize`, as a sprite is
-sized, whatever the size of the mip drawn: HDTP's `Corona_G`, whose
+sized, whatever the size of the mip drawn: a mod's `Corona_G`, whose
 compressed top mip is 1,024 by 1,024 over a texture of 128, one glow in
-both engines (GMDX's Liberty Island, `ModStartConsole` on its DXLauncher
+both engines (that mod's Liberty Island, `ModStartConsole` on its DXLauncher
 profile). `CoronaSkinConsole` gives `Light169` a chain of three noise
 frames stepped every 4 s, its current frame at each shot logged alike in
 both engines and drawn alike (correlated with `D3DDrv`'s at 0.975), and the
@@ -3739,7 +3739,7 @@ its size taken once, at its start).
   there: uncapped, the original's flyby on the menu map sweeps between its
   logos in a tenth of a second, where held to 60 frames both engines' keep
   together (`IntroConsole`); a flyby slowed by its points' `GameSpeedModifier` meets the floor
-  at any frame rate, The Zodiac's at 0.2, its view a little ahead in the original's in its
+  at any frame rate, one mod's at 0.2, its view a little ahead in the original's in its
   first seconds (`IntroConsole` on the mod's DXLauncher profile, `DXCAP_SOURCE_INI`, at 60
   frames a second: its path's alpha 0.17 against DXEngine's 0.14 at the same level time, the
   pictures alike once the slow part is past). In its place, by choice (bugs.md D.101), a
@@ -4120,9 +4120,9 @@ group its package's (`Vm29Console`, `NewOuterConsole`, `ConObjectsConsole`:
 every `Outer` alike in both engines; each engine's save loads in the other).
 A class's own `Outer`, `Class` and `Name` are its package, `Core.Class` and
 its name, while its defaults' are None, the class and None, as the
-original's class object and default object have them: HX's Host Game
-screen's `<package>.<class>`, its render device's and audio's names and
-HXFix's saved players read a class's package (`ClassOuterConsole`: every
+original's class object and default object have them: a co-op mod's Host
+Game screen's `<package>.<class>`, its render device's and audio's names and its
+saved players read a class's package (`ClassOuterConsole`: every
 line alike in both engines).
 
 A move of nothing is the original's
@@ -4549,67 +4549,61 @@ engines), `Console.uc`'s own enum alone naming them `UnknownF0` to
 
 ## Mods
 
-A mod without native code of its own plays, as a folder of its own: The
-Zodiac, Hotel Carone, GMDX, Deus Ex Randomizer and Transcended each import
-into DXLauncher's Mods, a profile of its own each, the launcher's audit of
-their natives passing them (Deus Ex Randomizer's 57 and HX's 62 all the
-engine's), and play their opening from that profile as the launcher starts
-it, each its own intro, its game class and player class its own (a run of
-each on lavapipe, 45 s, no error but those below), as HX does.
+Every mod is meant to play as it does in the original; none is singled out. A mod is a
+folder of its own, played through a DXLauncher profile of its own.
 
-A mod with native code of its own does not play as it ships, but HX, Revision
-and The Nameless Mod (below): a native its packages declare for its own DLL stops the game at its first
-call ("Unknown native function"), as `natives_audit.py --mod` lists them
-([how it is known](#how-it-is-known)) and the engine's own `--audit-natives`
-([running it](ENGINE.md#running-it)), which DXLauncher asks before it makes a
-mod a profile, and what its DLLs change in the engine
-itself is not there.
+**A mod with no native code of its own** plays: the launcher's audit of its natives
+passes it, and its intro, its game class and its player class are its own. Such mods
+are run against the original from their profiles (`tools/dxcap/mods.sh`): every map of
+each one's campaign opens in both engines with the same actors, but for effects of
+chance (`TourConsole`), one that changes a game by a seed the same with one seed for
+both. Their menus and player's screens are the original's in tree, place and text, but
+for the version's text and a mod's own text, read from its folders by choice (below);
+each engine loads the other's save, and what the player carries and leaves behind
+comes through a round trip of maps alike. The original ends without a word on a path
+of more than 256 characters, which a mod in a deep folder has; DXEngine does not.
 
-Each is run against the original from its profile (`tools/dxcap/mods.sh`): every
-map of its campaign opens in both engines with the same actors, 80 of GMDX's and
-of Transcended's, 23 of The Zodiac's, 6 of Hotel Carone's, but for effects of
-chance (`TourConsole`); the Randomizer's 73 with one seed for both the same
-enemies, items and swaps. Their menus and player's screens are the original's in
-tree, place and text, but for the version's text and
-a mod's own text, read from its folders by choice (below); each engine loads the other's save, and what the
-player carries and leaves behind comes through a round trip of maps alike. The
-original ends without a word on a path of more than 256 characters, which a mod
-in a deep folder has; DXEngine does not.
+**A mod with native code of its own** plays where DXEngine carries what its DLLs do,
+the DLLs named in the parts below. A native its packages declare for any other DLL
+stops the game at its first call ("Unknown native function"), as `natives_audit.py
+--mod` lists them ([how it is known](#how-it-is-known)) and the engine's own
+`--audit-natives` ([running it](ENGINE.md#running-it)), which DXLauncher asks before it
+makes a mod a profile; and what such a DLL changes in the engine itself is not there.
 
-**HX**, the co-op mod, 0.9.89.4 of 2019, is the first whose
-code DXEngine carries: what its `HX.dll` does
-([hx-dll.md](https://github.com/JuggyMcNutty/dx-reverse-info/blob/main/hx-dll.md)),
-for the player's own `HX.u`, its classes made only for HX's objects and its
-game engine's part played when the ini's `GameEngine=` is `HX.HXGameEngine`:
+### HX.dll
 
-- **Its 62 natives**: the traces that give a hit's texture -- the polygon's
-  surface crossed, a mover's own, the texture object and its group, the
-  class-context ones checking no walls but meeting the movers on their
-  line (a probe of HX's static trace across UNATCO HQ's `DeusExMover25`:
-  its `ShipGrayMetal_A`, group `Metal`, alike in both engines) --, the line that sees through glass
-  and grates, the sound slots stopped on every player that hears them, the
-  spawn with no fit test in a physics of its own, the calls by name
-  (`Succeeds`, `CanBeDropped`), the bool flags kept by their names' hashes,
-  the views a player's camera adds, the conversation list and events bound
-  in a level given, the leaving player's items kept under its name, and the
+A co-op game
+([hx-dll.md](https://github.com/JuggyMcNutty/dx-reverse-info/blob/main/hx-dll.md)), for
+the player's own `HX.u`, its classes made only for that package's objects and its game
+engine's part played when the ini's `GameEngine=` is `HX.HXGameEngine`:
+
+- **Its 62 natives**: the traces that give a hit's texture -- the polygon's surface
+  crossed, a mover's own, the texture object and its group, the class-context ones
+  checking no walls but meeting the movers on their line (a probe of the mod's static
+  trace across UNATCO HQ's `DeusExMover25`: its `ShipGrayMetal_A`, group `Metal`, alike
+  in both engines) --, the line that sees through glass and grates, the sound slots
+  stopped on every player that hears them, the spawn with no fit test in a physics of
+  its own, the calls by name (`Succeeds`, `CanBeDropped`), the bool flags kept by their
+  names' hashes, the views a player's camera adds, the conversation list and events
+  bound in a level given, the leaving player's items kept under its name, and the
   windows' scale and text log.
 - **Its actors' ticks**: the player's `TickStuff`, the countdowns into
   `LipSynchTimer`, `NanoVirusTimer`, `burnTimer`, `pushTimer` and
   `EffectsTimer`, and a decoration's float on water; a player with no flag
   base of its own.
-- **Its render iterators**: every HX decoration drawn through its own,
+- **Its render iterators**: every decoration of the mod's drawn through its own,
   bobbing on water, or carried before its carrier, the local carrier seeing
-  a translucent stand-in; HX's scripted iterator.
-- **Its windows**: the root and the HX player each window starts with, and
+  a translucent stand-in; the mod's scripted iterator.
+- **Its windows**: the root and the co-op player each window starts with, and
   a text log whose lines each leave in their own time.
-- **Its game engine's map load**: HX's co-op starts placed in a level with
+- **Its game engine's map load**: the mod's co-op starts placed in a level with
   no game, as many as `HX.dll` gives its map (1,268 in 80 of the game's
-  maps), read from the player's own `HX.dll`, HX 0.9.89.4's by its SHA1:
+  maps), read from the player's own `HX.dll`, version 0.9.89.4's by its SHA1:
   its `HXSpawnCoopStarts` holds them as code, which DXEngine follows for the
   map, keeping none of them (another `HX.dll`, or none, gives no starts,
   logged, and every player the map's own start); the map's actors made fit
-  for HX's game, on a client of an HX server too (decorations, effects,
-  projectiles and triggers no longer static unless lit, the movers HX's
+  for the mod's game, on a client of a co-op server too (decorations, effects,
+  projectiles and triggers no longer static unless lit, the movers the mod's
   own, their class as their script reads it too, the camera and
   interpolation points kept on each side, a client's linked by their own
   `BeginPlay`: a private probe's `Class` of UNATCO HQ's 27 movers
@@ -4617,67 +4611,60 @@ game engine's part played when the ini's `GameEngine=` is `HX.HXGameEngine`:
   and Liberty Island's clients with no static decoration and 32
   interpolation points, all linked), `bSpawning`, and Steve beside each new
   game, the campaign's flags, skill points, goals, keys and images carried
-  in the travel from map to map in HX's own lines; what the level left
+  in the travel from map to map in the mod's own lines; what the level left
   holds let go at the load -- its conversation cameras' and events' actors,
   its flags and flag bases, its notes, goals and logs (`HXFixTestNotes`, a
   note across two travels, alike with either engine hosting).
 - **Its frame**: the Entry level ticked once while the player waits there,
   where the game's ticks it twice; destroyed actors freed four a frame, the
   newest first, every reference to them in the level's actors and the
-  viewport's window tree made None; a server's travel exported for HX
+  viewport's window tree made None; a server's travel exported for the mod's
   players alone (`Export server travel for:`), a client's too (`Export
   client travel for:`), the last URL's portal kept for a client's browse
   (`HXFixTestNotes` with either engine hosting: both players exported at
   each of two travels; six actors destroyed in one frame, held by a window
   of the root's and by an actor: the four newest None the next frame, all
   six the frame after, in both engines). A viewport's `?restart` (`RESTARTLEVEL`) begins
-  the level with no travel info, as the game's `Browse` and HX's own frame
+  the level with no travel info, as the game's `Browse` and the mod's own frame
   both give it none.
-- **Its travel and saving**: a folder for each kind of run under the ini's
-  `SavePath` -- `ListenCurrent` with `?listen`, `ServerCurrent` on a
-  dedicated server, else `Current`; within a mission the level left pruned
-  (each actor's `PruneCurrent`: HX's game, players and managers are not
-  saved) and saved as its package's next generation, `<map>.sNN` by
-  `Save.ini`'s `[Generations]`, the last two kept, its movers' classes the
-  game's again and its AI event manager let go first; the map entered
-  taken from its last generation there, by the name cut at its first `dx`,
-  its new game and Steve begun alone; another mission, a map outside every
-  one or a `?loadonly` empties the folder, the start's map too;
-  `?loadgame=` refused; Steve given every map's travel info but the Entry
-  level's, a dedicated server's first map's too; a server's `?RESTART`
-  alone, a dedicated server's, loading with the level's travel info, Steve
-  taking the campaign's state back, a listen server's -- its game adds its
-  player's `?Name` and `?Class` -- with the players' travel or none, Steve
-  afresh, the level no longer a server (probes' round trips from Liberty
-  Island to UNATCO HQ and back, alone, on a listen server and on a
-  dedicated one: a moved chair still moved, the folder's files and
-  `Save.ini` alike in both engines; a flag of Steve's set on the island and
-  another at UNATCO HQ before a `?RESTART`: on a dedicated server the first
-  kept, on a listen server neither, `Current` emptied, in both). The save is
-  conformed to the map's file, as
-  HX's: the map's names and exports at their numbers, an export no longer
-  there an empty slot, the map's GUID and its generations and one more (the
-  saves of Liberty Island and UNATCO HQ laid out as the original's); a map
-  the paths do not find leaves the save DXEngine's own, by choice, where
-  the original's assertion ends the game. While a server loads a level
-  from the folder, its package list gives clients the map's own file and
-  size and counts the level by its first generation (HX's packagemap hack,
-  its two warnings when the map is not found or cannot be sized), so a
-  client is sent the map and numbers the level's objects as the server
-  does (a client joining Liberty Island entered again from the folder,
-  each engine's server with the other's client: the level announced alike,
-  the map's size and the save's generation, and each of the 19 movers the
-  server marked before leaving the level carrying its mark on the client;
-  a client without the map sent the map's file, 9,411,740 bytes, not the
-  save).
+- **Its travel and saving**: a folder for each kind of run under the ini's `SavePath` --
+  `ListenCurrent` with `?listen`, `ServerCurrent` on a dedicated server, else `Current`;
+  within a mission the level left pruned (each actor's `PruneCurrent`: the mod's game,
+  players and managers are not saved) and saved as its package's next generation,
+  `<map>.sNN` by `Save.ini`'s `[Generations]`, the last two kept, its movers' classes
+  the game's again and its AI event manager let go first; the map entered taken from its
+  last generation there, by the name cut at its first `dx`, its new game and Steve begun
+  alone; another mission, a map outside every one or a `?loadonly` empties the folder,
+  the start's map too; `?loadgame=` refused; Steve given every map's travel info but the
+  Entry level's, a dedicated server's first map's too; a server's `?RESTART` alone, a
+  dedicated server's, loading with the level's travel info, Steve taking the campaign's
+  state back, a listen server's -- its game adds its player's `?Name` and `?Class` --
+  with the players' travel or none, Steve afresh, the level no longer a server (probes'
+  round trips from Liberty Island to UNATCO HQ and back, alone, on a listen server and
+  on a dedicated one: a moved chair still moved, the folder's files and `Save.ini` alike
+  in both engines; a flag of Steve's set on the island and another at UNATCO HQ before a
+  `?RESTART`: on a dedicated server the first kept, on a listen server neither,
+  `Current` emptied, in both). The save is conformed to the map's file, as the mod's:
+  the map's names and exports at their numbers, an export no longer there an empty slot,
+  the map's GUID and its generations and one more (the saves of Liberty Island and
+  UNATCO HQ laid out as the original's); a map the paths do not find leaves the save
+  DXEngine's own, by choice, where the original's assertion ends the game. While a
+  server loads a level from the folder, its package list gives clients the map's own
+  file and size and counts the level by its first generation (the mod's packagemap hack,
+  its two warnings when the map is not found or cannot be sized), so a client is sent
+  the map and numbers the level's objects as the server does (a client joining Liberty
+  Island entered again from the folder, each engine's server with the other's client:
+  the level announced alike, the map's size and the save's generation, and each of the
+  19 movers the server marked before leaving the level carrying its mark on the client;
+  a client without the map sent the map's file, 9,411,740 bytes, not the save).
 - **Its start**: the command line's first word the map opened, with
   `-hax0r` or not, the ini's `[URL] LocalMap` a client's fallback and `Map`
   a dedicated server's; a player named `Player`, or none, a random
   `<A-Y>_Denton`, written to the user ini; the save folder made; the
-  game's packages' GUIDs warned about when not the game's (HX started with
+  game's packages' GUIDs warned about when not the game's (the mod started with
   `01_NYC_UNATCOIsland` first: there as `SY_Denton`).
 - **Its console words**: `FLUSH`'s argument and line, `UPDATEGAMMA` (the
-  device flushed, as HX's fallback), `DUMPADDVIEWS`, `DUMPALWAYSRELEVANT`,
+  device flushed, as the mod's fallback), `DUMPADDVIEWS`, `DUMPALWAYSRELEVANT`,
   `GSPYLITE` doing nothing, `EDITACTOR` and `EDITOBJECT` refused in a net
   game, `DELETEGAME` of `QuickSave`, `Current`, `ServerCurrent` and
   `ListenCurrent` by -1 to -4; `RELAUNCH` DXEngine's own.
@@ -4686,13 +4673,13 @@ game engine's part played when the ini's `GameEngine=` is `HX.HXGameEngine`:
   when it changes in play; a key bound by `SET ini:Engine.Engine.Input`,
   its Customize Keys', saving every key's binding and the aliases into
   the user ini's `[HX.HXInput]`, which is read over `[Engine.Input]`, as
-  HX's input class saves and reads its config (a private probe at
-  1600x900 in both engines: the root 900 units high with HX's
+  the mod's input class saves and reads its config (a private probe at
+  1600x900 in both engines: the root 900 units high with the mod's
   `WindowScale` of 1 and 450 with -1, as the original's; F9 bound, then
   read again after a restart, alike, and a binding in `[HX.HXInput]` taken
   over `[Engine.Input]`'s).
-- **Joining**: the challenge answered HX's way, its bits turned, on both
-  sides, and `HX.HXGameEngine` the class HX's engine check finds.
+- **Joining**: the challenge answered the mod's way, its bits turned, on both
+  sides, and `HX.HXGameEngine` the class the mod's engine check finds.
 - **`HX.exe`'s and `HCC.exe`'s engine**: the frame rate held to 2.5 to 200
   frames a second, none taken for 200, where `GETMAXTICKRATE` still gives
   the game's, each frame waited out by 1 ms sleeps while 1.5 ms or more is
@@ -4700,143 +4687,138 @@ game engine's part played when the ini's `GameEngine=` is `HX.HXGameEngine`:
   `GetMapFileName` and `GetGMTRef` empty, the checksums left as they were; a
   control channel's text taken only while its connection is open or
   pending; `DEFAULTINI=` and `DEFUSERINI=`, `HX.exe`'s own words, naming the
-  default inis, `HXDefault.ini` and `HXDefUser.ini` for HX, as `HX.exe`'s
-  name gives them (a probe on a dedicated server: `GETMAXTICKRATE` 90, HX's
+  default inis, `HXDefault.ini` and `HXDefUser.ini` for the mod, as `HX.exe`'s
+  name gives them (a probe on a dedicated server: `GETMAXTICKRATE` 90, the mod's
   ini's, and 901 frames in 10.0003 s, 11.111 to 11.354 ms each, the
   original's 11.111 to 11.123; a `StatLogFile`'s map name, GMT reference and
   checksum empty or untouched, alike in both engines).
-- **Its level and network**: each actor's distance from the nearest HX
-  player on a server, from the local one on a client, and an HX NPC's 32
+- **Its level and network**: each actor's distance from the nearest co-op
+  player on a server, from the local one on a client, and a co-op NPC's 32
   players' distances, nearest first (a DXEngine server with the original's
-  client: each NPC its HX player's distance, then none once it left); what
-  a client is sent by HX's rules -- a pawn's selected item as its own, the
+  client: each NPC its co-op player's distance, then none once it left); what
+  a client is sent by the mod's rules -- a pawn's selected item as its own, the
   lines through glass and grates, each of a player's three extra views, a
   relevant actor's `LastRenderTime`, the due test in floats -- (a private
   probe on a dedicated server, each engine's with the other's client and
   DXEngine's with its own, on UNATCO HQ: a sprite the client's view reached
-  only through glass, a line `FastTrace` stops and HX's passes, sent, one
+  only through glass, a line `FastTrace` stops and the mod's passes, sent, one
   behind a wall not; with three extra views on the player, a sprite seen
   from the second alone and one from the third alone sent, one from none
   not; a hidden item a pawn in view holds as its `SelectedItem` sent, one it
   holds otherwise not, nor one an unseen pawn selects; an actor sent its
   `LastRenderTime` the level's time, the others not; alike in all three);
-  and HX's replication: its players' and NPCs' carried decorations, held
+  and the mod's replication: its players' and NPCs' carried decorations, held
   items and health to every client, the fourth blend channel, a head's
   turn, and its unpacking, a decoration's `bSpecialDesired` rotation, an
   effect's rotation, a reference to an actor the client lacks sent only
   once the client has it, as the game's channel sends one (a private probe
-  on a listen server, each engine's with each engine's client: an HX NPC's
+  on a listen server, each engine's with each engine's client: a co-op NPC's
   six health values, carried decoration, conversation time and two head
   turns, and the host's carried decoration, head health and head turn,
   alike on every client; the probe's reference to a hidden actor sent by
   neither engine until the actor was shown).
 
-HX plays Liberty Island alone and over the net, with either engine on
+The mod plays Liberty Island alone and over the net, with either engine on
 either side, its logs clean of script errors: DXEngine's client on the
 original's `HCC.exe server`, the original's `HX.exe` on DXEngine's
-dedicated server. HXFix's 44 one-client live tests pass with DXEngine
+dedicated server. Its fix package's 44 one-client live tests pass with DXEngine
 hosting and the original's `HX.exe` joining, but for `HXFixTestKeypad`'s
 remote client, whose keypad window opens in about half the runs with
 either engine hosting (the original's 3 of 6, DXEngine's 4 of 9), the
 keypad in that player's view from before the call in each of the six runs
-watched: HX's or HXFix's own. What `HX.dll` does that DXEngine does not yet:
+watched: the mod's or its fix package's own. What `HX.dll` does that DXEngine does not yet:
 none known.
 
-HX's 80 maps open with the same actors in both engines (`TourConsole`), each
+Its 80 maps open with the same actors in both engines (`TourConsole`), each
 player at a start of its own by chance. In 04_NYC_Hotel two of those stand a
 fraction of a unit from the trigger that sends Paul away: the first frame's 0.4 s
 fall to the floor passes it by in both, where falls of a common frame's length set
 it off in either engine (`PlaceConsole` with `Fall`).
 
-**Revision** (2.0.0, Steam's) starts from its own `System` (`--system`): its menu
+### RF.dll, EngineI.dll, DXOgg.dll and RenderExt.dll
+
+A game that starts from its own `System` (`--system`): its menu
 and a new game's first map play side by side with the original's
 (`IntroConsole`, `ModStartConsole`, by `tools/dxcap/mods.sh side`), every native
-its packages declare the engine's. What DXEngine carries of its DLLs, which The
-Nameless Mod shares in part:
+its packages declare the engine's. What DXEngine carries of its DLLs, each of
+which another mod may ship:
 
 - **Its platform**
   ([enginei-dll.md](https://github.com/JuggyMcNutty/dx-reverse-info/blob/main/enginei-dll.md)),
-  made when the ini's `GameEngine=` is `Revision.RevGameEngine` and its
-  `GamePlatform=` names any, once the start's map is up, as the original's. By
-  choice (the owner's), no Steam: achievements and stats are kept in
-  `Achievements.json` in the engine's own folder, written 5 s after a change, at
-  each level change and at the exit (a quick save's `AGG_QUICKSAVES` stored,
-  kept over a restart beside one of an earlier run, an achievement cleared by
-  `ClearAchievement`). `Ready` and the achievements and stats are there, a user
-  is not, so the scripts keep the player's own name; a stat never stored is 0; a
-  global total, every player's on Steam, is the player's own; an achievement's
+  made when the ini's `GameEngine=` is `Revision.RevGameEngine` and its `GamePlatform=`
+  names any, once the start's map is up, as the original's. By choice (the owner's), no
+  Steam: achievements and stats are kept in `Achievements.json` in the engine's own
+  folder, written 5 s after a change, at each level change and at the exit (a quick
+  save's `AGG_QUICKSAVES` stored, kept over a restart beside one of an earlier run, an
+  achievement cleared by `ClearAchievement`). `Ready` and the achievements and stats are
+  there, a user is not, so the scripts keep the player's own name; a stat never stored
+  is 0; a global total, every player's on Steam, is the player's own; an achievement's
   text and icon, Steam's alone, are empty.
 - **Its music**
   ([dxogg-dll.md](https://github.com/JuggyMcNutty/dx-reverse-info/blob/main/dxogg-dll.md)):
-  `DXOgg`'s seven natives, its intro and loop, fades and volume, mixed on the
-  engine's own mix (the menu's first 13 s recorded in both engines: correlation
-  1.0000, level 1.000), and the place a song gives, 4 to 5 s ahead as the
-  original's. A file that is no Ogg Vorbis is logged and not played, by choice,
-  fatal in the original. A song with no comment tags plays as any other (59 of
-  Revision's 314 and 39 of The Nameless Mod's 180 have none).
+  `DXOgg`'s seven natives, its intro and loop, fades and volume, mixed on the engine's
+  own mix (the menu's first 13 s recorded in both engines: correlation 1.0000, level
+  1.000), and the place a song gives, 4 to 5 s ahead as the original's. A file that is
+  no Ogg Vorbis is logged and not played, by choice, fatal in the original. A song with
+  no comment tags plays as any other (many mods' songs have none).
 - **`ConversationList.BindConversations`** (2063), the rebuilt `ConSys.dll`'s.
 - **Its settings**: with no section of DXEngine's own in the ini yet, the client's
   and the audio's are read from the classes its `ViewportManager=` and
   `AudioDevice=` name, the game's own where one has none.
-
 - **Its pointer**: a mouse move of more than 2 is not doubled, as its
   `Extension.dll` has it.
-
 - **Its game engine's rest**
   ([rf-dll.md](https://github.com/JuggyMcNutty/dx-reverse-info/blob/main/rf-dll.md)),
-  when `GameEngine=` is Revision's or `RF.RFGameEngine`: a window's class
-  changed or refused by the root before it is made (`MutateNewChild`), and the
-  window handed to it before its `InitWindow` (`ModifyNewChild`); the
-  interface's scale by its `ScaleMode`; a loading screen of the map's own, drawn
-  by its console (`PrePaintProgress`, `PaintProgress`) over the load and the
-  precaching after it (`RevLoadConsole`: the same pictures); a frame of the new level
-  drawn before its first tick; 200 frames a second at
-  most; negative slots saved and deleted, no SAVING drawn for its automatic
-  saves.
+  when `GameEngine=` is the mod's or `RF.RFGameEngine`: a window's class changed or
+  refused by the root before it is made (`MutateNewChild`), and the window handed to it
+  before its `InitWindow` (`ModifyNewChild`); the interface's scale by its `ScaleMode`;
+  a loading screen of the map's own, drawn by its console (`PrePaintProgress`,
+  `PaintProgress`) over the load and the precaching after it (`RevLoadConsole`: the same
+  pictures); a frame of the new level drawn before its first tick; 200 frames a second
+  at most; negative slots saved and deleted, no SAVING drawn for its automatic saves.
 - **What its renderer does otherwise**
   ([renderext-dll.md](https://github.com/JuggyMcNutty/dx-reverse-info/blob/main/renderext-dll.md)),
   when `Render=` is `RenderExt.RenderExt`: how many mirrors deep a frame opens
-  (`MaxFrameRecursion`), and a mesh whose place is behind the eye but which
-  reaches past it counts as drawn (lockstep: a terrorist at the player's back in
-  03_NYC_MolePeople). Its tables' sizes are no matter here: DXEngine's have none.
-- **Its modes** (Biomod, Shifter, Human Revolution, Vanilla): `GET` and `SET
-  LaunchSystem`, by which its scripts know the mode and its Gameplay Mode
-  changes it, are `Core.System`'s settings here, and its text folders
+  (`MaxFrameRecursion`), and a mesh whose place is behind the eye but which reaches past
+  it counts as drawn (lockstep: a terrorist at the player's back in 03_NYC_MolePeople).
+  Its tables' sizes are no matter here: DXEngine's have none.
+- **Its modes**: `GET` and `SET LaunchSystem`, by which its scripts know the
+  mode and its Gameplay Mode changes it, are `Core.System`'s settings here, and its text folders
   (`OverrideLocalizationPaths`) come before any other. A `SET` of the `Paths`
-  serves the next map, as the original's: the first start on the settings of a
-  Revision before 2.0 puts `EchelonMaps` before `Maps`, and the new game begun
-  there opens 2.0's Liberty Island (`TourConsole`: the same actors of each class).
+  serves the next map, as the original's: an update that puts a folder of new
+  maps before its old one at its first start has the new game begun there open the
+  new Liberty Island (`TourConsole`: the same actors of each class).
 
-43 of its menus and eight of the player's screens give the same tree of windows
-in both engines, place, size and text (`WindowsConsole`: the disk's free space
-and the connection speed's text alone differ). Each engine loads the other's save, and three saves of a
-playthrough on 1.7.5, with the same actors, items and health (`SaveConsole`,
-`LoadConsole`, `ActorsConsole`). Each mode's Liberty Island has the same pawns,
-movers, decorations and items, but for what is random, a pocket's food and
+43 of its menus and eight of the player's screens give the same tree of windows in both
+engines, place, size and text (`WindowsConsole`: the disk's free space and the
+connection speed's text alone differ). Each engine loads the other's save, and three
+saves of a playthrough on its version before, with the same actors, items and health
+(`SaveConsole`, `LoadConsole`, `ActorsConsole`). Each mode's Liberty Island has the same
+pawns, movers, decorations and items, but for what is random, a pocket's food and
 credits and the flies (`ActorsConsole`). Each of its 110 maps, the campaign's and the
-arenas', challenges and survival, opens in both engines with the same actors of
-each class 3 s in, but for what comes by chance or by the frame, rain, drips,
-smoke and flies (`TourConsole`).
+arenas', challenges and survival, opens in both engines with the same actors of each
+class 3 s in, but for what comes by chance or by the frame, rain, drips, smoke, dust,
+blood and flies (`TourConsole`; in lockstep 09_NYC_Graveyard's blood and
+15_Area51_Bunker's dust are the original's).
 
-Travelled from map to map and back, a mission's end crossed, the player keeps what
-he carries and a level what was left in it, as the original's (`TourConsole` with
-`Travel`). Its options are the original's too: HDTP's characters, New Vision off, the
-three soundtracks and the tracker's music, and the game's own maps in place of its
-own.
+Travelled from map to map and back, a mission's end crossed, the player keeps what he
+carries and a level what was left in it, as the original's (`TourConsole` with
+`Travel`). Its options are the original's too: its character models and high-resolution
+textures on and off, the three soundtracks and the tracker's music, and the game's own
+maps in place of its own.
 
-Its net play crosses both ways, each engine hosting the other's client:
-deathmatch, team deathmatch and survival, the client's walk, death, score and
-respawn alike on both sides (`MatchConsole`). Its server holds a client to the
-console and root window its own ini names, by `DynamicLoadObject` of an
-`ini:<section>.<key>` name, and a server's `ServerActors` come from the game
-engine's section, Deus Ex's where Revision's has none. With New Vision on, the
-original's client joins no server
-([a conformed package](#multiplayer)); DXEngine's does.
+Its net play crosses both ways, each engine hosting the other's client: deathmatch, team
+deathmatch and survival, the client's walk, death, score and respawn alike on both sides
+(`MatchConsole`). Its server holds a client to the console and root window its own ini
+names, by `DynamicLoadObject` of an `ini:<section>.<key>` name, and a server's
+`ServerActors` come from the game engine's section, Deus Ex's where the mod's has none.
+With its high-resolution textures on, the original's client joins no server ([a
+conformed package](#multiplayer)); DXEngine's does.
 
+### TNMNative.dll, TNMFU.dll and TNMSaveBugHotfix.dll
 
-**The Nameless Mod** (2.0, the Workshop's) starts from its own `System`, named
-`TNM2`, on the game's own game engine and renderer. What DXEngine carries of its
-DLLs
+A game that starts from its own `System` by another name, `TNM2`, on the game's own game
+engine and renderer. What DXEngine carries of its DLLs
 ([tnmnative-dll.md](https://github.com/JuggyMcNutty/dx-reverse-info/blob/main/tnmnative-dll.md)),
 by its own natives alone, 34:
 
@@ -4850,13 +4832,13 @@ by its own natives alone, 34:
   (lockstep: which drops of 20_FCDowntown's rain count as drawn).
   `PatchUnlitSurfaces` does nothing: DXEngine draws an unlit surface with no
   light map as it is.
-- **Its `Render.dll`** keeps a mesh that reaches past the eye, as Revision's
-  renderer does, and lights a mesh by 3 lights where the game's takes 8, a
+- **Its `Render.dll`** keeps a mesh that reaches past the eye, as `RenderExt.dll`
+  does, and lights a mesh by 3 lights where the game's takes 8, a
   cylinder light as any other (lockstep pictures of 20_FCDowntown, the original's
   `OpenGLDrv` at the stock game's settings: a watchman's helmet and a tree within
   1% of the original's brightness in four shots).
 - **Its text** is read from its paths' folders, by choice as any mod's (below):
-  the Workshop item's `DeusEx.opt` and the game's `Engine.int` give theirs, where
+  its `DeusEx.opt` and the game's `Engine.int` give theirs, where
   the original, reading `TNM2` alone, finds neither. So the game's napalm canister
   has the belt text `BUG!!!`, the original's `NAPALM`.
 - **`TNMSaveBugHotfix`** records that it is on: what it mends in the original's
@@ -4866,20 +4848,22 @@ by its own natives alone, 34:
 place and text but for the version's text, the free space, the connection speed's
 text and its Render Device: that lists the original's driver DLLs that load, none
 here, and shows its first name (the device is DXLauncher's to choose). Saves cross
-as Revision's do, and its 109 maps open with the same actors, as Revision's.
+both ways, and its 109 maps open with the same actors.
 
 Its net play is the stock game's, its own menus for it out of use: a stock
-server holds a client to `DeusExRootWindow`, which The Nameless Mod's never is, so
+server holds a client to `DeusExRootWindow`, which the mod's never is, so
 its client is sent away in both engines, whichever hosts (`MatchConsole`).
 
-A mod with none gets the original's loader and natives:
+### Any mod
+
+A mod gets the original's loader and natives:
 
 - **Its textures**: Deus Ex's formats (`TEXF_P8` to `TEXF_RGBA8`), drawn
   from the compressed mips when they are DXT1, as the original's
   `UTexture::Lock` picks them -- a mod's high-resolution textures among them,
-  by choice (the owner's, 2026-12-12): GMDX's New Vision keeps the stock
-  mips and adds DXT1 ones of 1,024 a side, which DXEngine draws, where the
-  original's OpenGL and D3D devices drew the stock ones (GMDX's Liberty
+  by choice (the owner's, 2026-12-12): one mod's textures keep the stock
+  mips and add DXT1 ones of 1,024 a side, which DXEngine draws, where the
+  original's OpenGL and D3D devices drew the stock ones (its Liberty
   Island, `ModStartConsole` on its DXLauncher profile: the pier's planks
   sharp and brown in DXEngine's, grey and soft in the original's); a format
   past those, which no Deus Ex
@@ -4902,8 +4886,7 @@ A mod with none gets the original's loader and natives:
   travel can name one) loads that file and never another map of its file's
   name (`Pkg44Console`: a copy of Battery Park opened as
   `..\Pkg44\Maps\01_NYC_UNATCOIsland.dx`, Battery Park in both engines).
-  A mod started from a `System` folder of its own (Transcended's, Revision's,
-  The Nameless Mod's) runs with `--system` naming it: its relative paths, its
+  A mod started from a `System` folder of its own runs with `--system` naming it: its relative paths, its
   classes' config files and its text are taken from there, as the original
   takes them from its own `Core.dll`'s folder
   ([the .int files](https://github.com/JuggyMcNutty/dx-reverse-info/blob/main/core-dll.md#the-int-files)).
@@ -4920,11 +4903,11 @@ A mod with none gets the original's loader and natives:
   (`LocalizeConsole`: the game's text, its render devices and a missing key
   alike in both engines; two mod folders' text and objects in DXEngine's
   run alone).
-  With the ini's `[Engine.Engine] Language` other than `int` -- Transcended's
-  `DXT`, Vanilla? Madder.'s `VMD`, The Nameless Mod's `opt` -- a key is read
+  With the ini's `[Engine.Engine] Language` other than `int`, as mods set
+  (`DXT`, `VMD`, `opt`), a key is read
   from the package's `<name>.<language>` files before its `.int` files, and
   the objects a `.int` registers from `<name>.<language>` where one is
-  there, System's first, as the original's: Transcended's `DeusEx.DXT`
+  there, System's first, as the original's: one mod's `DeusEx.DXT`
   gives the reload mod's belt text as `MOD RELOAD`, the game's `.int` as
   `MOD RELOD` (`get`, DXEngine's run alone).
 - **Protected packages.** An export whose flags give it no context (client,
@@ -5046,7 +5029,7 @@ A mod with none gets the original's loader and natives:
   closes its channel (the original's are a fatal error and an assertion); a
   `TcpLink`'s failed connect waits for the script's timer on Linux as on
   Windows, and opened again before any `Close` stays so, no error logged and
-  no `Opened`, as the original's under Wine (Deus Ex Randomizer's Crowd
+  no `Opened`, as the original's under Wine (a mod's Crowd
   Control link, which opens every 6 s to a client that is not there: nothing
   logged in either; bugs.md NET.52).
 - **`ScriptedTexture.ReplaceTexture`**, which no stock script calls, takes
@@ -5505,9 +5488,9 @@ client: the connection closed, the client back on Entry by
 - **A conformed package**, of more than one generation, joins by its GUID,
   by choice, its counts held to the server's, where the original's client
   refuses it: "Package '%s' version mismatch". Every DXMP map also imports
-  New Vision packages of other GUIDs, which both refuse, so only a lone
+  high-resolution texture packages of other GUIDs, which both refuse, so only a lone
   conformed package parts them (a dedicated `WordsServer` with
-  `JoinConsole`, New Vision's `CoreTexSky` on the client's paths alone:
+  `JoinConsole`, such a `CoreTexSky` on the client's paths alone:
   the original's client back in the menu with the mismatch, DXEngine's
   joined).
 
@@ -5904,7 +5887,7 @@ client is refused, by choice, where the original stops with that error (a
 ## Not needed for single player
 
 Stubs a single-player game does without, by choice: none is needed unless a
-mod needs it, and Revision's scripts call none past the stock ones. The
+mod needs it, and no mod run here calls one past the stock ones. The
 audit lists each:
 
 - `DumpLocation`'s 21: Ion Storm's bug-location tool, though

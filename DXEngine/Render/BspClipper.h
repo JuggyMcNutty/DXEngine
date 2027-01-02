@@ -92,7 +92,10 @@ public:
 	// The slopes of the left, right, top and bottom side
 	const float* ViewSlopes() const { return Slopes; }
 	// The rectangle of the polygon tested last
-	ScreenBounds LastBounds;
+	ScreenBounds LastBounds() const
+	{
+		return LastSeen ? ScreenBounds{ (float)LastRect[0], (float)LastRect[1], (float)LastRect[2], (float)LastRect[3], true } : ScreenBounds();
+	}
 	// A point in the view's axes, and one of them in the world, in the
 	// original's order; the view's pixels at a unit's depth
 	vec3 ToView(const vec3& p) const
@@ -171,6 +174,8 @@ public:
 	// mover's mirror the tracker does not file (VisibleFrame::
 	// ProcessMoverMirrors), and a zone portal that hides nothing.
 	Array<PortalSpan> ProjectPortal(const vec3* vertices, uint32_t count);
+	void ProjectPortal(const vec3* vertices, uint32_t count, Array<PortalSpan>& spans);
+	void ProjectPortal(const PolygonRows& rows, uint32_t count, Array<PortalSpan>& spans);
 
 	int numDrawSpans;
 	int numSurfs;
@@ -257,6 +262,9 @@ private:
 	std::unique_ptr<ZoneGrid> Zones[MaxZones];
 	uint64_t UsedZones = 0; // those given spans this frame
 	ZoneGrid* Grid = nullptr;
+	// LastBounds' as whole numbers: few who test a polygon ask for them
+	int LastRect[4] = {};
+	bool LastSeen = false;
 	mat4 WorldToProjection;
 	vec4 PortalPlane = vec4(0.0f);
 

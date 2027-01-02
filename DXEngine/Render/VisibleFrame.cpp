@@ -202,7 +202,7 @@ void VisibleFrame::ProcessMoverMirrors()
 				spans = Clipper.ProjectPortal(points, (uint32_t)poly.Vertices.size());
 				if (spans.empty())
 					continue;
-				portal.Bounds = Clipper.LastBounds;
+				portal.Bounds = Clipper.LastBounds();
 			}
 
 			portal.Mover = mover;
@@ -1143,7 +1143,10 @@ void VisibleFrame::ProcessNode(int nodeIndex, size_t fragFirst, size_t fragCount
 				BspClipper::BoxRect rect = Clipper.ProjectBox(model->Bounds[node->RenderBound]);
 				Lockstep::DrawnLine("box " + std::to_string(node->RenderBound) + (visible ? " shows" : " hides") + " at " + std::to_string(rect.X0) + "," + std::to_string(rect.TopY) + " to " + std::to_string(rect.X1) + "," + std::to_string(rect.BottomY) + " kind " + std::to_string(rect.Kind) + " node " + std::to_string(nodeIndex) + " mask " + std::to_string(node->ZoneMask) + " seen " + std::to_string(SeenZoneMask));
 			}
-			*flags = visible ? *flags & ~NF_BoxOccluded : *flags | NF_BoxOccluded;
+			// Written as it changes alone: the walk's workers read the nodes
+			uint8_t now = visible ? *flags & ~NF_BoxOccluded : *flags | NF_BoxOccluded;
+			if (*flags != now)
+				*flags = now;
 		}
 		if (!visible)
 			return;
@@ -1334,7 +1337,7 @@ void VisibleFrame::ProcessFiledSurface(int index, bool behind)
 			if (portal.Spans.size() != before)
 			{
 				portal.MirrorZone = zone;
-				portal.Bounds.Add(Clipper.LastBounds);
+				portal.Bounds.Add(Clipper.LastBounds());
 			}
 			DropFilledZone(zone);
 			return;
@@ -1347,7 +1350,7 @@ void VisibleFrame::ProcessFiledSurface(int index, bool behind)
 		if (FillsSpans(PolyFlags))
 			Clipper.CheckPortal(points, numverts, ZoneSpans);
 		else
-			ZoneSpans = Clipper.ProjectPortal(points, numverts);
+			Clipper.ProjectPortal(points, numverts, ZoneSpans);
 		if (ZoneSpans.empty())
 			return;
 		MarkPortalSeen(node, behind);
@@ -1535,7 +1538,7 @@ void VisibleFrame::ProcessNodeSurface(BspNode* node, bool front)
 					if (frame)
 					{
 						frame->Nodes.push_back(info);
-						frame->Bounds.Add(Clipper.LastBounds);
+						frame->Bounds.Add(Clipper.LastBounds());
 					}
 					else
 					{
@@ -1543,7 +1546,7 @@ void VisibleFrame::ProcessNodeSurface(BspNode* node, bool front)
 						portal.Nodes.push_back(info);
 						portal.SkyZone = skyZone;
 						portal.Spans.swap(SkySpans);
-						portal.Bounds = Clipper.LastBounds;
+						portal.Bounds = Clipper.LastBounds();
 						Portals.push_back(std::move(portal));
 					}
 					zoneEnd.drawn = true;
@@ -1633,7 +1636,7 @@ void VisibleFrame::ProcessNodeSurface(BspNode* node, bool front)
 						{
 							p.Nodes.push_back(info);
 							p.Spans.insert(p.Spans.end(), spans.begin(), spans.end());
-							p.Bounds.Add(Clipper.LastBounds);
+							p.Bounds.Add(Clipper.LastBounds());
 							return;
 						}
 					}
@@ -1641,7 +1644,7 @@ void VisibleFrame::ProcessNodeSurface(BspNode* node, bool front)
 					VisiblePortal portal;
 					portal.Nodes.push_back(info);
 					portal.Spans = std::move(spans);
-					portal.Bounds = Clipper.LastBounds;
+					portal.Bounds = Clipper.LastBounds();
 					Portals.push_back(std::move(portal));
 				}
 				return;
@@ -1652,19 +1655,25 @@ void VisibleFrame::ProcessNodeSurface(BspNode* node, bool front)
 	// Its rows worked out ahead, where they were (WalkAhead), else here from
 	// its points
 	bool solid = FillsSpans(PolyFlags);
+	const BspClipper::PolygonRows* rows = AheadUsed->Polygon((int)(node - model->Nodes.data()));
 	if (LeadsOn(PolyFlags, front ? node->Zone1 : node->Zone0))
 	{
 		ZoneSpans.clear();
-		gatherPoints();
-		if (solid)
+		if (!rows)
+			gatherPoints();
+		if (solid && rows)
+			Clipper.CheckPortal(*rows, numverts, ZoneSpans);
+		else if (solid)
 			Clipper.CheckPortal(points, numverts, ZoneSpans);
+		else if (rows)
+			Clipper.ProjectPortal(*rows, numverts, ZoneSpans);
 		else
-			ZoneSpans = Clipper.ProjectPortal(points, numverts);
+			Clipper.ProjectPortal(points, numverts, ZoneSpans);
 		if (ZoneSpans.empty())
 			return;
 		MarkPortalSeen(*node, front);
 	}
-	else if (const BspClipper::PolygonRows* rows = AheadUsed->Polygon((int)(node - model->Nodes.data())))
+	else if (rows)
 	{
 		if (!Clipper.CheckSurface(*rows, numverts, solid))
 			return;

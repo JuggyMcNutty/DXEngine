@@ -382,11 +382,11 @@ bool Lockstep::Drawing(UActor* actor)
 	return On && name && *name && actor->Name == name;
 }
 
-int Lockstep::DrawnRow()
+int Lockstep::AskedRow()
 {
 	static const char* row = std::getenv("LOCKSTEP_ROW");
 	static const char* tick = std::getenv("LOCKSTEP_ROWTICK");
-	return On && row && tick && LevelTick == std::atoi(tick) ? std::atoi(row) : -1;
+	return row && tick && LevelTick == std::atoi(tick) ? std::atoi(row) : -1;
 }
 
 void Lockstep::DrawnLine(const std::string& line)
