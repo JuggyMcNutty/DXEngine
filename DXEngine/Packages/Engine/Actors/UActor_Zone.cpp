@@ -12,14 +12,24 @@ PointRegion UActor::FindRegion(const vec3& offset)
 	return XLevel()->Model->FindRegion(Location() + offset, Level());
 }
 
-// A spawned actor's zone, as the original's SpawnActor sets it: the region
-// alone, no event and no change of physics -- Surreal Engine gave an actor
-// spawned into water PHYS_Swimming, which moves only a pawn, so an AirBubble
-// (an Effects with PHYS_Projectile) hung where it was spawned
-// (dx-reverse-info/engine-dll.md, the zone an actor is in)
+// A map's actor's zone as its level begins: the region alone, no event
+// (SetActorZone as a test, dx-reverse-info/engine-dll.md, the zone an actor
+// is in)
 void UActor::InitActorZone()
 {
 	Region() = FindRegion();
+}
+
+// A spawned actor's zone, as the original's SpawnActor sets it: put in the
+// level's zone, then in the one it stands in, with the events of a move
+// between them when they differ -- the player's too, which a zone counts
+// (ZoneInfo.ZonePlayerCount). No change of physics: Surreal Engine gave an
+// actor spawned into water PHYS_Swimming, which moves only a pawn, so an
+// AirBubble (an Effects with PHYS_Projectile) hung where it was spawned
+void UActor::EnterSpawnZone()
+{
+	Region() = { Level(), -1, 0 };
+	UpdateActorZone();
 }
 
 void UActor::UpdateActorZone()

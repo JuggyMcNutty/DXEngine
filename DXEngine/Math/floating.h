@@ -117,6 +117,51 @@ public:
 		return V((float)Round(scale * x), (float)Round(scale * y), (float)Round(scale * z));
 	}
 
+	// A move made a velocity: each axis's float times one over the time, the
+	// reciprocal at the x87's precision, as the original's physics divide
+	// (physFalling, Engine.dll 0x103d0a50)
+	template<typename V>
+	static inline V Per(const V& move, double time)
+	{
+		double over = Round(1.0 / time);
+		return V((float)(move.x * over), (float)(move.y * over), (float)(move.z * over));
+	}
+
+	// A vector's length as the original takes it inline: the squares summed
+	// y, x, z, given to appSqrt a double, its fsqrt stored as a float
+	template<typename V>
+	static inline float Length(const V& v)
+	{
+		double squared = Round(Round(Round((double)v.y * v.y) + Round((double)v.x * v.x)) + Round((double)v.z * v.z));
+		return (float)Round(std::sqrt(squared));
+	}
+
+	// Two vectors' product as the x87 holds it, unstored, the sum in the
+	// order y, z, x
+	template<typename V>
+	static inline double Dot(const V& a, const V& b)
+	{
+		return Round(Round(Round((double)a.y * b.y) + Round((double)a.z * b.z)) + Round((double)a.x * b.x));
+	}
+
+	// The rest of a blocked move slid along what it met: the move less its
+	// part along the normal, times the time left. Whether it does not turn
+	// back, which a walker head on into a wall, sliding next to nothing, has
+	// from the sums' last bits: each step stored as a float (physFalling,
+	// Engine.dll 0x103d0a50; physRolling, 0x103d4b80), or with keepX all but
+	// X's, which the product too takes unstored (stepUp, 0x103ce7bc;
+	// physFlying, physSwimming, moveSmooth).
+	template<typename V>
+	static inline bool Slide(const V& move, const V& normal, double time, V& slid, bool keepX)
+	{
+		double along = Dot(move, normal);
+		double left = Round(1.0 - time);
+		auto axis = [&](float m, float n) { return (float)Round((double)(float)Round((double)m - (float)Round(along * n)) * left); };
+		double x = keepX ? Round(Round(move.x - Round(along * normal.x)) * left) : axis(move.x, normal.x);
+		slid = V((float)x, axis(move.y, normal.y), axis(move.z, normal.z));
+		return Round(Round(Round((double)slid.y * move.y) + Round((double)slid.z * move.z)) + Round(x * move.x)) >= 0.0;
+	}
+
 	// An int times a float made an int by _ftol (ftol), the product as the
 	// x87 holds it: the original's rotator times a float (Core.dll
 	// 0x101395e0: fild, fmul, _ftol). rot(10, 20, 30) * 0.7 is (7, 14, 21)

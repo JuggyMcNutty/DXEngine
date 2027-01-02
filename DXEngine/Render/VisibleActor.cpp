@@ -1,6 +1,7 @@
 
 #include "Precomp.h"
 #include "VisibleActor.h"
+#include "Lockstep.h"
 #include "VisibleFrame.h"
 #include "VisibleBrush.h"
 #include "VisibleMesh.h"
@@ -30,9 +31,11 @@ bool VisibleActor::PassedOver(UActor* actor, int portalDepth)
 
 	// As the original's SetupDynamics (Render.dll 0x10b22d90): bOnlyOwnerSee
 	// and bOwnerNoSee go by the viewer's bBehindView in every frame, a
-	// mirror's too; the actor the view is from is left out in the main frame
-	// alone, in first person (OccludeFrame 0x10b19fc0 names it), so the
-	// player shows in a mirror
+	// mirror's too; the player's view target, or with none the player, is left
+	// out in the main frame alone, in first person (OccludeFrame 0x10b19fc0
+	// names it), so the player shows in a mirror. Whom PlayerCalcView names as
+	// the view's actor is not asked: a conversation's camera names a speaker,
+	// who is drawn
 	bool behindView = false;
 	if (UPawn* pawn = UObject::TryCast<UPawn>(viewportActor))
 		behindView = pawn->bBehindView();
@@ -43,7 +46,10 @@ bool VisibleActor::PassedOver(UActor* actor, int portalDepth)
 	if (!behindView && isOwnedByViewport && actor->bOwnerNoSee())
 		return true;
 
-	return portalDepth == 0 && !behindView && actor == engine->CameraActor;
+	if (portalDepth != 0 || behindView)
+		return false;
+	UPlayerPawn* player = UObject::TryCast<UPlayerPawn>(viewportActor);
+	return actor == (player && player->ViewTarget() ? player->ViewTarget() : viewportActor);
 }
 
 void VisibleActor::Process(VisibleFrame* frame, UActor* actor)
@@ -59,6 +65,27 @@ void VisibleActor::Process(VisibleFrame* frame, UActor* actor)
 	if (!(mover && mover->Filed) && PassedOver(actor, frame->PortalDepth))
 		return;
 
+	if (!frame->Clipper.IsAABBVisible(actor->BspInfo.BoundingBox))
+	{
+		if (Lockstep::On && Lockstep::Drawing(actor))
+			Lockstep::DrawnLine(actor->Name.ToString() + " not to be drawn, its box hidden");
+		return;
+	}
+
+	// Drawn for the depth buffer to hide; counted as drawn only if some of
+	// its proxy, which the walk takes from the root (VisibleFrame::
+	// AddActorProxies), survives the world in front of it, as the original
+	// counts it; one whose proxy shows where its box does not is listed then
+	// (VisibleFrame::TestFragment)
+	List(frame, actor);
+}
+
+void VisibleActor::List(VisibleFrame* frame, UActor* actor)
+{
+	if (actor->LastListedFrame == frame->FrameCounter)
+		return;
+	actor->LastListedFrame = frame->FrameCounter;
+
 	// Behind a mirror, or before a warp zone's portal, nothing shows in its
 	// frame: the original draws an actor only through its zone's spans, which
 	// that frame never reaches
@@ -68,32 +95,25 @@ void VisibleActor::Process(VisibleFrame* frame, UActor* actor)
 	if (dot(plane, vec4(farthest, 1.0f)) < 0.0f)
 		return;
 
-	if (!frame->Clipper.IsAABBVisible(actor->BspInfo.BoundingBox))
-		return;
-
-	// Drawn for the depth buffer to hide; counted as drawn only if some of
-	// its proxy, which the walk takes from the root (VisibleFrame::
-	// AddActorProxies), survives the world in front of it, as the original
-	// counts it
-
+	VisibleActor listed;
 	EDrawType dt = (EDrawType)actor->DrawType();
 	if (dt == DT_Mesh && actor->Mesh())
 	{
-		Type = dt;
-		Actor = actor;
-		frame->Actors.push_back(*this);
+		listed.Type = dt;
+		listed.Actor = actor;
+		frame->Actors.push_back(listed);
 	}
 	else if ((dt == DT_Sprite || dt == DT_SpriteAnimOnce) && actor->Texture())
 	{
-		Type = dt;
-		Actor = actor;
-		frame->Actors.push_back(*this);
+		listed.Type = dt;
+		listed.Actor = actor;
+		frame->Actors.push_back(listed);
 	}
 	else if (dt == DT_Brush && actor->Brush() && actor->Brush()->Polys && UActor::TryCast<UMover>(actor))
 	{
-		Type = dt;
-		Actor = actor;
-		frame->Actors.push_back(*this);
+		listed.Type = dt;
+		listed.Actor = actor;
+		frame->Actors.push_back(listed);
 	}
 }
 

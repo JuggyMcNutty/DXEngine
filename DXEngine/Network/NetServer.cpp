@@ -506,7 +506,7 @@ void NetServerLevel::Join(NetConnection* connection)
 
 	// A refusal's error goes as it is, nothing when there is none: "FAILURE "
 	// (Engine.dll 0x1039f780)
-	UPlayerPawn* pawn = engine->SpawnPlayActor(player, ROLE_AutonomousProxy, RequestURLs[connection], error);
+	UPlayerPawn* pawn = engine->SpawnPlayActor(player, ROLE_AutonomousProxy, RequestURLs[connection], error, &connection->PackageMap);
 	if (!pawn)
 	{
 		PlayerConnections.erase(player);

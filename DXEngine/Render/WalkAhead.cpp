@@ -74,7 +74,6 @@ void WalkAhead::Begin(VisibleFrame* frame, bool kept)
 	Nodes = engine->Level->Collision.LineNodes().data();
 	LevelNodes = levelNodes;
 	Mirror = frame->MirrorFlag;
-	Sample = frame->Clipper.PixelSampleNow();
 	if (++WalkID == 0)
 		WalkID = 1;
 	if (EntryCount != levelNodes)
@@ -176,7 +175,7 @@ void WalkAhead::Work(int chunk, int thread)
 				const BspVert* v = &Model->Vertices[polyNode.VertPool];
 				for (int j = 0; j < count; j++)
 					points[Mirror ? count - 1 - j : j] = Model->Points[v[j].Vertex];
-				clipper.ProjectPolygon(points, (uint32_t)count, Sample, entry.Rows, scratch);
+				clipper.ProjectPolygon(points, (uint32_t)count, entry.Rows, scratch);
 				bool ready = true;
 				if (entry.Rows.RasterAccepts)
 				{

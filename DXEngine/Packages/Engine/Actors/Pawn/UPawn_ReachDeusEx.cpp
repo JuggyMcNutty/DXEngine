@@ -10,6 +10,7 @@
 #include "Collision/TopLevel/CollisionHit.h"
 #include "Utils/Logger.h"
 #include "Engine.h"
+#include "Lockstep.h"
 #include <cstdio>
 
 // Deus Ex's reachability tests, the original's (engine-dll.md, reaching): its
@@ -23,6 +24,10 @@ namespace
 {
 	// UE1's MINMOVETHRESHOLD: a move shorter than this made no progress.
 	const float MinMoveThreshold = 4.1f;
+	// The last step's, one short of the full stride, straight at the spot: 8
+	// (0x103c1d76, 0x103c12ec, 0x103c1706), so a spot whose last few units
+	// something bars is not reached
+	const float LastMoveThreshold = 8.0f;
 
 	bool PainFor(UPawn* pawn, UZoneInfo* zone)
 	{
@@ -63,6 +68,7 @@ void UPawn::ReachTestMove(const vec3& delta, CollisionHit& hit)
 		return;
 
 	CollisionHit blockingHit;
+	vec3 moved = delta;
 	if (bCollideWorld() || bBlockActors() || bBlockPlayers())
 	{
 		CollisionHitList hits = XLevel()->Collision.Trace(Location(), Location() + HeldOffDelta(delta), CollisionHeight(), CollisionRadius(), bCollideActors(), bCollideWorld(), false);
@@ -80,11 +86,11 @@ void UPawn::ReachTestMove(const vec3& delta, CollisionHit& hit)
 			blockingHit = traced;
 			break;
 		}
-		blockingHit.Fraction = HeldOffFraction(delta, blockingHit.Fraction);
+		blockingHit.Fraction = HeldOffFraction(delta, blockingHit.Fraction, &moved);
 	}
 
 	XLevel()->Collision.RemoveFromCollision(this);
-	Location() += delta * blockingHit.Fraction;
+	Location() += moved;
 	XLevel()->Collision.AddToCollision(this);
 	Region() = FindRegion();
 	FootRegion() = FindRegion({ 0.0f, 0.0f, -CollisionHeight() });
@@ -97,6 +103,14 @@ void UPawn::ReachTestMove(const vec3& delta, CollisionHit& hit)
 // MaxStepHeight + 2. 5 is the goal bumped, 1 moved, 0 no progress (or a wall
 // too steep to step), -1 no floor (or one too steep).
 int UPawn::DeusExWalkMove(vec3 delta, CollisionHit& hit, UActor* goalActor, float threshold, bool adjust)
+{
+	int result = WalkMoveSteps(delta, hit, goalActor, threshold, adjust);
+	if (Lockstep::On)
+		Lockstep::Note(this, "walkMove %.4f,%.4f gives %d at %.4f,%.4f,%.4f hit %s %.6f normal %.4f", delta.x, delta.y, result, Location().x, Location().y, Location().z, hit.Actor ? hit.Actor->Name.ToString().c_str() : "-", hit.Fraction, hit.Normal.z);
+	return result;
+}
+
+int UPawn::WalkMoveSteps(vec3 delta, CollisionHit& hit, UActor* goalActor, float threshold, bool adjust)
 {
 	vec3 start = Location();
 	delta.z = 0.0f;
@@ -382,7 +396,7 @@ int UPawn::DeusExWalkReachable(vec3 dest, float threshold, int reachFlags, UActo
 		else
 		{
 			vec3 delta = (acrossSq >= moveSizeSq) ? X87::SafeNormal(direction) * moveSize : direction;
-			stillMoving = DeusExWalkMove(delta, hit, goalActor, MinMoveThreshold, false);
+			stillMoving = DeusExWalkMove(delta, hit, goalActor, acrossSq >= moveSizeSq ? MinMoveThreshold : LastMoveThreshold, false);
 			if (stillMoving != 1)
 			{
 				if (stillMoving == 5)
@@ -472,7 +486,7 @@ int UPawn::DeusExFlyReachable(vec3 dest, float threshold, int reachFlags, UActor
 		if (distSq > thresholdSq || std::abs(direction.z) > CollisionHeight())
 		{
 			vec3 delta = (distSq >= moveSizeSq) ? X87::SafeNormal(direction) * moveSize : direction;
-			stillMoving = DeusExFlyMove(delta, goalActor, MinMoveThreshold, false);
+			stillMoving = DeusExFlyMove(delta, goalActor, distSq >= moveSizeSq ? MinMoveThreshold : LastMoveThreshold, false);
 			if (stillMoving == 5)
 			{
 				stillMoving = 0;
@@ -533,7 +547,7 @@ int UPawn::DeusExSwimReachable(vec3 dest, float threshold, int reachFlags, UActo
 		if (distSq > thresholdSq || std::abs(direction.z) > CollisionHeight())
 		{
 			vec3 delta = (distSq >= moveSizeSq) ? X87::SafeNormal(direction) * moveSize : direction;
-			stillMoving = DeusExSwimMove(delta, goalActor, MinMoveThreshold, false);
+			stillMoving = DeusExSwimMove(delta, goalActor, distSq >= moveSizeSq ? MinMoveThreshold : LastMoveThreshold, false);
 			if (stillMoving == 5)
 			{
 				success = true;
@@ -631,7 +645,10 @@ bool UPawn::DeusExPointReachable(vec3 aPoint, bool knowVisible)
 		dest = Location();
 		TestMoveTo(standing, true);
 	}
-	return DeusExReachable(dest, 15.0f, nullptr) != 0;
+	bool reached = DeusExReachable(dest, 15.0f, nullptr) != 0;
+	if (Lockstep::On)
+		Lockstep::Note(this, "pointReachable %.4f,%.4f,%.4f gives %d", aPoint.x, aPoint.y, aPoint.z, reached ? 1 : 0);
+	return reached;
 }
 
 // APawn::actorReachable (Engine.dll 0x103c0630): a pawn within reach of a
@@ -723,8 +740,15 @@ bool UPawn::DeusExAIDirectionReachable(const vec3& focus, int yaw, int pitch, fl
 	bestDest = start;
 	bool found = false;
 
-	vec3 d = start - focusPoint;
-	int prevClass = ClassifyDistanceSq(minSq, dot(d, d), maxSq);
+	// The distance squared a float, its sums unstored, X's and Z's first at the
+	// start and X's and Y's after (0x103c78a0)
+	auto R = X87::Round;
+	auto distanceSq = [&](bool atStart)
+	{
+		double x = R((double)Location().x - focusPoint.x), y = R((double)Location().y - focusPoint.y), z = R((double)Location().z - focusPoint.z);
+		return atStart ? (float)R(R(R(x * x) + R(z * z)) + R(y * y)) : (float)R(R(R(x * x) + R(y * y)) + R(z * z));
+	};
+	int prevClass = ClassifyDistanceSq(minSq, distanceSq(true), maxSq);
 
 	enum class Mode { Walk, Fly, Swim };
 	Mode mode;
@@ -774,8 +798,7 @@ bool UPawn::DeusExAIDirectionReachable(const vec3& focus, int yaw, int pitch, fl
 		if (stillMoving != 1)
 			break;
 
-		d = Location() - focusPoint;
-		int cls = ClassifyDistanceSq(minSq, dot(d, d), maxSq);
+		int cls = ClassifyDistanceSq(minSq, distanceSq(false), maxSq);
 		if (cls != 0)
 		{
 			if (prevClass != cls)

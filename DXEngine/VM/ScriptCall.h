@@ -53,7 +53,7 @@ UFunction* FindEventFunction(UObject* Context, const NameString& name);
 
 // The function a call by name reaches: the state's, else the class's (the
 // search virtual calls and events make), remembered per class.
-UFunction* FindScriptFunction(UClass* cls, const NameString& stateName, const NameString& name);
+UFunction* FindScriptFunction(UClass* cls, UStruct* stateNode, const NameString& name);
 
 NameString ToNameString(EventName name);
 bool NameStringToEventName(const NameString& name, EventName& eventName);

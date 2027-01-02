@@ -101,6 +101,7 @@ are gone.
 | `DXCAP_STDIN=<script>` | what the script prints, as it runs, a dxe run's standard input, a background job's `/dev/null` otherwise: a dedicated server's typed lines (`TypedServer` with `tools/dxcap/typedlines.sh`) |
 | `DXCAP_INI_CASE=1` | the run's `INI=` and `USERINI=` with their names in capitals, the files on disk as they are: on the original's command line, and on DXEngine's by `--cmdline` ([the command line](NATIVES.md#the-command-line)) |
 | `DXCAP_READONLY=1` | the run's two inis read-only once made, every write bit off (`chmod a-w`), so that the original's open for writing is refused under Wine as on Windows: their SHA-256 sums before and after the run in its `readonly-before.txt` and `readonly-after.txt`, the same when neither was written (`ReadOnlyConsole`); the owner's write bit back after the run |
+| `DXCAP_LOCKSTEP=1` | either engine in [lockstep](#lockstep), each tick's changes in the run's `lockstep.txt` |
 | `DXCAP_KILL=1` | an original run ended at its time limit by a kill, not `taskkill`'s close, so the run shows what the game wrote before any exit (a dxe run is always killed at its limit); either run's two inis, as it left them, in its `ini-after.ini` and `userini-after.ini`. A killed original run has no log: the game writes it only as it exits |
 | `DXCAP_MISSION_MAP=<map>` | the map a run's console travels to, its `TargetMap` (`MissionConsole`'s, `StaticConsole`'s, `WadeConsole`'s, `ScreenConsole`'s, `PerfConsole`'s and `PerfTurnConsole`'s, `FarConsole`'s, `EndgameConsole`'s, `VisibleConsole`'s, `MoverConsole`'s, `MoverLightConsole`'s, `GlowConsole`'s, `FogConsole`'s, `LightConsole`'s, `GlassConsole`'s, `DebrisConsole`'s, `FlushConsole`'s, `WallConsole`'s, `MirrorConsole`'s, `BackFaceConsole`'s, `DoorConsole`'s, `OpeningConsole`'s, `PanConsole`'s, `MatrixConsole`'s, `IntroDoorConsole`'s, `LiftReachConsole`'s, `LadderConsole`'s, `LineEdgeConsole`'s, `NothingMoveConsole`'s, `ClientOnlyConsole`'s, `SpiderConsole`'s, `PickWallConsole`'s, `MoverDecalConsole`'s, `EncroachMoverConsole`'s, `EventRingConsole`'s, `PostScaleConsole`'s, `MirrorMoverConsole`'s, `DoorHideConsole`'s, `DecalLiftConsole`'s, `DecalSeenConsole`'s, `ProxyWallConsole`'s, `HashOrderConsole`'s, `FiledPlaneConsole`'s, `LightTreeConsole`'s, `EventEdgesConsole`'s, `FogTintConsole`'s, `LightPickConsole`'s, `NearProxyConsole`'s): an original run starts at its menu map, a dxe run at the map it is given |
 | `DXCAP_START=<url>` | an original run started there, not at its menu map: its command line's first word, with `-hax0r` ([running the original](#running-the-original)); `?loadgame=9` for `StartConsole`, and for `CensusConsole` with `Load=False` |
@@ -557,17 +558,16 @@ launcher's part, which DXEngine leaves to the launchers.
 | `HeldTweenConsole` | both | `HeldConsole`'s run, then the assault gun put into a tween of `Shoot`, begun again each tick so every frame is within it, and a third marked shot; the gun's `AnimSequence`, `AnimFrame`, `Mesh` and `ThirdPersonMesh` logged at it | `DXHELD:` | shot 2: the gun in the hand as in shot 1 (bugs.md REN.75) |
 
 - `SaveConsole`, `LoadConsole`, `SaveEdgeConsole`, `StartConsole`, `LoadingConsole`, `MoverConsole`,
-  `SleepConsole`, `CensusConsole` and `LocalMapConsole`'s broken slot use the game's own
-  `Save\Save0009` and `Save\Current`, and `QuickLoadConsole` and `DeleteSaveConsole` its
-  `Save\QuickSave`: delete them after, as the launchers' UI tests continue the newest save they find
-  there. A save the original made, copied into `Save0009`, loads in both engines when it is a hub
+  `SleepConsole`, `CensusConsole` and `LocalMapConsole`'s broken slot use
+  `Save0009` and `Current`, and `QuickLoadConsole` and `DeleteSaveConsole` `QuickSave`, in the
+  harness's own save folder, `build/dxcap/Save`, which both engines' runs share and keep: no run
+  writes the game's folder. A save the original made, copied into `Save0009`, loads in both engines when it is a hub
   save (`bCheatsEnabled`); with a quick save there the original never finishes its run.
   `CensusConsole`'s save is Liberty Island's start, saved in the original without cheats
   (`SaveConsole` with `Fresh`, run on the original): the player is under fire there, so a load's
   census 5 s in differs from run to run.
-- `ConfigConsole` writes `DXCapConfig.ini` into the game's `System` folder, the original's into
-  its view (through the view's link when the file is there), DXEngine's with `DXCAP_USERDIR` into
-  that folder: delete it after; `IniEdgeConsole`'s `DXCapEdge.ini` and `ExecFileConsole`'s
+- `ConfigConsole` writes `DXCapConfig.ini`, the original's into its view, DXEngine's into the run's
+  `userdir` or `DXCAP_USERDIR`'s folder; `IniEdgeConsole`'s `DXCapEdge.ini` and `ExecFileConsole`'s
   `ENG21` and `ExecLineConsole`'s `PKG27` files the same. Its object's `StaticSaveConfig` is the
   console's own, into the game ini's `[DXCapture.ConfigConsole]`: an Object of a config class
   made by `new` hangs the original at exit, the run ending at its timeout.
@@ -578,6 +578,69 @@ launcher's part, which DXEngine leaves to the launchers.
   ([a long frame](NATIVES.md#small)): a dxe run compared over a map's first seconds starts at
   `DX.dx` and travels as the original's does (`StandConsole`, `MoveConsole`).
 - A sweep runs `MissionConsole` over every mission map; no driver for it is committed.
+
+### Lockstep
+
+Both engines held to one clock and one sequence of random numbers, so that anything one does
+otherwise shows at its first tick, actor and property, with no console written for it.
+`DXCAP_LOCKSTEP=1` turns it on for either engine's run, which then writes `lockstep.txt` in its
+folder:
+
+- **The clock**: 1/64 s a frame, and 0.4 s the first after a map's load, whatever the machine's
+  speed.
+- **The random numbers**: the C runtime's sequence, begun again at each level tick and each
+  actor's, from the tick's number and the actor's name; what is drawn or rendered draws from
+  another. A tick that draws one number more parts in that actor's tick alone. Each class's
+  count its objects are named by begins again with each map, so that a spawned actor has one name
+  in both.
+- **The mouths**: a speaking pawn's next shape is one of the tick's and the pawn's own, where the
+  audio would write it by the real time its voice has played.
+- **What is written**: after each level tick, each property of each dynamic actor, goal and note
+  that the tick changed, floats by their bits; the events sent, how many numbers each actor drew,
+  and where each `HitWall`, `Bump`, `Landed` and `BumpWall` found it.
+- **The date** the level is told is one noon, and a slowed level's tick is 5 ms at least, as the
+  original's ([housekeeping](NATIVES.md#housekeeping-not-seen-directly)).
+- **The view**: DXEngine's is not widened ([the view's width](NATIVES.md#the-views-width)), so
+  that the same actors count as drawn.
+
+The original is held by a DLL, `lockstep.c`, put into its process by `lockrun.c`, which rewrites
+the jump thunks of `Core.dll`, `Engine.dll` and `Render.dll`; `tools/dxcap/lockstep/build.sh`
+builds both with llvm-mingw. DXEngine's side is `DXEngine/Lockstep.cpp` (`--lockstep=<file>`).
+
+`LockstepConsole` plays the maps: it walks the player round, frobs and fires, holds each
+conversation, has pawns bark and stands on the triggers, saves and travels; its header has its keys. A run of the two and their comparison:
+
+```sh
+tools/dxcap/lockstep/build.sh
+export DXCAP_LOCKSTEP=1 DXCAP_WINDOW=1024x768 DXCAP_CONFIG="Maps=02_NYC_Street,04_NYC_Hotel Ticks=600 Hop=48 Frob=60"
+tools/dxcap.sh original LockstepConsole 300
+DXCAP_SETTINGS=tools/dxcap/lavapipe-settings.json tools/dxcap.sh dxe LockstepConsole DX.dx 300
+python3 -I tools/dxcap/lockstep/compare.py build/dxcap/runs/original-... build/dxcap/runs/dxe-...
+```
+
+`compare.py` prints, a map at a time, the actors that part, by the first tick and property, and
+the events only one engine sent. `--eps 0` asks for the same bits; `--actor`, `--from` and `--to`
+print one actor's ticks side by side; `--no-text` passes over a mod's own names and labels. Its
+`IGNORE` has the properties only one engine keeps, and the few that follow the machine: what a
+sound's channel or the music is at. A file is gigabytes for a few maps; it is read as a
+stream, under `--memory`'s 4 GB.
+
+These variables have both engines say more, for a tick that parts:
+
+| Variable | Effect |
+|---|---|
+| `LOCKSTEP_TRACE=<actor>` | each line and box the actor's tick traces, with every hit; `console`, what is traced outside a level's tick |
+| `LOCKSTEP_DRAWN=<actor>` | how the renderer decides the actor counts as drawn: the frame's size and view, each BSP node its rectangle comes to, and each piece's rows with what the span buffer leaves free of them; and when each zone was last seen |
+| `LOCKSTEP_FILED=<actor>,<actor>` | each filing of those actors in the collision hash, and where: of two hits at one time the last filed comes first |
+| `LOCKSTEP_DRAWS=1` | how many random numbers a map's load had drawn by each of its events |
+| `LOCKSTEP_ROW=<row>` and `LOCKSTEP_ROWTICK=<tick>` | on that tick, each surface's span of that row of the frame and what its zone's span buffer leaves free of it, with the view's axes and the surface's points; `DXE_WALK_AHEAD=0` has every surface's points told |
+
+`LockstepConsole`'s `Shot=<ticks>` takes a picture of the same tick in both engines, which
+`shots.py` compares: the tick's frame is marked, and `lockstep.c` holds it on the original's
+window for the grabber. Revision's `Brightness` is 0.5, so its shots take `--gamma 1.25`, and The
+Nameless Mod's ini has settings of its own for `OpenGLDrv` that brighten the original's walls.
+
+What the files do not hold: the picture, the sound, and what a real player's frame rate changes.
 
 ### Timelines
 
@@ -793,15 +856,44 @@ engine's start) or `game` (seconds of the net game). The actions:
 ### Scripted runs of a mod
 
 `tools/dxcap/mods.sh` runs a mod in both engines as DXLauncher plays it. The mods are those of
-`reference/mods`: The Zodiac, Hotel Carone, GMDX, Deus Ex Randomizer, Transcended, HX.
+`reference/mods`: The Zodiac, Hotel Carone, GMDX, Deus Ex Randomizer, Transcended, HX; and, named
+to `side`, Steam's Revision and The Nameless Mod (`revision`, `tnm`), which run from a `System` of
+their own (`DXCAP_SYSTEM`).
 
 | Word | What it does |
 |---|---|
 | `import` | Makes each mod a profile of DXLauncher's in `build/dxcap/mods-home`. Both engines are given that profile's inis (`DXCAP_SOURCE_INI`), the original the mod's own DLLs beside its exe (`DXCAP_MOD_DLLS`). |
 | `rando` | Gives the Randomizer's run the harness's package compiled against its `DeusEx.u` (`DXCAP_PACKAGE_DIR`). |
-| `side <console>` | Runs each under a console class, `IntroConsole` for its menu's flyby and `ModStartConsole` for a new game's first map, at 4:3 and 60 frames a second, its shots' pairs in `build/mods-side/<console>`. It draws where `tools/dxcap.sh` does: the desktop's display unless `DXCAP_DISPLAY` names another ([the display](#the-display)). |
+| `revcap` | Compiles `DXRevCap.u` (`tools/dxcap/Revision`), a console made from Revision's own, which its loading screens want: `RevLoadConsole` opens `Opens`' maps in turn and shoots each frame drawn mid-load, run with `DXCAP_INI="Engine.Engine:Console=DXRevCap.RevLoadConsole DXRevCap.RevLoadConsole:Opens=<map>,..."`. |
+| `own` | Makes Revision's and The Nameless Mod's inis from their own defaults, in `build/mods-own/<mod>`, with a save folder, a cache and an engine's folder of the run's own there. The original spins at its start on the Workshop folder's whole path, so it is given a short link to it. |
+| `side <console>` | Runs each under a console class, `IntroConsole` for its menu's flyby and `ModStartConsole` for a new game's first map, at 4:3 and 60 frames a second, its shots' pairs in `build/mods-side/<console>`. `DXCAP_ONLY=original` or `dxe` runs one of the two. It draws where `tools/dxcap.sh` does: the desktop's display unless `DXCAP_DISPLAY` names another ([the display](#the-display)). |
 | `hxfix` | Builds HXFix (`reference/mods/deus-ex-coop-main`) with HX's `HCC.exe` and lays out HX's folder with it as HXFix's installer does, a profile of it. |
 | `coop` | Hosts HX's co-op from that profile with HXFix's game and joins it from a second DXEngine on Xvfb, or with `original` from the original's `HX.exe` under Wine (its game folder `build/hxfix`'s), the client's join and HXFix's package logged. |
+
+- **The original's paths are kept short**: it writes a path to a buffer of 256 characters on its
+  stack and ends without a word past it, as a mod's package it looks for on this deep a folder's
+  paths did. `side` gives it the mods' folders by a link on the prefix's `X:` (`X:\m\<mod>`),
+  DXEngine their own.
+- **Steam's `Revision.exe`** starts only under Steam's client; `TNM.exe`, the same build, runs
+  under its name (`DXCAP_EXE_FILE`).
+- **No run writes a player's saves**: the mod's launcher reads its save folder from a section of its
+  own ([the mods' launcher](https://github.com/JuggyMcNutty/dx-reverse-info/blob/main/launcher.md#the-mods-launcher)),
+  so `own` sets every one, and the view the original runs in has empty folders for the mod's.
+- **`ActorsConsole`** logs a class's actors, by its name in the ini, their places and any
+  properties, in both engines, as a class of a mod's own wants:
+  `DXCAP_CONFIG="ClassNames=Precipitation.Raindrop Props=LifeSpan"`. `TargetMap` or `Via` (a URL,
+  `?loadgame=9`) leaves the menu first; the count waits on the map's own clock.
+- **`WindowsConsole`** opens each window class of `Windows` in turn, by `MenuOpener` on an actor's
+  tick: Revision's root window stops the original when a window is made from a console's, which runs
+  inside the draw. Each window's tree and texts are logged and it is shot.
+- **`TourConsole`** opens each map of `Maps`, `More` and `Rest`, counts its actors by class 3 s in
+  and shoots it: a campaign's maps in both engines.
+- **`MatchConsole`** is either end of a net game, its host with `Serve=True Map=<map>
+  GameType=<class>`, its client without: one class, since Revision's server drops a client whose
+  console is another, and `DXCapture` among the ini's `ServerPackages`, so the class crosses. New
+  Vision's paths are out of both inis, which the original's client refuses.
+- **`CommandsConsole`** runs `Commands`, apart by `#`, `_` for a blank and `~` for a double quote,
+  and logs each one's answer.
 
 ### Running the original
 

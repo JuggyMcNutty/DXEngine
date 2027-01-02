@@ -1,6 +1,9 @@
 #pragma once
 
 #include "Packages/Engine/Resources/Level/ULevel.h"
+#include "Math/coords.h"
+
+class UBrush;
 
 // A brush's planes in the world where it stands, as the original's checks
 // take an owner's (UModel::PointCheck, Engine.dll 0x103f1570; LineCheck
@@ -10,7 +13,7 @@
 class BrushPlanes
 {
 public:
-	BrushPlanes(const vec3& location, const Rotator& rotation, const vec3& scale, const vec3& postScale, const vec3& prePivot);
+	BrushPlanes(UBrush* brush, const vec3& location, const Rotator& rotation);
 
 	// A plane of the brush's own space (x, y, z, w), in the world
 	vec4 Plane(const vec4& plane) const;
@@ -21,9 +24,8 @@ public:
 	vec3 HitNormal(const vec3& normal) const;
 
 private:
-	vec3 XAxis, YAxis, ZAxis; // the turn's rows over MainScale, for a plane
-	vec3 TurnX, TurnY, TurnZ; // and times it, for a vector
-	vec3 Location, PostScale, PrePivot;
+	Coords ToWorld;    // the owner's coordinates
+	vec3 TurnedOrigin; // their origin turned by them
 };
 
 class OverlapAABBModel
@@ -33,7 +35,9 @@ public:
 	// along the world's axes, overlaps the model's solid; with no extent,
 	// whether the point lies in it. brush: the model is a brush standing
 	// there, its planes taken into the world; none, the level's own.
-	bool TestOverlap(UModel* model, const vec3& location, const vec3& extent, const BrushPlanes* brush = nullptr);
+	// pointNodes: the nodes a point is taken down, the level's with the movers
+	// filed in them; none, the model's.
+	bool TestOverlap(UModel* model, const vec3& location, const vec3& extent, const BrushPlanes* brush = nullptr, const Array<BspNode>* pointNodes = nullptr);
 
 private:
 	bool PointInSolid();
@@ -45,6 +49,7 @@ private:
 
 	UModel* Model = nullptr;
 	const BrushPlanes* Brush = nullptr;
+	const Array<BspNode>* PointNodes = nullptr;
 	vec3 Location = vec3(0.0f);
 	vec3 Extent = vec3(0.0f);
 };

@@ -136,72 +136,17 @@ inline Coords Coords::Location(const vec3& origin)
 // Core.dll's table (FGlobalMath::FGlobalMath, 0x10144130): entry i the float
 // of the sine of i times 0.0003834951969714103, 2 pi over 16384, the product
 // a double. A pi of 3.14159265358979 gives the same floats but at the half
-// turn, 3.2310891e-15 where the original's is 1.2246468e-16.
+// turn, 3.2310891e-15 where the original's is 1.22460635e-16: what the x87's
+// fsin makes of the double nearest pi, its own pi 66 bits long, where the
+// C library's is 1.22464685e-16, the one entry they part at. The maps' planes
+// were turned by the same table as they were built, so a lift's floor turned
+// upside down is flush with the level's to the bit (MultiLineCheck's test)
 inline float Coords::SinTab(int angle)
 {
-	return (float)std::sin(((angle >> 2) & 16383) * 0.0003834951969714103);
-}
-
-// The unit coords turned by a rotator, as the original turns every one -- the
-// scripts' conversions (vector(rotator), GetAxes, GetUnAxes; Core.dll
-// FRotator::Vector), the view's coords (Engine.dll
-// FSceneNode::ComputeRenderCoords), a mesh's frame, an actor's and a brush's
-// coords (UMesh::GetFrame, AActor::ToWorld, ABrush::ToWorld): by its sine
-// table, 16384 steps round the turn, so an angle's low 2 bits are dropped; a
-// cosine is the table a quarter turn on. Its axes are the rotator's facing,
-// right and up; Rotation(r) * v gives v in them.
-inline Coords Coords::Rotation(const Rotator& rotator)
-{
-	auto tsin = [](int angle) { return SinTab(angle); };
-	auto tcos = [&](int angle) { return tsin(angle + 0x4000); }; // the table a quarter turn on
-	float sy = tsin(rotator.Yaw), cy = tcos(rotator.Yaw);
-	float sp = tsin(rotator.Pitch), cp = tcos(rotator.Pitch);
-	float sr = tsin(rotator.Roll), cr = tcos(rotator.Roll);
-
-	Coords yaw, pitch, roll;
-	yaw.Origin = pitch.Origin = roll.Origin = { 0.0f, 0.0f, 0.0f };
-	yaw.XAxis = { cy, -sy, 0.0f };
-	yaw.YAxis = { sy, cy, 0.0f };
-	yaw.ZAxis = { 0.0f, 0.0f, 1.0f };
-	pitch.XAxis = { cp, 0.0f, -sp };
-	pitch.YAxis = { 0.0f, 1.0f, 0.0f };
-	pitch.ZAxis = { sp, 0.0f, cp };
-	roll.XAxis = { 1.0f, 0.0f, 0.0f };
-	roll.YAxis = { 0.0f, cr, -sr };
-	roll.ZAxis = { 0.0f, sr, cr };
-	return roll * pitch * yaw;
-}
-
-// The original's unit coords turned back by a rotator, by the sine table,
-// which turns a vector by it (>>, Core.dll
-// UObject::execGreaterGreater_VectorRotator 0x101380e0): the yaw undone, then
-// the pitch, then the roll, step by step, so its floats round as the
-// original's. InverseRotation(r) * v turns v by r.
-inline Coords Coords::InverseRotation(const Rotator& rotator)
-{
-	auto tsin = [](int angle) { return SinTab(angle); };
-	auto tcos = [&](int angle) { return tsin(angle + 0x4000); };
-	float sy = tsin(rotator.Yaw), cy = tcos(rotator.Yaw);
-	float sp = tsin(rotator.Pitch), cp = tcos(rotator.Pitch);
-	float sr = tsin(rotator.Roll), cr = tcos(rotator.Roll);
-
-	Coords yaw, pitch, roll;
-	yaw.Origin = pitch.Origin = roll.Origin = { 0.0f, 0.0f, 0.0f };
-	yaw.XAxis = { cy, sy, 0.0f };
-	yaw.YAxis = { -sy, cy, 0.0f };
-	yaw.ZAxis = { 0.0f, 0.0f, 1.0f };
-	pitch.XAxis = { cp, 0.0f, sp };
-	pitch.YAxis = { 0.0f, 1.0f, 0.0f };
-	pitch.ZAxis = { -sp, 0.0f, cp };
-	roll.XAxis = { 1.0f, 0.0f, 0.0f };
-	roll.YAxis = { 0.0f, cr, -sr };
-	roll.ZAxis = { 0.0f, sr, cr };
-
-	Coords result = Identity();
-	result *= yaw;
-	result *= pitch;
-	result *= roll;
-	return result;
+	int i = (angle >> 2) & 16383;
+	if (i == 8192)
+		return 1.22460635e-16f;
+	return (float)std::sin(i * 0.0003834951969714103);
 }
 
 inline void Coords::GetAxes(vec3& X, vec3& Y, vec3& Z) const
@@ -335,6 +280,17 @@ struct CoreCoords
 		Transform(c, Axes(vec3(cy, -sy, 0.0f), vec3(sy, cy, 0.0f), vec3(0.0f, 0.0f, 1.0f)));
 	}
 
+	// The world turned into a view's axes, x across, y down and z ahead, as
+	// the original makes a frame's (Engine.dll FSceneNode::
+	// ComputeRenderCoords 0x10372580): the view's axes unturned by its
+	// rotation. An inverse's last bit moves a surface's edge by a pixel.
+	static mat4 WorldToView(const Rotator& rotation)
+	{
+		Coords c = Axes(vec3(0.0f, 1.0f, 0.0f), vec3(0.0f, 0.0f, -1.0f), vec3(1.0f, 0.0f, 0.0f));
+		Unturn(c, rotation);
+		return Transpose(c).ToMatrix();
+	}
+
 	// FCoords::operator*=(const FScale&) (0x1011c0a0): by the sheer, its rate
 	// snapped (FSheerSnap), the unit coords with it on its axis; then each
 	// axis times the scale, axis by axis, and the origin over it
@@ -365,6 +321,18 @@ struct CoreCoords
 		c.ZAxis = over(c.ZAxis);
 		c.Origin = vec3(s.Scale.x * c.Origin.x, s.Scale.y * c.Origin.y, c.Origin.z * s.Scale.z);
 		Transform(c, Sheer(s, -1.0));
+	}
+
+	// FCoords::Transpose (0x1011a140): the axes' transpose, the origin turned
+	// as a vector by the coords and negated
+	static Coords Transpose(const Coords& c)
+	{
+		Coords t;
+		t.Origin = -TransformVector(c.Origin, c);
+		t.XAxis = vec3(c.XAxis.x, c.YAxis.x, c.ZAxis.x);
+		t.YAxis = vec3(c.XAxis.y, c.YAxis.y, c.ZAxis.y);
+		t.ZAxis = vec3(c.XAxis.z, c.YAxis.z, c.ZAxis.z);
+		return t;
 	}
 
 	// FPlane::TransformPlaneByOrtho (0x1011a000): the normal dotted with each
@@ -438,3 +406,29 @@ private:
 		return c;
 	}
 };
+
+// The unit coords turned by a rotator, as the original turns every one -- the
+// scripts' conversions (vector(rotator), GetAxes, GetUnAxes, <<; Core.dll
+// FRotator::Vector), the view's coords (Engine.dll
+// FSceneNode::ComputeRenderCoords), a mesh's frame, an actor's and a brush's
+// coords (UMesh::GetFrame, AActor::ToWorld, ABrush::ToWorld): the roll, then
+// the pitch, then the yaw, by its sine table, 16384 steps round the turn, so an
+// angle's low 2 bits are dropped, each component stored as a float and its sum
+// not (CoreCoords::Unturn). Its axes are the rotator's facing, right and up;
+// Rotation(r) * v gives v in them.
+inline Coords Coords::Rotation(const Rotator& rotator)
+{
+	Coords result = Identity();
+	CoreCoords::Unturn(result, rotator);
+	return result;
+}
+
+// The original's unit coords turned back by a rotator (>>, Core.dll
+// UObject::execGreaterGreater_VectorRotator 0x101380e0): the yaw undone, then
+// the pitch, then the roll. InverseRotation(r) * v turns v by r.
+inline Coords Coords::InverseRotation(const Rotator& rotator)
+{
+	Coords result = Identity();
+	CoreCoords::Turn(result, rotator);
+	return result;
+}

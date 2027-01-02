@@ -230,6 +230,7 @@ The engine makes the folder. What it holds:
 | File | What it is |
 |---|---|
 | `Settings.json` | The settings ([the keys](#settings-and-environment)). |
+| `Achievements.json` | Revision's achievements and stats ([mods](NATIVES.md#mods)), made at the first one. |
 | `DXE-Log-LastRun.txt` | The last run's log (below). |
 | The crash reports | MSVC's build alone. |
 | `Screenshots` | The shots. |
@@ -426,15 +427,16 @@ What the table shows:
   and `DrawSpan`, `ProcessNodeSurface`, `ProcessNode`, the box tests), meshes
   (`DrawLodMeshFaceDX`), light maps.
 
+The walk skips the nodes of zones not seen and tests a shown node's box one frame in 16 for the
+original's results ([out of sight](NATIVES.md#out-of-sight)), not for speed.
+
 Tried in the walk and not kept. The walk waits on memory, not on arithmetic, so each of these
 gains nothing here, or loses:
 
 - the original's own savings
   ([a frame](https://github.com/JuggyMcNutty/dx-reverse-info/blob/main/render-dll.md#a-frame)):
-  each node's box tested one frame in 16 while it shows; each point transformed once a frame
-  into a cache, whose misses cost more than the transforms they save; a surface outside one
-  side rejected without a clip;
-- skipping the nodes of zones not yet seen;
+  each point transformed once a frame into a cache, whose misses cost more than the transforms
+  they save; a surface outside one side rejected without a clip;
 - asking ahead (prefetch) for a node's surfaces and far child.
 
 ### The software device against Mesa's
@@ -1564,11 +1566,18 @@ Its parts:
   end, a depth clear, the bloom, a read-back, the texture cache's flush, full arrays, and
   before a texture changes that a queued draw uses. A light map's change at its first draw of
   the frame goes up with the queue waiting: no queued draw shows that part of the page, and
-  PowerVR's driver copies a page whole that changes once drawn with. A scene node comes
+  a driver copies a page whole that changes once drawn with. A scene node comes
   hundreds of times a frame, and an upload and a draw at each is slow on a handheld's driver.
   Mapping the buffers' unused tails on every flush costs most of the GE8300's frame. Its
   persistent mapping (`GL_EXT_buffer_storage`, which
   Port Ex Machina's `tools/probes/probe-gles-sampler.c` finds working) the device does not use.
+- **On OpenGL ES a light maps' page that changes goes round three images where the driver copies**
+  (`GLUploadManager::SendPageRect`, `TakeIdleImage`): the GPU may still draw the last frames with
+  the page, and some drivers keep those right by copying it whole before a write, 4 to 10 ms for a
+  few texels on the H700's Mali and 2 ms on the A133's PowerVR. The first write after a draw is
+  timed: 8 in a row over 1 ms, and from then on a change goes into the image drawn longest ago,
+  once that has been sent the parts it missed. The two more images, 4 MiB each, are made at a
+  page's first changes. Elsewhere, as on the RK3566's Mali, a page stays one image.
 - **BC1** without `EXT_texture_compression_s3tc` and RGBA32F (the fog maps) without
   `OES_texture_float_linear` are decoded to RGBA8 on the CPU, and BGRA8 goes up as RGBA8, red
   and blue swapped, ES taking no BGRA upload.

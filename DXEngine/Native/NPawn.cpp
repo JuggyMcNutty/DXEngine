@@ -395,10 +395,7 @@ void NPawn::StrafeFacing_Deus(UObject* Self, const vec3& NewDestination, UObject
 	UActor* target = UObject::Cast<UActor>(NewTarget);
 	if (!target)
 		return;
-	SelfPawn->bReducedSpeed() = false;
-	SelfPawn->DesiredSpeed() = SelfPawn->bIsPlayer() ? SelfPawn->MaxDesiredSpeed() : std::clamp(SelfPawn->MaxDesiredSpeed(), 0.0f, speed.value_or(1.0f));
-	SelfPawn->Focus() = target->Location();
-	SelfPawn->StrafeFacing(NewDestination, target);
+	SelfPawn->StrafeFacing(NewDestination, target, std::clamp(SelfPawn->MaxDesiredSpeed(), 0.0f, speed.value_or(1.0f)));
 }
 
 void NPawn::StrafeTo_Deus(UObject* Self, const vec3& NewDestination, const vec3& NewFocus, std::optional<float> speed)

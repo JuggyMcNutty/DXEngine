@@ -51,7 +51,10 @@ UActor* ULaserIterator::CurrentItem()
 		float len2;
 		do
 		{
-			jitter = vec3(FRand() * 2.0f - 1.0f, FRand() * 2.0f - 1.0f, FRand() * 2.0f - 1.0f);
+			jitter = vec3(0.0f);
+			jitter.x = FRand() * 2.0f - 1.0f;
+			jitter.y = FRand() * 2.0f - 1.0f;
+			jitter.z = FRand() * 2.0f - 1.0f;
 			len2 = dot(jitter, jitter);
 		} while (len2 > 1.0f || len2 == 0.0f);
 		jitter = jitter / std::sqrt(len2);

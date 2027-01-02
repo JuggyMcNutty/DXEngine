@@ -87,8 +87,10 @@ bool UActor::TouchOneSide(UActor* other)
 
 void UActor::Touch(UActor* actor)
 {
-	// Don't setup touch if any object has been destroyed
-	if (bDeleteMe() || actor->bDeleteMe() || actor == this)
+	// One destroyed by a touch before it in the same move makes its others all
+	// the same, as the original's (0x10369570 asks no bDeleteMe): a tracer gone
+	// at the first it hits still touches the trigger beyond
+	if (actor == this)
 		return;
 
 	if (TouchOneSide(actor))

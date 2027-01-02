@@ -102,7 +102,7 @@ void LightSystem::TickRandoms(float levelTime)
 	{
 		RandomsStep = Steps;
 		for (int i = 0; i < 256; i++)
-			Randoms[i] = FRand();
+			Randoms[i] = DrawFRand();
 	}
 
 	// Under 16 ticks on: the entries the ticks went past take new draws to
@@ -125,7 +125,7 @@ void LightSystem::TickRandoms(float levelTime)
 	{
 		for (int i = 0; i < 256; i++)
 		{
-			ShimmerRandoms[i] = FRand();
+			ShimmerRandoms[i] = DrawFRand();
 			ShimmerSteps[i] = (Randoms[i] - ShimmerRandoms[i]) * 0.0625f;
 		}
 	}
@@ -197,7 +197,7 @@ void LightSystem::BeginFrame()
 			if (actor->LightType() == LT_Flicker && actor->Light.FlickerStep != Steps)
 			{
 				actor->Light.FlickerStep = Steps;
-				actor->Light.FlickerValue = RandInt(32767) * (1.0f / 32767.0f);
+				actor->Light.FlickerValue = DrawFRand();
 			}
 
 			// An animating light invalidates what was built from it -- unless

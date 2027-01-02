@@ -39,6 +39,7 @@ class UPlayerReplicationInfo;
 class UGameEngine;
 class UDXEngineRenderDevice;
 class UDXEngineAudioDevice;
+class UGamePlatform;
 class UDXEngineNetworkDevice;
 class UDXEngineClient;
 class BspSurface;
@@ -58,6 +59,7 @@ class UDeusExLevelInfo;
 class URootWindow;
 class UGC;
 class NetPendingLevel;
+class NetPackageMap;
 class NetDriver;
 class NetClientLevel;
 class NetServerLevel;
@@ -131,6 +133,13 @@ public:
 	// saved, up until the next. PaintLoading is the map load's: LOADING, or
 	// CONNECTING for a join's map.
 	void PaintProgress();
+	// A frame of PaintProgress whose console draws its own (RF.dll's)
+	bool PaintingProgress = false;
+	bool BeginProgressFrame();
+	void EndProgressFrame(const vec3& flashScale, const vec3& flashFog);
+	vec3 ProgressFlashScale = vec3(0.0f), ProgressFlashFog = vec3(0.0f);
+	// The URL a load under way is of, or the last was
+	std::string LoadingURL;
 	void PaintLoading(bool connecting);
 	// A frame drawn (the original's UGameEngine::Draw): a pending join's
 	// message first, then the view, the console's tick and the frame. The
@@ -215,6 +224,7 @@ public:
 	void LoginPlayer();
 	// The local player logged in with a URL's portal and options, as the
 	// original's SpawnPlayActor: the level's own URL, or a save load's.
+	void FileLevelMovers();
 	void LoginPlayer(const UnrealURL& url);
 	// A joining client's player while it waits for its pawn: logged in to
 	// the Entry level with the join's URL, as the original's map load logs a
@@ -261,9 +271,9 @@ public:
 	// original's SpawnPlayActor does.
 	void Listen(const UnrealURL& url);
 	bool PreLogin(const std::string& options, const std::string& address, std::string& error, std::string& failcode);
-	UClass* LoadPlayerClass(const UnrealURL& url);
+	UClass* LoadPlayerClass(const UnrealURL& url, NetPackageMap* sandbox = nullptr);
 	void CollectForMap(const std::string& reason, bool entryMap);
-	UPlayerPawn* SpawnPlayActor(UObject* player, uint8_t remoteRole, const UnrealURL& url, std::string& error);
+	UPlayerPawn* SpawnPlayActor(UObject* player, uint8_t remoteRole, const UnrealURL& url, std::string& error, NetPackageMap* sandbox);
 
 
 	// The collector (docs/ENGINE.md, objects and memory). A request is
@@ -476,6 +486,9 @@ public:
 	UGameEngine* gameengine = nullptr;
 	UDXEngineRenderDevice* renderdev = nullptr;
 	UDXEngineAudioDevice* audiodev = nullptr;
+	// Revision's achievements and stats, once the start's map is up; none for
+	// any other game engine
+	UGamePlatform* gamePlatform = nullptr;
 	// -nosound or UseSound off: the original's engine makes no audio
 	// subsystem then (UEngine::InitAudio, Engine.dll 0x1037fe50), so no
 	// word or overlay of Galaxy's
@@ -520,6 +533,7 @@ public:
 	// The render device's PrecacheOnFlip: set by a map's load with its
 	// UsePrecache on, cleared by the frame that shows PRECACHING
 	bool PrecacheOnFlip = false;
+	bool RFFrameDue = false; // RF's frame at a map load's end, drawn once the player is in (LoginPlayer)
 
 	std::unique_ptr<NetPendingLevel> PendingLevel;
 	std::unique_ptr<NetDriver> LevelNetDriver;
@@ -589,6 +603,8 @@ public:
 	std::string RelaunchLine;
 
 	uint64_t lastTime = 0;
+	// A level loaded since the last frame's time was taken (CalcTimeElapsed)
+	bool LoadedThisFrame = false;
 
 	void LoadEngineSettings();
 
@@ -706,6 +722,7 @@ private:
 	void GetLevelInfoObject();
 	void GetLevelObject();
 	void LinkActorsToLevel();
+	void UpdateLevelDate();
 	void BeginPlay(const UnrealURL& url);
 	void CallPostPostBeginPlay();
 

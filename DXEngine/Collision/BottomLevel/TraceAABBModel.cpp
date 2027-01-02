@@ -7,23 +7,11 @@
 // A box takes no node flags, as the original's box check reads none (Engine.dll
 // 0x103f42f0; dx-reverse-info/engine-dll.md, traces): an NF_NotVisBlocking
 // surface stops it as any other, a line's trace alone keeping its flag
-CollisionHitList TraceAABBModel::Trace(UModel* model, const vec3& start, const vec3& end, const vec3& extents, bool actorBrush, const mat4* objectToWorld)
+CollisionHitList TraceAABBModel::Trace(UModel* model, const vec3& start, const vec3& end, const vec3& extents, bool actorBrush, const BrushPlanes* placed)
 {
 	Model = model;
 	ActorBrush = actorBrush;
-	Placed = objectToWorld != nullptr;
-	if (Placed)
-	{
-		const mat4& m = *objectToWorld;
-		dvec3 a0(m.matrix[0], m.matrix[1], m.matrix[2]);
-		dvec3 a1(m.matrix[4], m.matrix[5], m.matrix[6]);
-		dvec3 a2(m.matrix[8], m.matrix[9], m.matrix[10]);
-		double det = dot(a0, cross(a1, a2));
-		PlaneAxes[0] = cross(a1, a2) / det;
-		PlaneAxes[1] = cross(a2, a0) / det;
-		PlaneAxes[2] = cross(a0, a1) / det;
-		Translation = dvec3(m.matrix[12], m.matrix[13], m.matrix[14]);
-	}
+	Placed = placed;
 	// The trace as the original's check is given it, in floats: the start,
 	// the end the caller asked for (the multi-hit check's cut end for an
 	// actor's brush), and the box
@@ -44,18 +32,19 @@ CollisionHitList TraceAABBModel::Trace(UModel* model, const vec3& start, const v
 // it (TraceRayModel: the front of a solid boundary empty, its back solid);
 // where a way ends at no child in solid, the hull of the node it hangs from,
 // and no other. A hull whose solid the box does not reach is never tried,
-// though the box would enter it within twice the trace's length. Its sums in
-// floats, in the original's order.
+// though the box would enter it within twice the trace's length. Its sums at
+// the x87's precision (X87), in the original's order, none of them stored.
 void TraceAABBModel::Walk(int iParent, int iNode, bool outside, CollisionHitList& hits)
 {
-	vec3 grown = Extents * 1.1f;
+	auto R = X87::Round;
+	double grownX = R(Extents.x * 1.1), grownY = (float)R(Extents.y * 1.1), grownZ = (float)R(Extents.z * 1.1);
 	while (iNode >= 0)
 	{
 		BspNode* node = &Model->Nodes[iNode];
 		vec4 plane = WalkPlane(node);
-		float dist0 = ((plane.z * Start.z + plane.y * Start.y) + plane.x * Start.x) - plane.w;
-		float dist1 = ((plane.x * End.x + plane.y * End.y) + plane.z * End.z) - plane.w;
-		float reach = (std::abs(grown.x * plane.x) + std::abs(grown.z * plane.z)) + std::abs(grown.y * plane.y);
+		double dist0 = R(R(R(R((double)plane.z * Start.z) + R((double)plane.y * Start.y)) + R((double)plane.x * Start.x)) - plane.w);
+		double dist1 = R(R(R(R((double)plane.x * End.x) + R((double)plane.y * End.y)) + R((double)plane.z * End.z)) - plane.w);
+		double reach = R(R(R(std::abs(grownX * plane.x)) + R(std::abs(grownZ * plane.z))) + R(std::abs(grownY * plane.y)));
 		bool reachesFront = dist0 >= -reach || dist1 >= -reach;
 		bool reachesBack = dist0 <= reach || dist1 <= reach;
 		bool csg = node->NumVertices > 0 && (node->NodeFlags & (NF_NotCsg | NF_IsNew)) == 0;
@@ -85,23 +74,14 @@ void TraceAABBModel::Walk(int iParent, int iNode, bool outside, CollisionHitList
 		TraceHull(&Model->Nodes[iParent], hits);
 }
 
-dvec4 TraceAABBModel::NodePlane(const BspNode* node) const
-{
-	dvec4 plane((double)node->PlaneX, (double)node->PlaneY, (double)node->PlaneZ, (double)node->PlaneW);
-	if (!Placed)
-		return plane;
-	dvec3 normal = PlaneAxes[0] * plane.x + PlaneAxes[1] * plane.y + PlaneAxes[2] * plane.z;
-	double length = std::sqrt(dot(normal, normal));
-	return dvec4(normal / length, (plane.w + dot(normal, Translation)) / length);
-}
-
 // A node's plane as the walk and the hulls test it, in floats: the level's
 // as its BSP keeps it, a brush's turned into the world
 vec4 TraceAABBModel::WalkPlane(const BspNode* node) const
 {
+	vec4 plane(node->PlaneX, node->PlaneY, node->PlaneZ, node->PlaneW);
 	if (!Placed)
-		return vec4(node->PlaneX, node->PlaneY, node->PlaneZ, node->PlaneW);
-	return vec4(NodePlane(node));
+		return plane;
+	return Placed->Plane(plane);
 }
 
 // A solid leaf's hull (0x103f42f0): its planes, at most 64, each flipped

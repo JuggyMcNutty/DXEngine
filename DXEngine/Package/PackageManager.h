@@ -197,6 +197,9 @@ public:
 	Array<std::pair<std::string, std::string>> GetDefaultIniKeyValues(NameString iniName, const NameString& sectionName);
 	const Array<std::string>& GetMaps() const { return maps; }
 	const Array<std::string>& GetMapFolders() const { return mapFolders; }
+	// The ini's Core.System changed while the game runs: its paths, save and
+	// cache folders read again
+	void RescanPaths();
 
 	bool MissingDXESystemIni() const { return missing_dxe_system_ini; }
 

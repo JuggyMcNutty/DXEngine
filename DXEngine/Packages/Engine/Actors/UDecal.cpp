@@ -306,8 +306,17 @@ UObject* UDecal::AttachDecal(float traceDistance, vec3 decalDir)
 	const BspSurface& surface = collision.LineSurface(surf);
 	if (dot(xaxis, normal) == 0.0f)
 		return nullptr;
-	if (!(std::abs(dot(base - hit, normal)) <= 0.001f) || (surface.PolyFlags & (PF_AutoUPan | PF_AutoVPan)))
+	if (std::abs(dot(base - hit, normal)) > 0.001f || (surface.PolyFlags & (PF_AutoUPan | PF_AutoVPan)))
 		return nullptr;
+
+	// A line started inside solid meets the first plane of the BSP, and one
+	// that runs along it nowhere: a place that is no number, which every
+	// compare above lets by, as the x87's do (0x103e91d2-0x103e91fe,
+	// 0x103e790d). The original lays the decal there, none of it to be seen,
+	// and answers that it did: the shadow of a pawn whose map stands it a
+	// little in the floor stays. Nothing is laid here, the answer the same
+	if (std::isnan(hit.x) || std::isnan(hit.y) || std::isnan(hit.z))
+		return Level();
 
 	LevelDecal decal;
 	decal.Decal = this;

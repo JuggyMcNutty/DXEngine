@@ -20,7 +20,7 @@ public:
 	// A mirror's frame gives its eye reflected in the mirror, which lies behind
 	// it, and the zone on the viewer's side, which it starts in (viewZone);
 	// any other frame starts in the zone at its eye.
-	void Process(const vec3& location, const mat4& worldToView, const Coords& viewRotation, bool mirrorFlag = false, int portalDepth = 0, const Array<PortalSpan>& portalSpans = {}, const vec4& portalPlane = vec4(0.0f, 0.0f, 0.0f, 1.0f), int viewZone = -1);
+	void Process(const vec3& location, const mat4& worldToView, const Coords& viewRotation, bool mirrorFlag = false, int portalDepth = 0, const Array<PortalSpan>& portalSpans = {}, const vec4& portalPlane = vec4(0.0f, 0.0f, 0.0f, 1.0f), int viewZone = -1, const ScreenBounds& bounds = {});
 	void Draw();
 	void DrawCoronas();
 
@@ -34,7 +34,7 @@ public:
 	vec4 PortalPlane = vec4(0.0f, 0.0f, 0.0f, 1.0f);
 	Coords ViewRotation = {};
 	int ViewZone = 0;
-	//uint64_t ViewZoneMask = 0;
+	uint64_t SeenZoneMask = 0; // the zones seen so far in the walk (MarkZoneSeen)
 	int FrameCounter = 0;
 	int SceneIndex = 0;   // its place among the scene's frames, 0 the main view's
 	bool MirrorFlag = false;
@@ -99,8 +99,14 @@ public:
 	// render box through BoundVisible, a sprite's texture at its draw scale,
 	// none for a location behind the viewer or another draw type. In the
 	// view's x across and y up over the depth; z the location's depth.
-	bool SpriteRectangle(UActor* actor, float& minX, float& minY, float& maxX, float& maxY, float& z);
-	bool SpriteRectangle(ProxyCandidate& candidate, float& minX, float& minY, float& maxX, float& maxY, float& z);
+	struct ProxyRect
+	{
+		int X1, Y1, X2, Y2; // in whole pixels, the right and the bottom left out
+		float Z;            // the depth of the actor's location
+		bool Taken;
+	};
+	bool SpriteRectangle(UActor* actor, ProxyRect& rect);
+	bool SpriteRectangle(ProxyCandidate& candidate, ProxyRect& rect);
 	// The actor as a candidate, false for none: no mesh or sprite to draw
 	static bool MakeProxyCandidate(UActor* actor, ProxyCandidate& candidate);
 
@@ -114,22 +120,33 @@ public:
 	// mirror's or a warp zone's frame, to its plane
 	void ViewPolygon(const vec3* points, int count, Array<vec3>& out) const;
 
-private:
-	// An actor's proxy for the occlusion test, as the original's sprites
-	// have one: its screen rectangle set back in the world at its
-	// location's depth, filtered down the BSP and split at its planes, each
-	// piece tested at its own place in the front-to-back walk.
+	// An actor's occlusion proxy as the original's FDynamicSprite keeps it
+	// (Render.dll 0x10b233c0): its rectangle in whole pixels, the right and
+	// the bottom left out, and that set back in the world at the depth of the
+	// actor's location, its corners from the top left clockwise
+	struct OcclusionProxy
+	{
+		UActor* Actor = nullptr;
+		bool Item = false; // a render iterator's, drawn with its iterator's
+		int X1 = 0, Y1 = 0, X2 = 0, Y2 = 0;
+		vec3 Corners[4];
+	};
+	// A piece of one on the walk: its rows, and the cuts made in them
 	struct OcclusionFragment
 	{
-		enum { MaxVerts = 12 };
-		UActor* Actor = nullptr;
-		float Sample = 1.0f; // the clipper's pixel sample for it: a sprite's 0, a mesh's 1
-		// Its corners lie at the depth the clipper tests it at, the proxy's
-		// own nearer than that: how far along their lines from the eye the
-		// proxy's own lie, 1 when they are the same (AddOcclusionProxy)
-		float DepthScale = 1.0f;
-		int NumVerts = 0;
-		vec3 Verts[MaxVerts];
+		int Proxy = 0;
+		int StartY = 0, EndY = 0;
+		int Cut = -1;
+	};
+	// A cut of a piece's rows Y to EndY along a plane's line, its column of
+	// each row in 65536ths of a pixel, the pieces it was cut from before it:
+	// what is left of the line kept, or what is right of it
+	struct OcclusionCut
+	{
+		int Before = -1;
+		int Y = 0, EndY = 0;
+		int X = 0, Step = 0;
+		bool Left = false;
 	};
 
 	void SetupSceneFrame(const mat4& worldToView);
@@ -156,34 +173,37 @@ private:
 	void AddActorProxies();
 	// A candidate's rectangle in this frame, worked out on the scene's
 	// workers (AddActorProxies): none when it takes no proxy here
-	struct ProxyRect
-	{
-		float MinX, MinY, MaxX, MaxY, Z;
-		bool Taken;
-	};
 	Array<ProxyRect> ProxyRects;
-	void AddProxyRectangle(UActor* actor, bool mesh, float minX, float minY, float maxX, float maxY, float z);
-	bool BoundRectangle(const BBox& box, float& minX, float& minY, float& maxX, float& maxY);
+	void AddProxyRectangle(UActor* actor, const ProxyRect& rect);
 	void ProcessNode(int nodeIndex, size_t fragFirst, size_t fragCount, bool outside);
 	void SplitFragments(size_t first, size_t count, const vec4& plane, bool viewerInFront);
 	void TestLeafFragments(size_t first, size_t count, bool outside, int zone);
 	void TestFragment(int index);
 	void MarkZoneSeen(int zone);
 
+	Array<OcclusionProxy> Proxies;
 	Array<OcclusionFragment> Fragments;
+	Array<OcclusionCut> Cuts;
 	Array<int> FragmentStack;
 	Array<int> NearFragments;
 	Array<int> ZoneSeenFrame;
 	mat3 ViewToWorld;
-	vec3 ViewTranslation = vec3(0.0f);
+	vec3 ViewCorners[4]; // the view's four corners' directions in the world
 	float FrustumTanX = 1.0f;       // the frame's half width and height over the depth
 	float FrustumTanY = 1.0f;
 	float Now = 0.0f;
 	void ProcessNodeSurface(BspNode* node, bool front);
 	void ProcessFiledSurface(int index, bool behind);
-	void MarkPortalSeen(const BspNode& node);
+	void MarkPortalSeen(const BspNode& node, bool behind);
+	bool ChooseZone(int zone);
+	void DropFilledZone(int zone);
+	static bool FillsSpans(uint32_t polyFlags);
+	static bool LeadsOn(uint32_t polyFlags, int zoneBeyond);
+	Array<PortalSpan> ZoneSpans; // what shows of the zone portal in hand
 	void ProcessRenderIterators();
 	void ProcessMoverMirrors();
+	vec4 MirrorPlane(const VisiblePortal& portal, int& zone) const;
+	void ShareMirrorFrames();
 	void SortTranslucent();
 
 	Array<VisibleTranslucent> Translucents[NumTranslucentLists];
@@ -194,8 +214,8 @@ private:
 	void DrawTranslucent();
 	void DrawPortals();
 
-	int FindZoneAt(const vec3& location);
-	int FindZoneAt(const vec4& location, BspNode* node, BspNode* nodes);
+	int FindZoneAt(const vec3& location) const;
+	int FindZoneAt(const vec4& location, BspNode* node, BspNode* nodes) const;
 
 	vec3 WarpLocationToOtherSide(UWarpZoneInfo* warpZone, vec3 p);
 	vec3 WarpNormalToOtherSide(UWarpZoneInfo* warpZone, vec3 n);

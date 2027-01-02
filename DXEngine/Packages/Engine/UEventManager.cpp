@@ -1,5 +1,6 @@
 
 #include "Precomp.h"
+#include "Lockstep.h"
 #include "UEventManager.h"
 #include "Package/PackageManager.h"
 #include "Package/ObjectStream.h"
@@ -411,7 +412,7 @@ bool UEventManager::ProcessReceiver(Receiver& receiver)
 	// 1,200 units of the player, and not in stasis, weighs every sender;
 	// any other only those within 400 units, the squared distance stored as
 	// a float (0x10384166-0x10384237).
-	double now = actor->Level()->TimeSeconds();
+	double now = actor->LevelSeconds();
 	bool nearby = !actor->InStasis() && (now - actor->LastRenderTime() <= 5.0 || actor->DistanceFromPlayer() <= 1200.0f);
 
 	struct Candidate
@@ -527,8 +528,7 @@ bool UEventManager::ProcessReceiver(Receiver& receiver)
 
 void UEventManager::Tick()
 {
-	using clock = std::chrono::steady_clock;
-	auto start = clock::now();
+	auto start = Lockstep::Now();
 	Processing++;
 
 	// The receivers in ring order from FirstProcess, until each has had a
@@ -548,7 +548,7 @@ void UEventManager::Tick()
 				weighed = ProcessReceiver(*receiver);
 		}
 		walked++;
-		if (weighed && clock::now() - start > std::chrono::milliseconds(2))
+		if (weighed && Lockstep::Now() - start > std::chrono::milliseconds(2))
 			break;
 		receiver = receiver->NextProcess;
 		if (receiver == FirstProcess)

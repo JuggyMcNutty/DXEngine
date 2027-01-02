@@ -1,6 +1,7 @@
 
 #include "Precomp.h"
 #include "NActor.h"
+#include "Packages/DXOgg/UDXOgg.h"
 #include "VM/NativeFunc.h"
 #include "VM/ScriptCall.h"
 #include "VM/Frame.h"
@@ -540,7 +541,9 @@ void NActor::LastRendered(UObject *Self, float &ReturnValue)
 	// LastRenderedTime is not read -- the original's does not either, so a
 	// decal (Deus Ex's Shadow) never counts as drawn.
 	UActor* SelfActor = UObject::Cast<UActor>(Self);
-	ReturnValue = std::max(0.0f, SelfActor->Level()->TimeSeconds() - SelfActor->LastRenderTime());
+	// The level's time a double, as the original's (Engine.dll 0x1036de44): an
+	// actor drawn a second ago to the tick is under a second
+	ReturnValue = (float)std::max(0.0, SelfActor->LevelSeconds() - SelfActor->LastRenderTime());
 }
 
 void NActor::LinkSkelAnim(UObject* Self, UObject* Anim)
@@ -1169,6 +1172,7 @@ void NActor::RandomBiasedRotation(
 void NActor::SetInstantMusicVolume(UObject* Self, uint8_t newMusicVolume)
 {
 	engine->audiodev->MusicVolume = newMusicVolume;
+	DXOggPlayer::SetMusicVolume(newMusicVolume);
 }
 
 void NActor::SetInstantSoundVolume(UObject* Self, uint8_t newSoundVolume)

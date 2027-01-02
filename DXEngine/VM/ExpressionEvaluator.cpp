@@ -894,7 +894,7 @@ void ExpressionEvaluator::Expr(VirtualFunctionExpression* expr)
 	if (!contextClass)
 		contextClass = Context->Class;
 
-	UFunction* func = FindScriptFunction(contextClass, Context->GetStateName(), expr->Name);
+	UFunction* func = FindScriptFunction(contextClass, Context->StateFrame ? Context->StateFrame->State : nullptr, expr->Name);
 	if (func)
 		Call(func, expr->Args);
 	else

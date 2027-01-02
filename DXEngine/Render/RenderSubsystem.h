@@ -19,6 +19,21 @@ class RenderSubsystem
 public:
 	RenderSubsystem(RenderDevice* renderdevice);
 
+	// How many frames deep a mirror or a warp zone opens one: Render.dll's 3
+	int MaxFrameDepth = 3;
+
+	// Whether a mesh whose place is behind the eye may still have a rectangle,
+	// as RenderExt.dll's and The Nameless Mod's Render.dll give it one and the
+	// game's does not (VisibleFrame::SpriteRectangle)
+	bool MeshesBehindEye = false;
+
+	// How many lights a mesh is lit by, its static ones and all of them each
+	// held to it, and whether a cylinder light counts at three quarters:
+	// Render.dll's 8 and so, The Nameless Mod's Render.dll's 3 and not
+	// (LightSystem::SetupForActorDX)
+	int MeshLightLimit = 8;
+	bool MeshCylinderLights = true;
+
 	void PreRenderWindows(UCanvas* canvas);
 	void PostRenderWindows(UCanvas* canvas);
 	void DrawWindowInfo(UFont* font, UWindow* window, int depth, float& curY);
@@ -116,6 +131,7 @@ public:
 
 	int TextureFrameCounter = 0;
 	int FrameCounter = 0;
+	int WorldCounter = 0;      // the worlds drawn, a scene's every frame one's: which nodes' boxes a walk tests (VisibleFrame::ProcessNode)
 	int SceneFirstFrame = 0;   // the main view's FrameCounter: a frame's place in the scene counts from it
 
 	// The threads a scene's meshes are worked out on ahead of their draws

@@ -1,14 +1,17 @@
 
 #include "Precomp.h"
 #include "Utils/Prefetch.h"
+#include "Lockstep.h"
 #include "RenderDevice/Software/SoftwareWorkers.h"
 #include "VisibleFrame.h"
+#include <algorithm>
 #include <cstring>
 #include <tuple>
 #include "RenderSubsystem.h"
 #include "RenderDevice/RenderDevice.h"
 #include "Packages/Engine/UViewport.h"
 #include "Packages/Engine/URenderIterator.h"
+#include "Packages/TNM/UTNM.h"
 #include "Packages/Engine/Resources/Level/UModel.h"
 #include "Packages/Engine/Resources/Level/UPolys.h"
 #include "Packages/Engine/Actors/Brush/UMover.h"
@@ -28,7 +31,7 @@
 #include "Packages/Extension/Windows/TabGroup/URootWindow.h"
 #include "Collision/TopLevel/CollisionSystem.h"
 
-void VisibleFrame::Process(const vec3& location, const mat4& worldToView, const Coords& viewRotation, bool mirrorFlag, int portalDepth, const Array<PortalSpan>& portalSpans, const vec4& portalPlane, int viewZone)
+void VisibleFrame::Process(const vec3& location, const mat4& worldToView, const Coords& viewRotation, bool mirrorFlag, int portalDepth, const Array<PortalSpan>& portalSpans, const vec4& portalPlane, int viewZone, const ScreenBounds& bounds)
 {
 	engine->render->Stats.Frames++;
 	// The walk timed for STAT GLOBAL's Occlusion, as the original's
@@ -38,6 +41,8 @@ void VisibleFrame::Process(const vec3& location, const mat4& worldToView, const 
 	Device = engine->render->Device;
 	FrameCounter = engine->render->FrameCounter++;
 	SceneIndex = FrameCounter - engine->render->SceneFirstFrame;
+	if (portalDepth == 0)
+		engine->render->WorldCounter++;
 	MirrorFlag = mirrorFlag;
 	PortalDepth = portalDepth;
 	DeusExOrder = true;
@@ -57,16 +62,15 @@ void VisibleFrame::Process(const vec3& location, const mat4& worldToView, const 
 	// One grid row per row of the image: finer only costs, coarser could lose
 	// what shows through a one-pixel gap. A portal's frame is the same size,
 	// so the spans it inherits are in the same grid.
+	ViewZone = viewZone >= 0 ? viewZone : FindZoneAt(location);
 	Clipper.SetViewportSize(Frame.X, Frame.Y);
-	// A surface's pixel taken by its centre, as the original's span buffer
-	// takes it (BspClipper::SetPixelSample); a proxy's in TestFragment.
-	Clipper.SetPixelSample(0.5f);
-	Clipper.Setup(Frame.Projection * Frame.WorldToView * Frame.ObjectToWorld, portalSpans, portalPlane);
+	Clipper.Setup(Frame.Projection * Frame.WorldToView * Frame.ObjectToWorld, portalSpans, portalPlane, ViewZone);
+	Clipper.SetView(location, Frame.WorldToView, FrustumTanX);
+	Clipper.SetBounds(bounds);
 
 	ViewLocation = vec4(location, 1.0f);
 	PortalPlane = portalPlane;
-	ViewZone = viewZone >= 0 ? viewZone : FindZoneAt(location);
-	//ViewZoneMask = ViewZone ? 1ULL << ViewZone : -1;
+	SeenZoneMask = 0;
 	ViewRotation = viewRotation;
 
 	// The frame's own zone counts as seen (the original's OccludeBsp stamps
@@ -84,13 +88,14 @@ void VisibleFrame::Process(const vec3& location, const mat4& worldToView, const 
 		list.clear();
 	Portals.clear();
 
-	// The occlusion proxies are built in view space and set back in the
-	// world: the view's inverse, a rotation (mirrored in a mirror) and a move.
 	Now = engine->LevelInfo->TimeSeconds();
+	Proxies.clear();
 	Fragments.clear();
+	Cuts.clear();
 	FragmentStack.clear();
 	ViewToWorld = mat3::inverse(mat3(Frame.WorldToView));
-	ViewTranslation = vec3(Frame.WorldToView[12], Frame.WorldToView[13], Frame.WorldToView[14]);
+	for (int i = 0; i < 4; i++)
+		ViewCorners[i] = ViewToWorld * vec3(i & 1 ? FrustumTanX : -FrustumTanX, i & 2 ? FrustumTanY : -FrustumTanY, 1.0f);
 
 	// Before the BSP walk: the clipper's spans fill as surfaces draw, so a
 	// test after it would cull everything; here it clips items to the view
@@ -113,6 +118,8 @@ void VisibleFrame::Process(const vec3& location, const mat4& worldToView, const 
 		} aheadEnd{ *AheadUsed };
 		ProcessNode(0, 0, FragmentStack.size(), engine->Level->Model->RootOutside != 0);
 	}
+	Portals.erase(std::remove_if(Portals.begin(), Portals.end(), [](const VisiblePortal& portal) { return portal.Mover && portal.Spans.empty(); }), Portals.end());
+	ShareMirrorFrames();
 
 	// STAT ZONE's: the zones this walk saw, of the level's model's own
 	// count (its NumZones, not the list made up to 64), each walk's added,
@@ -130,11 +137,12 @@ void VisibleFrame::Process(const vec3& location, const mat4& worldToView, const 
 
 // A mover's mirror, which the original files with the mover's other polygons
 // into the level's BSP, to open a frame as any mirror there (dx-reverse-info
-// render-dll.md, a frame). The walk meets a mover's filed polygons only to
-// fill the spans (ProcessFiledSurface), so before it each mirrored face of a
-// mover where it is drawn -- a filed one hidden too, as its filing stays in
-// the BSP -- becomes a mirror's portal, its spans all of the face the frame
-// shows: the depth test leaves out what lies in front of it. Each face a
+// render-dll.md, a frame). Before the walk each mirrored face of a mover where
+// it is drawn -- a filed one hidden too, as its filing stays in the BSP --
+// becomes a mirror's portal. A filed one's spans are what shows of the face
+// where the walk meets its fragments (ProcessFiledSurface), and one none of
+// which shows opens no frame; a mover's the tracker does not file, all of the
+// face the frame shows, the depth test leaving out what is before it. Each a
 // frame of its own, three frames deep at most; one seen from behind passed
 // over, and a translucent one reflecting only while the render device's
 // ShinySurfaces is on, as the BSP's mirrors. A face the brush tracker
@@ -144,7 +152,7 @@ void VisibleFrame::Process(const vec3& location, const mat4& worldToView, const 
 // faces are so, glass buried in solid on 06_HongKong_WanChai_Underworld.
 void VisibleFrame::ProcessMoverMirrors()
 {
-	if (PortalDepth >= 3)
+	if (PortalDepth >= engine->render->MaxFrameDepth)
 		return;
 
 	// Only the level's movers with a mirrored face (RenderSubsystem::MirrorMovers)
@@ -186,17 +194,92 @@ void VisibleFrame::ProcessMoverMirrors()
 			if (!(flags & PF_TwoSided) && dot(ViewLocation, plane) < 0.0f)
 				continue;
 
-			Array<PortalSpan> spans = Clipper.ProjectPortal(points, (uint32_t)poly.Vertices.size());
-			if (spans.empty())
-				continue;
-
 			VisiblePortal portal;
+			portal.Filed = filed != nullptr;
+			Array<PortalSpan> spans;
+			if (!filed)
+			{
+				spans = Clipper.ProjectPortal(points, (uint32_t)poly.Vertices.size());
+				if (spans.empty())
+					continue;
+				portal.Bounds = Clipper.LastBounds;
+			}
+
 			portal.Mover = mover;
 			portal.MoverPoly = &poly;
 			portal.MirrorPoint = points[0];
 			portal.MirrorNormal = normal;
 			portal.Spans = std::move(spans);
 			Portals.push_back(std::move(portal));
+		}
+	}
+}
+
+// A mirror's plane, the viewer's side of it positive, and the zone it is seen
+// from there
+vec4 VisibleFrame::MirrorPlane(const VisiblePortal& portal, int& zone) const
+{
+	vec3 v, n;
+	if (portal.Mover)
+	{
+		v = portal.MirrorPoint;
+		n = portal.MirrorNormal;
+	}
+	else
+	{
+		const VisibleNode& first = portal.Nodes.front();
+		UModel* model = engine->Level->Model;
+		const BspSurface& surface = model->Surfaces[first.Node->Surf];
+		v = model->Points[surface.pBase];
+		n = model->Vectors[surface.vNormal];
+	}
+	vec4 plane(n, -dot(n, v));
+	if (dot(plane, ViewLocation) < 0.0f)
+		plane = -plane;
+	if (portal.Mover)
+	{
+		zone = portal.MirrorZone >= 0 ? portal.MirrorZone : FindZoneAt(v + plane.xyz() * 2.0f);
+	}
+	else
+	{
+		const VisibleNode& first = portal.Nodes.front();
+		zone = first.ViewerBehind ? first.Node->Zone0 : first.Node->Zone1;
+	}
+	// From outside every zone the mirror's frame starts outside them too, each
+	// zone's number masked by the view's (0x10b173d0): no portal leads on in it
+	if (ViewZone == 0)
+		zone = 0;
+	return plane;
+}
+
+// A mover's mirror and any other of its plane seen from its zone show in one
+// frame, as the original's child frames merge, a mover's nodes the BSP's own
+// to it (Render.dll CreateChildFrame 0x10b15a40). Each face is sealed on its
+// own still.
+void VisibleFrame::ShareMirrorFrames()
+{
+	for (size_t i = 0; i < Portals.size(); i++)
+	{
+		VisiblePortal& portal = Portals[i];
+		if (!portal.Mover)
+			continue;
+		int zone = 0;
+		vec4 plane = MirrorPlane(portal, zone);
+		for (size_t j = 0; j < Portals.size(); j++)
+		{
+			VisiblePortal& other = Portals[j];
+			if (other.WarpZone || other.SkyZone || other.Shared || j == i || (other.Mover && j > i))
+				continue;
+			int otherZone = 0;
+			vec4 otherPlane = MirrorPlane(other, otherZone);
+			if (otherZone == zone && std::abs(otherPlane.x - plane.x) < 0.001f && std::abs(otherPlane.y - plane.y) < 0.001f &&
+				std::abs(otherPlane.z - plane.z) < 0.001f && std::abs(otherPlane.w - plane.w) < 0.1f)
+			{
+				other.Spans.insert(other.Spans.end(), portal.Spans.begin(), portal.Spans.end());
+				other.Bounds.Add(portal.Bounds);
+				portal.Shared = true;
+				break;
+			}
 		}
 	}
 }
@@ -271,7 +354,10 @@ static BBox MakeMeshRenderBox(UActor* actor, UMesh* mesh)
 	}
 	if (seq && seq->NumFrames > 0 && actor->AnimFrame() >= 0.0f)
 	{
-		int frame = (int)std::floor((actor->AnimFrame() + 1.0f) * seq->NumFrames);
+		// The nearest to half a frame before, a tie to the even: at a whole
+		// frame of an odd number the one before (UMesh::GetRenderBoundingBox,
+		// Engine.dll 0x103a6850)
+		int frame = fistp((actor->AnimFrame() + 1.0f) * seq->NumFrames - 0.5f);
 		size_t frame1 = seq->StartFrame + frame % seq->NumFrames;
 		size_t frame2 = seq->StartFrame + (frame + 1) % seq->NumFrames;
 		if (frame1 < mesh->BoundingBoxes.size() && frame2 < mesh->BoundingBoxes.size())
@@ -286,12 +372,18 @@ static BBox MakeMeshRenderBox(UActor* actor, UMesh* mesh)
 	vec3 scale = mesh->Scale * (actor->bParticles() ? 1.5f : actor->DrawScale());
 	vec3 low = (local.min - mesh->Origin) * scale - vec3(1.0f);
 	vec3 high = (local.max - mesh->Origin) * scale + vec3(1.0f);
-	mat4 toWorld = mat4::translate(actor->Location() + actor->PrePivot()) * Coords::Rotation(actor->Rotation()).ToMatrix() * Coords::Rotation(mesh->RotOrigin).ToMatrix();
+	// Its corners turned and placed in the original's sums (0x103a6ada-
+	// 0x103a6b83): a corner a hair over a pixel's edge counts the actor in
+	Coords coords = Coords::Identity();
+	CoreCoords::Unturn(coords, mesh->RotOrigin);
+	CoreCoords::Unturn(coords, actor->Rotation());
+	coords.Origin = actor->Location() + actor->PrePivot();
+	coords = CoreCoords::Transpose(coords);
 	BBox box;
 	for (int i = 0; i < 8; i++)
 	{
 		vec3 corner((i & 1) ? high.x : low.x, (i & 2) ? high.y : low.y, (i & 4) ? high.z : low.z);
-		vec3 p = (toWorld * vec4(corner, 1.0f)).xyz();
+		vec3 p = CoreCoords::TransformPoint(corner, coords);
 		if (i == 0)
 		{
 			box = BBox(p, p);
@@ -305,87 +397,45 @@ static BBox MakeMeshRenderBox(UActor* actor, UMesh* mesh)
 	return box;
 }
 
-// A box's screen rectangle as the original's URender::BoundVisible finds it
-// (x across and y up, over the depth): from its corners, running to the
-// frame's edge on a side some corner is beyond, the whole frame with the
-// viewer inside it; false when it is all behind the viewer or all beyond
-// one side.
-bool VisibleFrame::BoundRectangle(const BBox& box, float& minX, float& minY, float& maxX, float& maxY)
-{
-	vec3 eye = ViewLocation.xyz();
-	if (eye.x >= box.min.x && eye.x <= box.max.x && eye.y >= box.min.y && eye.y <= box.max.y && eye.z >= box.min.z && eye.z <= box.max.z)
-	{
-		minX = -FrustumTanX;
-		maxX = FrustumTanX;
-		minY = -FrustumTanY;
-		maxY = FrustumTanY;
-		return true;
-	}
-
-	int allOutside = 0xf, anyOutside = 0;
-	bool anyInFront = false, anyProjected = false;
-	for (int i = 0; i < 8; i++)
-	{
-		vec3 corner((i & 1) ? box.max.x : box.min.x, (i & 2) ? box.max.y : box.min.y, (i & 4) ? box.max.z : box.min.z);
-		vec4 v = Frame.WorldToView * vec4(corner, 1.0f);
-		if (v.z >= 0.0f)
-			anyInFront = true;
-		int outside = 0;
-		if (v.z * FrustumTanX + v.x < 0.0f) outside |= 1;
-		if (v.z * FrustumTanX - v.x < 0.0f) outside |= 2;
-		if (v.z * FrustumTanY + v.y < 0.0f) outside |= 4;
-		if (v.z * FrustumTanY - v.y < 0.0f) outside |= 8;
-		allOutside &= outside;
-		anyOutside |= outside;
-		if (v.z != 0.0f)
-		{
-			float x = v.x / v.z, y = v.y / v.z;
-			if (!anyProjected)
-			{
-				minX = maxX = x;
-				minY = maxY = y;
-				anyProjected = true;
-			}
-			else
-			{
-				minX = std::min(minX, x);
-				maxX = std::max(maxX, x);
-				minY = std::min(minY, y);
-				maxY = std::max(maxY, y);
-			}
-		}
-	}
-	if (!anyInFront || allOutside || !anyProjected)
-		return false;
-	if (anyOutside & 1) minX = -FrustumTanX;
-	if (anyOutside & 2) maxX = FrustumTanX;
-	if (anyOutside & 4) minY = -FrustumTanY;
-	if (anyOutside & 8) maxY = FrustumTanY;
-	minX = std::max(minX, -FrustumTanX);
-	maxX = std::min(maxX, FrustumTanX);
-	minY = std::max(minY, -FrustumTanY);
-	maxY = std::min(maxY, FrustumTanY);
-	return minX < maxX && minY < maxY;
-}
-
-bool VisibleFrame::SpriteRectangle(UActor* actor, float& minX, float& minY, float& maxX, float& maxY, float& z)
+bool VisibleFrame::SpriteRectangle(UActor* actor, ProxyRect& rect)
 {
 	ProxyCandidate candidate;
 	if (!MakeProxyCandidate(actor, candidate))
 	{
-		z = (Frame.WorldToView * vec4(actor->Location(), 1.0f)).z;
+		rect.Z = Clipper.ToView(actor->Location()).z;
 		return false;
 	}
-	return SpriteRectangle(candidate, minX, minY, maxX, maxY, z);
+	return SpriteRectangle(candidate, rect);
 }
 
-bool VisibleFrame::SpriteRectangle(ProxyCandidate& candidate, float& minX, float& minY, float& maxX, float& maxY, float& z)
+// Whether a mesh whose place is behind the eye may reach past it, as
+// RenderExt.dll (0x10015d6d) and The Nameless Mod's Render.dll (0x10b1bdcc)
+// ask it: within 200 units of the eye, and no further than its size, half its
+// box's longest side and its origin's furthest, scaled, times the root of 3
+static bool ReachesPastEye(UActor* actor, const vec3& eye)
+{
+	UMesh* mesh = actor->Mesh();
+	vec3 away = actor->Location() - eye;
+	float distance = (away.z * away.z + away.y * away.y) + away.x * away.x;
+	if (!(distance <= 40000.0f))
+		return false;
+	vec3 size = mesh->BoundingBox.max - mesh->BoundingBox.min;
+	float side = std::max({ size.x * mesh->Scale.x, size.y * mesh->Scale.y, size.z * mesh->Scale.z });
+	float origin = std::max({ std::abs(mesh->Origin.x), std::abs(mesh->Origin.y), std::abs(mesh->Origin.z) });
+	float reach = ((side * 0.5f + origin) * actor->DrawScale()) * 1.7320510149002075f;
+	return reach * reach >= distance;
+}
+
+// An actor's rectangle as the original's FDynamicSprite::Setup makes it
+// (Render.dll 0x10b23910), its sums floats'
+bool VisibleFrame::SpriteRectangle(ProxyCandidate& candidate, ProxyRect& rect)
 {
 	// Only a mesh or a sprite has one: at the depth of the actor's location,
-	// none when that is behind the viewer.
-	vec4 location = Frame.WorldToView * vec4(candidate.Location, 1.0f);
-	z = location.z;
-	if (z < 0.0f)
+	// none when that is behind the viewer, but for a mod's renderer that
+	// keeps a mesh reaching past the eye.
+	vec3 location = Clipper.ToView(candidate.Location);
+	rect.Z = location.z;
+	if (location.z < 0.0f && !(candidate.Mesh && engine->render->MeshesBehindEye && ReachesPastEye(candidate.Actor, ViewLocation.xyz())))
 		return false;
 
 	if (candidate.Mesh)
@@ -395,25 +445,35 @@ bool VisibleFrame::SpriteRectangle(ProxyCandidate& candidate, float& minX, float
 			candidate.MeshBox = MeshRenderBox(candidate.Actor, candidate.Actor->Mesh());
 			candidate.MeshBoxMade = true;
 		}
-		return BoundRectangle(candidate.MeshBox, minX, minY, maxX, maxY);
+		BspClipper::BoxRect box = Clipper.ProjectBox(candidate.MeshBox);
+		if (box.Kind == BspClipper::BoxRect::Behind || box.Kind == BspClipper::BoxRect::Outside)
+			return false;
+		rect.X1 = box.X0;
+		rect.X2 = box.X1;
+		rect.Y1 = box.TopY;
+		rect.Y2 = box.BottomY;
+		return rect.Y1 < rect.Y2;
 	}
 
 	// A sprite: the texture's size at the draw scale, around where the
-	// location lands; none nearer than a unit.
-	if (z <= 1.0f)
+	// location lands, each side rounded up; none nearer than a unit, nor
+	// whose right edge's pixel is the frame's first or before it, or whose
+	// left edge's is its last or past it (0x10b23c85-0x10b23c9a)
+	if (location.z <= 1.0f)
 		return false;
-	float halfWidth = candidate.HalfWidth;
-	float halfHeight = candidate.HalfHeight;
-	// None whose left edge's pixel, the column it rounds up to, is the
-	// frame's last or past it, as the original's has none (Render.dll
-	// 0x10b23c91-0x10b23c9a)
-	if (std::ceil(Frame.FX2 + (location.x - halfWidth) / z * (Frame.FX2 / FrustumTanX)) >= (float)(Frame.X - 1))
+	float scale = Clipper.ViewProjection() / location.z;
+	auto sides = [&](float middle, float half, int size, int& first, int& last)
+	{
+		first = std::clamp((int)std::ceil(std::clamp(middle - half, -1.0f, (float)size + 1.0f)), 0, size);
+		last = std::clamp((int)std::ceil(std::clamp(half + middle, -1.0f, (float)size + 1.0f)), 0, size);
+		if (first > last)
+			std::swap(first, last);
+	};
+	sides(location.x * scale + (float)Frame.X * 0.5f, candidate.HalfWidth * scale, Frame.X, rect.X1, rect.X2);
+	if (rect.X2 <= 0 || rect.X1 >= Frame.X - 1)
 		return false;
-	minX = std::max((location.x - halfWidth) / z, -FrustumTanX);
-	maxX = std::min((location.x + halfWidth) / z, FrustumTanX);
-	minY = std::max((location.y - halfHeight) / z, -FrustumTanY);
-	maxY = std::min((location.y + halfHeight) / z, FrustumTanY);
-	return minX < maxX && minY < maxY;
+	sides(location.y * scale + (float)Frame.Y * 0.5f, candidate.HalfHeight * scale, Frame.Y, rect.Y1, rect.Y2);
+	return rect.Y1 < rect.Y2;
 }
 
 // The polygon cut to the view's four sides, which all meet at the eye, so
@@ -429,7 +489,8 @@ void VisibleFrame::ViewPolygon(const vec3* points, int count, Array<vec3>& out) 
 	vec3 translation(Frame.WorldToView[12], Frame.WorldToView[13], Frame.WorldToView[14]);
 	vec4 planes[5];
 	int numPlanes = 0;
-	for (const vec3& side : { vec3(1.0f, 0.0f, FrustumTanX), vec3(-1.0f, 0.0f, FrustumTanX), vec3(0.0f, 1.0f, FrustumTanY), vec3(0.0f, -1.0f, FrustumTanY) })
+	const float* slopes = Clipper.ViewSlopes();
+	for (const vec3& side : { vec3(1.0f, 0.0f, slopes[0]), vec3(-1.0f, 0.0f, slopes[1]), vec3(0.0f, 1.0f, slopes[2]), vec3(0.0f, -1.0f, slopes[3]) })
 		planes[numPlanes++] = vec4(back * side, dot(side, translation));
 	if (PortalPlane.x != 0.0f || PortalPlane.y != 0.0f || PortalPlane.z != 0.0f)
 		planes[numPlanes++] = PortalPlane;
@@ -488,15 +549,18 @@ void VisibleFrame::AddActorProxies()
 	// (RenderSubsystem::ActorsShown)
 	if (!engine->render->ActorsShown)
 		return;
-	bool hasRenderIterators = PropOffsets_Actor.RenderInterface.Exists();
-	const vec4& plane = PortalPlane;
-	auto beyondPlane = [&](const BBox& box)
+	if (Lockstep::On && std::getenv("LOCKSTEP_DRAWN"))
 	{
-		// Behind a mirror, or before a warp zone's portal, nothing shows in
-		// its frame (VisibleActor::Process)
-		vec3 farthest(plane.x >= 0.0f ? box.max.x : box.min.x, plane.y >= 0.0f ? box.max.y : box.min.y, plane.z >= 0.0f ? box.max.z : box.min.z);
-		return dot(plane, vec4(farthest, 1.0f)) < 0.0f;
-	};
+		// The frame's size and view, told as they change
+		static std::string told;
+		char line[256];
+		std::snprintf(line, sizeof(line), "frame %d by %d at %d,%d from %.6f,%.6f,%.6f along %.6f,%.6f,%.6f", Frame.X, Frame.Y, Frame.XB, Frame.YB, ViewLocation.x, ViewLocation.y, ViewLocation.z, Frame.WorldToView[2], Frame.WorldToView[6], Frame.WorldToView[10]);
+		if (told != line)
+			Lockstep::DrawnLine(told = line);
+	}
+	bool hasRenderIterators = PropOffsets_Actor.RenderInterface.Exists();
+	// An actor behind a mirror takes one in its frame too, as the original's:
+	// its zone's spans alone keep it from counting as drawn
 
 	// In DrawScene's scene, the level's actors are gone through at its first
 	// frame alone, which keeps those that may take a proxy in any of its
@@ -575,11 +639,9 @@ void VisibleFrame::AddActorProxies()
 			rect.Taken = false;
 			if (PortalDepth == 0 && candidate.MainPassedOver)
 				return;
-			if (beyondPlane(candidate.Bounds))
-				return;
 			if (candidate.Actor->LastRenderTime() == Now)
 				return;
-			rect.Taken = SpriteRectangle(candidate, rect.MinX, rect.MinY, rect.MaxX, rect.MaxY, rect.Z);
+			rect.Taken = SpriteRectangle(candidate, rect);
 		};
 		const size_t perItem = 16;
 		int items = (int)((count + perItem - 1) / perItem);
@@ -600,7 +662,7 @@ void VisibleFrame::AddActorProxies()
 		{
 			const ProxyRect& rect = ProxyRects[i];
 			if (rect.Taken)
-				AddProxyRectangle(candidates[i].Actor, candidates[i].Mesh, rect.MinX, rect.MinY, rect.MaxX, rect.MaxY, rect.Z);
+				AddProxyRectangle(candidates[i].Actor, rect);
 		}
 		return;
 	}
@@ -612,8 +674,6 @@ void VisibleFrame::AddActorProxies()
 		if (hasRenderIterators && actor->RenderInterface())
 			continue;
 		if (VisibleActor::PassedOver(actor, PortalDepth))
-			continue;
-		if (beyondPlane(actor->BspInfo.BoundingBox))
 			continue;
 
 		AddOcclusionProxy(actor);
@@ -646,156 +706,235 @@ void VisibleFrame::AddOcclusionProxy(UActor* actor)
 		return;
 
 	// Only a mesh or a sprite gets one, as the original's sprites.
-	float minX, minY, maxX, maxY, z;
-	if (!SpriteRectangle(actor, minX, minY, maxX, maxY, z))
-		return;
-	AddProxyRectangle(actor, actor->DrawType() == DT_Mesh, minX, minY, maxX, maxY, z);
+	ProxyRect rect;
+	if (SpriteRectangle(actor, rect))
+		AddProxyRectangle(actor, rect);
 }
 
-void VisibleFrame::AddProxyRectangle(UActor* actor, bool mesh, float minX, float minY, float maxX, float maxY, float z)
+void VisibleFrame::AddProxyRectangle(UActor* actor, const ProxyRect& rect)
 {
-	// The rectangle set back at that depth, however near the eye, as the
-	// original's FDynamicSprite sets it (Render.dll 0x10b233c0): its pieces
-	// go down the BSP by that depth (SplitFragments), one at the eye's own
-	// plane on the eye's side of every plane further off. Its corners lie
-	// along their lines from the eye 1.5 units out at least, the clipper's
-	// near plane cutting away what is nearer: the same pixels, which are
-	// all the original's span buffer tests of it.
-	float zTest = std::max(z, 1.5f);
-	auto toWorld = [&](float x, float y) { return ViewToWorld * (vec3(x * zTest, y * zTest, zTest) - ViewTranslation); };
+	// The rectangle set back in the world at its depth, however near the
+	// eye, as the original's FDynamicSprite sets it (Render.dll 0x10b233c0)
+	OcclusionProxy proxy;
+	proxy.Actor = actor;
+	proxy.X1 = rect.X1;
+	proxy.X2 = rect.X2;
+	proxy.Y1 = rect.Y1;
+	proxy.Y2 = rect.Y2;
+	float scale = rect.Z / Clipper.ViewProjection();
+	auto toWorld = [&](int x, int y) { return Clipper.ToWorld(vec3(((float)x - (float)Frame.X * 0.5f) * scale, ((float)y - (float)Frame.Y * 0.5f) * scale, rect.Z)); };
+	proxy.Corners[0] = toWorld(proxy.X1, proxy.Y1);
+	proxy.Corners[1] = toWorld(proxy.X2, proxy.Y1);
+	proxy.Corners[2] = toWorld(proxy.X2, proxy.Y2);
+	proxy.Corners[3] = toWorld(proxy.X1, proxy.Y2);
+
 	OcclusionFragment fragment;
-	fragment.Actor = actor;
-	fragment.Sample = mesh ? 1.0f : 0.0f;
-	fragment.DepthScale = z < zTest ? z / zTest : 1.0f;
-	fragment.NumVerts = 4;
-	fragment.Verts[0] = toWorld(minX, minY);
-	fragment.Verts[1] = toWorld(maxX, minY);
-	fragment.Verts[2] = toWorld(maxX, maxY);
-	fragment.Verts[3] = toWorld(minX, maxY);
+	fragment.Proxy = (int)Proxies.size();
+	fragment.StartY = proxy.Y1;
+	fragment.EndY = proxy.Y2;
+	Proxies.push_back(proxy);
 	FragmentStack.push_back((int)Fragments.size());
 	Fragments.push_back(fragment);
 }
 
+// Each piece goes to the side of the plane its proxy lies on -- the viewer's
+// side into NearFragments, the far side onto the stack --, whole where no
+// corner of the proxy is more than 0.01 on the other, and nowhere where none
+// is on either. Across it the piece's rows are cut, as the original cuts
+// them (Render.dll 0x10b23e30): by the line the plane makes across the whole
+// proxy, not the piece, so a piece whose rows the line does not reach, cut
+// off by a plane before, goes whole to both sides; its rows over the line
+// and under it go to the side of the proxy's corner there. The sums are
+// floats', as its x87 is held to 24 bits while it draws.
 void VisibleFrame::SplitFragments(size_t first, size_t count, const vec4& plane, bool viewerInFront)
 {
-	// Each piece goes to the side of the plane it lies on -- the viewer's
-	// side into NearFragments, the far side onto the stack -- and one across
-	// it is cut in two. Pieces of an actor already drawn are dropped, and so
-	// is one with every corner within 0.01 of the plane, which the
-	// original's walk hands to neither side (Render.dll 0x10b23e88-0x10b23eb9,
-	// the sides taken at 0x10b24303 and 0x10b244c7).
-	// A piece nearer than the depth it is tested at is on the plane's side
-	// its own depth puts it: each corner's distance from the plane that far
-	// along its line from the eye (DepthScale), which the cut keeps.
-	const float epsilon = 0.01f;
-	float eyeDist = dot(vec4(ViewToWorld * -ViewTranslation, 1.0f), plane);
+	const double epsilon = 0.01;
+	auto give = [&](bool front, int index)
+	{
+		if (front == viewerInFront)
+			NearFragments.push_back(index);
+		else
+			FragmentStack.push_back(index);
+	};
 	for (size_t i = 0; i < count; i++)
 	{
 		// Read before the pool grows: the pieces go into it last
 		int index = FragmentStack[first + i];
-		const OcclusionFragment& fragment = Fragments[index];
-		if (fragment.Actor->LastRenderTime() == Now)
+		const OcclusionFragment piece = Fragments[index];
+		const OcclusionProxy& proxy = Proxies[piece.Proxy];
+		if (proxy.Actor->LastRenderTime() == Now)
 			continue;
 
-		float dist[OcclusionFragment::MaxVerts];
-		int nearVerts = 0, farVerts = 0;
-		for (int v = 0; v < fragment.NumVerts; v++)
+		float dist[4];
+		int frontCorners = 0, backCorners = 0;
+		for (int v = 0; v < 4; v++)
 		{
-			float d = dot(vec4(fragment.Verts[v], 1.0f), plane);
-			if (fragment.DepthScale < 1.0f)
-				d = eyeDist + (d - eyeDist) * fragment.DepthScale;
-			dist[v] = viewerInFront ? d : -d;
+			const vec3& corner = proxy.Corners[v];
+			dist[v] = ((corner.x * plane.x + corner.z * plane.z) + corner.y * plane.y) + plane.w;
 			if (dist[v] > epsilon)
-				nearVerts++;
+				frontCorners++;
 			else if (dist[v] < -epsilon)
-				farVerts++;
+				backCorners++;
 		}
-		if (nearVerts == 0 && farVerts == 0)
-			continue;
-		if (farVerts == 0)
+		if (backCorners == 0 || frontCorners == 0)
 		{
-			NearFragments.push_back(index);
-			continue;
-		}
-		if (nearVerts == 0)
-		{
-			FragmentStack.push_back(index);
+			if (frontCorners)
+				give(true, index);
+			else if (backCorners)
+				give(false, index);
 			continue;
 		}
 
-		OcclusionFragment nearPiece, farPiece;
-		nearPiece.Actor = farPiece.Actor = fragment.Actor;
-		nearPiece.Sample = farPiece.Sample = fragment.Sample;
-		nearPiece.DepthScale = farPiece.DepthScale = fragment.DepthScale;
-		bool overflow = false;
-		auto add = [&](OcclusionFragment& piece, const vec3& v)
+		// Where the plane crosses the rectangle's sides, on screen
+		const float cornerX[4] = { (float)proxy.X1, (float)proxy.X2, (float)proxy.X2, (float)proxy.X1 };
+		const float cornerY[4] = { (float)proxy.Y1, (float)proxy.Y1, (float)proxy.Y2, (float)proxy.Y2 };
+		vec2 ends[4];
+		int numEnds = 0;
+		for (int v = 0, before = 3; v < 4; before = v++)
 		{
-			if (piece.NumVerts < OcclusionFragment::MaxVerts)
-				piece.Verts[piece.NumVerts++] = v;
-			else
-				overflow = true;
-		};
-		for (int v = 0; v < fragment.NumVerts; v++)
-		{
-			int next = (v + 1) % fragment.NumVerts;
-			const vec3& a = fragment.Verts[v];
-			const vec3& b = fragment.Verts[next];
-			if (dist[v] >= 0.0f)
-				add(nearPiece, a);
-			if (dist[v] <= 0.0f)
-				add(farPiece, a);
-			if ((dist[v] > 0.0f && dist[next] < 0.0f) || (dist[v] < 0.0f && dist[next] > 0.0f))
+			if (dist[before] * dist[v] < 0.0f)
 			{
-				vec3 cut = a + (b - a) * (dist[v] / (dist[v] - dist[next]));
-				add(nearPiece, cut);
-				add(farPiece, cut);
+				float t = dist[before] / (dist[before] - dist[v]);
+				ends[numEnds++] = vec2((cornerX[v] - cornerX[before]) * t + cornerX[before], (cornerY[v] - cornerY[before]) * t + cornerY[before]);
 			}
 		}
-
-		if (overflow)
+		int top = 0, bottom = -1;
+		if (numEnds >= 2)
 		{
-			// Too many corners: the whole piece on both sides, tested early
-			NearFragments.push_back(index);
-			FragmentStack.push_back(index);
+			if (ends[0].y > ends[1].y)
+				std::swap(ends[0], ends[1]);
+			top = std::max(fistp(ends[0].y - 0.5f), piece.StartY);
+			bottom = std::min(fistp(ends[1].y - 0.5f), piece.EndY);
+		}
+		if (top > bottom)
+		{
+			give(true, index);
+			give(false, index);
 			continue;
 		}
-		NearFragments.push_back((int)Fragments.size());
-		Fragments.push_back(nearPiece);
-		FragmentStack.push_back((int)Fragments.size());
-		Fragments.push_back(farPiece);
+
+		// The rows the line crosses to both, cut, the left of it to the side
+		// its slope and the top corners tell; those over it and under it
+		// whole to one
+		bool frontLeft = ends[1].x < ends[0].x ? dist[0] >= 0.0f : dist[1] < 0.0f;
+		OcclusionFragment sides[2] = { piece, piece }; // the back's, the front's
+		for (OcclusionFragment& side : sides)
+		{
+			side.StartY = top;
+			side.EndY = bottom;
+		}
+		if (top > piece.StartY)
+			sides[dist[0] >= 0.0f ? 1 : 0].StartY = piece.StartY;
+		if (bottom < piece.EndY)
+			sides[dist[2] < 0.0f ? 0 : 1].EndY = piece.EndY;
+		if (top < bottom)
+		{
+			float slope = (ends[1].x - ends[0].x) * 65536.0f / (ends[1].y - ends[0].y);
+			OcclusionCut cut;
+			cut.Before = piece.Cut;
+			cut.Y = top;
+			cut.EndY = bottom;
+			cut.Step = ftol(slope);
+			cut.X = ftol((((float)top + 1.0f) - ends[0].y) * slope + ends[0].x * 65536.0f);
+			for (int side = 0; side < 2; side++)
+			{
+				cut.Left = (side == 1) == frontLeft;
+				sides[side].Cut = (int)Cuts.size();
+				Cuts.push_back(cut);
+			}
+		}
+		for (int side = 1; side >= 0; side--)
+		{
+			if (sides[side].EndY <= sides[side].StartY)
+				continue;
+			give(side == 1, (int)Fragments.size());
+			Fragments.push_back(sides[side]);
+		}
 	}
 }
 
 void VisibleFrame::TestFragment(int index)
 {
-	OcclusionFragment& fragment = Fragments[index];
-	if (fragment.Actor->LastRenderTime() == Now)
+	const OcclusionFragment& fragment = Fragments[index];
+	const OcclusionProxy& proxy = Proxies[fragment.Proxy];
+	if (proxy.Actor->LastRenderTime() == Now)
 		return;
 
-	// Its rectangle's pixels as the original rounds them, a sprite's up, a
-	// mesh's down (BspClipper::SetPixelSample); then back to a surface's
-	Clipper.SetPixelSample(fragment.Sample);
-	bool visible = Clipper.IsPolygonVisible(fragment.Verts, fragment.NumVerts);
-	Clipper.SetPixelSample(0.5f);
-	if (visible)
-		fragment.Actor->LastRenderTime() = Now;
+	bool told = Lockstep::On && Lockstep::Drawing(proxy.Actor);
+	if (told)
+		Lockstep::DrawnLine(proxy.Actor->Name.ToString() + " piece rows " + std::to_string(fragment.StartY) + " to " + std::to_string(fragment.EndY));
+	for (int y = fragment.StartY; y < fragment.EndY; y++)
+	{
+		int x0 = proxy.X1, x1 = proxy.X2;
+		for (int c = fragment.Cut; c >= 0; c = Cuts[c].Before)
+		{
+			const OcclusionCut& cut = Cuts[c];
+			if (y < cut.Y || y >= cut.EndY)
+				continue;
+			int x = (int)((uint32_t)cut.X + (uint32_t)cut.Step * (uint32_t)(y - cut.Y)) >> 16;
+			if (cut.Left)
+				x1 = std::min(x1, x);
+			else
+				x0 = std::max(x0, x);
+		}
+		if (told)
+			Lockstep::DrawnLine(" " + std::to_string(y) + ": " + std::to_string(x0) + " to " + std::to_string(x1) + ", free" + Clipper.FreeText(y));
+		if (x0 < x1 && Clipper.IsVisible((int16_t)y, (int16_t)x0, (int16_t)x1))
+		{
+			proxy.Actor->LastRenderTime() = Now;
+			// What of it shows is drawn, though its box, tested as the walk
+			// met its node, was hidden: the original draws an actor by this
+			// alone
+			if (!proxy.Item)
+				VisibleActor::List(this, proxy.Actor);
+			return;
+		}
+	}
 }
 
 void VisibleFrame::TestLeafFragments(size_t first, size_t count, bool outside, int zone)
 {
 	// Pieces that come to a leaf inside solid are not drawn, nor are those
-	// in a zone no visible portal has led to yet: the original tests each
-	// piece against its zone's own span buffer, which such a zone lacks.
-	if (!outside || zone < 0 || (size_t)zone >= ZoneSeenFrame.size() || ZoneSeenFrame[zone] != FrameCounter)
+	// in a zone no visible portal has led to yet, or one all filled: each is
+	// tested against its zone's own spans (0x10b173d0).
+	if (!outside || !ChooseZone(zone))
+	{
+		for (size_t i = 0; Lockstep::On && i < count; i++)
+		{
+			UActor* actor = Proxies[Fragments[FragmentStack[first + i]].Proxy].Actor;
+			if (Lockstep::Drawing(actor))
+				Lockstep::DrawnLine(actor->Name.ToString() + (outside ? " in unseen zone " + std::to_string(zone) : std::string(" in solid")));
+		}
 		return;
+	}
 	for (size_t i = 0; i < count; i++)
 		TestFragment(FragmentStack[first + i]);
+}
+
+// The grid of what is seen in a zone, false with nothing of it left to show.
+// A view from outside every zone, zone 0's, has the one for them all: the
+// original masks each zone's number by the view's (0x10b173d0).
+bool VisibleFrame::ChooseZone(int zone)
+{
+	return Clipper.ChooseZone(ViewZone == 0 ? 0 : zone);
+}
+
+// A surface drawn that leaves nothing of its zone to show has the walk pass
+// over the subtrees that hold no other zone seen (0x10b173d0), until another
+// portal shows it again
+void VisibleFrame::DropFilledZone(int zone)
+{
+	if (!ChooseZone(zone))
+		SeenZoneMask &= ~(1ULL << (zone & 63));
 }
 
 void VisibleFrame::MarkZoneSeen(int zone)
 {
 	if (zone >= 0 && (size_t)zone < ZoneSeenFrame.size())
+	{
 		ZoneSeenFrame[zone] = FrameCounter;
+		SeenZoneMask |= 1ULL << (zone & 63);
+	}
 }
 
 void VisibleFrame::ProcessRenderIterators()
@@ -812,6 +951,10 @@ void VisibleFrame::ProcessRenderIterators()
 	for (UActor* actor : engine->render->IteratorActors)
 	{
 		if (actor->bDeleteMe())
+			continue;
+		// Hidden, or kept from this viewer, it lists nothing: the original
+		// asks that before its iterator (SetupDynamics, Render.dll 0x10b22e7b)
+		if (VisibleActor::PassedOver(actor, PortalDepth))
 			continue;
 		URenderIterator* iterator = actor->RenderInterface();
 		if (!iterator)
@@ -852,7 +995,10 @@ void VisibleFrame::ProcessRenderIterators()
 
 			// The proxy counts as drawn if some item survives the world in
 			// front of it
+			size_t before = Proxies.size();
 			AddOcclusionProxy(item);
+			if (Proxies.size() > before)
+				Proxies.back().Item = true;
 
 			VisibleIteratorItem visitem;
 			visitem.Actor = item;
@@ -888,7 +1034,7 @@ void VisibleFrame::SetupSceneFrame(const mat4& worldToView)
 		Frame.FX = (float)Frame.X;
 		Frame.FY = (float)Frame.Y;
 	}
-	else if (engine->dxRootWindow && engine->dxRootWindow->RenderViewportSet)
+	else if (engine->dxRootWindow && engine->dxRootWindow->RenderViewportSet && !TNMHooks::Get().SceneWhole())
 	{
 		float virtscale = engine->dxRootWindow->GetVirtualScale();
 		float x = engine->dxRootWindow->renderX();
@@ -952,9 +1098,6 @@ void VisibleFrame::SetupSceneFrame(const mat4& worldToView)
 // spans (ProcessFiledSurface). With no tracker, the level's own BSP.
 void VisibleFrame::ProcessNode(int nodeIndex, size_t fragFirst, size_t fragCount, bool outside)
 {
-	// Skip node if it is not part of the portal zones we have seen so far
-	//if ((node->ZoneMask & ViewZoneMask) == 0)
-	//	return;
 
 	UModel* model = engine->Level->Model;
 	const Array<BspNode>& nodes = engine->Level->Collision.LineNodes();
@@ -968,16 +1111,40 @@ void VisibleFrame::ProcessNode(int nodeIndex, size_t fragFirst, size_t fragCount
 	size_t base = FragmentStack.size();
 	engine->render->PanelStats.NodesVisited++;
 
+	// A subtree with no zone seen so far is passed over, and what came down
+	// into it, as the original's (0x10b173d0); a view outside every zone sees
+	// them all
+	if (ViewZone != 0 && (node->ZoneMask & SeenZoneMask) == 0)
+		return;
+
 	// Skip node if its AABB is not visible -- and what came down into its
 	// space with it, as the original drops it. A filed node has none. Its
 	// rectangle worked out ahead, where it was (WalkAhead), its test here.
+	// One whose box hid when last tested is tested; any other in one world
+	// drawn of 16, by its index, and taken as showing in the rest, as the
+	// original's (0x10b17b0d): the walk goes on into some that are hidden,
+	// and an actor there may count as drawn.
 	bool levelNode = nodeIndex < levelNodes;
-	if (node->RenderBound != -1)
+	uint8_t* flags = levelNode ? &model->Nodes[nodeIndex].NodeFlags : nullptr;
+	if (node->RenderBound != -1 && flags && !(*flags & NF_BoxOccluded) && ((nodeIndex ^ engine->render->WorldCounter) & 15) != 0)
+	{
+		AheadUsed->Visited(nodeIndex, true);
+	}
+	else if (node->RenderBound != -1)
 	{
 		const BspClipper::BoxRect* box = levelNode ? AheadUsed->Box(nodeIndex) : nullptr;
-		bool visible = box ? Clipper.TestBox(*box) : Clipper.IsAABBVisible(model->Bounds[node->RenderBound]);
+		uint64_t zones = ViewZone == 0 ? ~0ull : node->ZoneMask & SeenZoneMask;
+		bool visible = box ? Clipper.TestBox(*box, zones) : Clipper.IsAABBVisible(model->Bounds[node->RenderBound], zones);
 		if (levelNode)
+		{
 			AheadUsed->Visited(nodeIndex, visible);
+			if (Lockstep::DrawnRow() >= 0)
+			{
+				BspClipper::BoxRect rect = Clipper.ProjectBox(model->Bounds[node->RenderBound]);
+				Lockstep::DrawnLine("box " + std::to_string(node->RenderBound) + (visible ? " shows" : " hides") + " at " + std::to_string(rect.X0) + "," + std::to_string(rect.TopY) + " to " + std::to_string(rect.X1) + "," + std::to_string(rect.BottomY) + " kind " + std::to_string(rect.Kind) + " node " + std::to_string(nodeIndex) + " mask " + std::to_string(node->ZoneMask) + " seen " + std::to_string(SeenZoneMask));
+			}
+			*flags = visible ? *flags & ~NF_BoxOccluded : *flags | NF_BoxOccluded;
+		}
 		if (!visible)
 			return;
 	}
@@ -1032,6 +1199,13 @@ void VisibleFrame::ProcessNode(int nodeIndex, size_t fragFirst, size_t fragCount
 	// after them away from it.
 	size_t farFirst = FragmentStack.size();
 	NearFragments.clear();
+	for (size_t i = 0; Lockstep::On && i < fragCount; i++)
+	{
+		const OcclusionFragment& piece = Fragments[FragmentStack[fragFirst + i]];
+		UActor* actor = Proxies[piece.Proxy].Actor;
+		if (Lockstep::Drawing(actor))
+			Lockstep::DrawnLine(actor->Name.ToString() + " node " + std::to_string(nodeIndex) + " rows " + std::to_string(piece.StartY) + " to " + std::to_string(piece.EndY));
+	}
 	SplitFragments(fragFirst, fragCount, plane, !swapFrontAndBack);
 	size_t farCount = FragmentStack.size() - farFirst;
 	size_t nearFirst = FragmentStack.size();
@@ -1050,6 +1224,21 @@ void VisibleFrame::ProcessNode(int nodeIndex, size_t fragFirst, size_t fragCount
 	}
 	FragmentStack.resize(nearFirst);
 
+	// The zones left to show asked again, the near side drawn; and nothing of
+	// the plane or beyond it shows where all four corners of the view look
+	// away from it (0x10b173d0)
+	bool looksAway = true;
+	for (const vec3& corner : ViewCorners)
+	{
+		float along = dot(corner, plane.xyz());
+		looksAway = looksAway && (swapFrontAndBack ? along < 0.0f : along > 0.0f);
+	}
+	if (looksAway || (ViewZone != 0 && (node->ZoneMask & SeenZoneMask) == 0))
+	{
+		FragmentStack.resize(base);
+		return;
+	}
+
 	// Draw surfaces on this plane: the level's own, then a mover's polygon
 	// filed in it, which hangs at the chain's end
 	int poly = nodeIndex;
@@ -1061,6 +1250,8 @@ void VisibleFrame::ProcessNode(int nodeIndex, size_t fragFirst, size_t fragCount
 		const BspNode& polynode = nodes[poly];
 		vec4 polyPlane = { polynode.PlaneX, polynode.PlaneY, polynode.PlaneZ, -polynode.PlaneW };
 		bool polyBehind = dot(ViewLocation, polyPlane) < 0.0f;
+		if (Lockstep::DrawnRow() >= 0)
+			Lockstep::DrawnLine("at node " + std::to_string(poly));
 		if (poly < levelNodes)
 			ProcessNodeSurface(&model->Nodes[poly], polyBehind);
 		else
@@ -1112,7 +1303,11 @@ void VisibleFrame::ProcessFiledSurface(int index, bool behind)
 		visactor.Process(this, mover);
 	}
 
+	// As one of the level's own (ProcessNodeSurface)
+	int zone = behind ? node.Zone0 : node.Zone1;
 	uint32_t PolyFlags = surface.PolyFlags;
+	if (!ChooseZone(zone) || (ViewZone == 0 && (PolyFlags & PF_Portal)))
+		return;
 	if (!(PolyFlags & (PF_TwoSided | PF_Portal)) && behind)
 		return;
 	if (surface.Material)
@@ -1127,12 +1322,42 @@ void VisibleFrame::ProcessFiledSurface(int index, bool behind)
 	for (int j = 0; j < numverts; j++)
 		points[MirrorFlag ? numverts - 1 - j : j] = (toWorld * vec4(corners[j], 1.0f)).xyz();
 
-	bool occludes = (PolyFlags & PF_NoOcclude) == 0 || ((PolyFlags & PF_Mirrored) && PortalDepth < 3);
-	if (!Clipper.CheckSurface(points, numverts, occludes))
-		return;
+	// A mirror that reflects this frame: what shows of it is its frame's
+	if (PolyFlags & PF_Mirrored)
+	{
+		for (VisiblePortal& portal : Portals)
+		{
+			if (portal.Mover != mover || portal.MoverPoly != &mover->Brush()->Polys->Polys[surface.BrushPoly])
+				continue;
+			size_t before = portal.Spans.size();
+			Clipper.CheckPortal(points, numverts, portal.Spans);
+			if (portal.Spans.size() != before)
+			{
+				portal.MirrorZone = zone;
+				portal.Bounds.Add(Clipper.LastBounds);
+			}
+			DropFilledZone(zone);
+			return;
+		}
+	}
 
-	if (PolyFlags & PF_Portal)
-		MarkPortalSeen(node);
+	if (LeadsOn(PolyFlags, behind ? node.Zone1 : node.Zone0))
+	{
+		ZoneSpans.clear();
+		if (FillsSpans(PolyFlags))
+			Clipper.CheckPortal(points, numverts, ZoneSpans);
+		else
+			ZoneSpans = Clipper.ProjectPortal(points, numverts);
+		if (ZoneSpans.empty())
+			return;
+		MarkPortalSeen(node, behind);
+	}
+	else if (!Clipper.CheckSurface(points, numverts, FillsSpans(PolyFlags)))
+	{
+		return;
+	}
+	if (!(PolyFlags & PF_Invisible))
+		DropFilledZone(zone);
 
 	// The decals on its surface that show on this fragment, counted as drawn
 	// (VisibleDecal::StampDecals)
@@ -1142,18 +1367,41 @@ void VisibleFrame::ProcessFiledSurface(int index, bool behind)
 		VisibleDecal::StampDecals(this, *decals, base, normal, mover, points, numverts);
 }
 
-// A visible portal surface means the zones it borders were seen: their
-// render time is what stasis and the AI events read for actors there.
-void VisibleFrame::MarkPortalSeen(const BspNode& node)
+// Whether a surface takes what it shows through from its zone's spans, as the
+// original's (0x10b173d0): an opaque one, a mirror, and an invisible zone
+// portal, whose zone ends at it
+bool VisibleFrame::FillsSpans(uint32_t polyFlags)
+{
+	return (polyFlags & PF_NoOcclude) == 0 || (polyFlags & PF_Mirrored) ||
+		(polyFlags & (PF_Portal | PF_Invisible)) == (PF_Portal | PF_Invisible);
+}
+
+// Whether a zone portal leads into the zone beyond it, or its warp zone's
+// frame: one seen through -- masked, translucent, modulated or invisible -- to
+// a zone other than 0. An opaque one is a wall (0x10b173d0).
+bool VisibleFrame::LeadsOn(uint32_t polyFlags, int zoneBeyond)
+{
+	return (polyFlags & PF_Portal) && (polyFlags & PF_NoOcclude) && zoneBeyond != 0;
+}
+
+// A portal some of which shows, from a zone seen, has the zone beyond it seen
+// through what shows (ZoneSpans): its render time is what stasis and the AI
+// events read for actors there.
+void VisibleFrame::MarkPortalSeen(const BspNode& node, bool behind)
 {
 	auto& zones = engine->Level->Model->Zones;
-	float now = engine->LevelInfo->TimeSeconds();
-	if ((size_t)node.Zone0 < zones.size())
-		zones[node.Zone0].LastRenderTime = now;
-	if ((size_t)node.Zone1 < zones.size())
-		zones[node.Zone1].LastRenderTime = now;
-	MarkZoneSeen(node.Zone0);
-	MarkZoneSeen(node.Zone1);
+	int zone = behind ? node.Zone1 : node.Zone0;
+	if ((size_t)zone < zones.size())
+		zones[zone].LastRenderTime = engine->LevelInfo->TimeSeconds();
+	MarkZoneSeen(zone);
+	Clipper.GiveSpans(zone, ZoneSpans);
+	if (Lockstep::On && std::getenv("LOCKSTEP_DRAWN"))
+	{
+		std::string text = "portal of surface " + std::to_string(node.Surf) + " to zone " + std::to_string(zone) + " flags " + std::to_string(engine->Level->Collision.LineSurface(node.Surf).PolyFlags) + ":";
+		for (size_t i = 0; i < ZoneSpans.size() && i < 4; i++)
+			text += " " + std::to_string(ZoneSpans[i].y) + ":" + std::to_string(ZoneSpans[i].x0) + "-" + std::to_string(ZoneSpans[i].x1);
+		Lockstep::DrawnLine(text + " of " + std::to_string(ZoneSpans.size()));
+	}
 }
 
 void VisibleFrame::ProcessNodeSurface(BspNode* node, bool front)
@@ -1189,6 +1437,22 @@ void VisibleFrame::ProcessNodeSurface(BspNode* node, bool front)
 	};
 
 	uint32_t PolyFlags = surface.PolyFlags;
+
+	// A surface seen from a zone not seen itself has no spans to show in, and
+	// from outside every zone a zone portal is passed over (0x10b17fdc)
+	int nearZone = front ? node->Zone0 : node->Zone1;
+	if (!ChooseZone(nearZone) || (ViewZone == 0 && (PolyFlags & PF_Portal)))
+		return;
+	// The grid drops a zone it leaves nothing of once the surface is drawn,
+	// a sky's, a warp zone's and a mirror's among them; an invisible one's
+	// return comes before it, as the original's
+	struct ZoneEnd
+	{
+		VisibleFrame* frame;
+		int zone;
+		bool drawn = false;
+		~ZoneEnd() { if (drawn) frame->DropFilledZone(zone); }
+	} zoneEnd{ this, nearZone };
 
 	// A one-sided surface seen from behind is passed over first, a sky, a
 	// warp zone and a mirror among them, by the surface's own flags: the
@@ -1229,7 +1493,7 @@ void VisibleFrame::ProcessNodeSurface(BspNode* node, bool front)
 	// A sky's and a warp zone's frames open three deep at most, as a
 	// mirror's, as the original's OccludeBsp opens them (Render.dll
 	// 0x10b173d0, Recursion < 3); deeper, the surface is drawn as it is
-	if (PortalDepth < 3)
+	if (PortalDepth < engine->render->MaxFrameDepth)
 	{
 		if ((PolyFlags & (PF_FakeBackdrop | PF_Invisible)) == PF_FakeBackdrop)
 		{
@@ -1271,6 +1535,7 @@ void VisibleFrame::ProcessNodeSurface(BspNode* node, bool front)
 					if (frame)
 					{
 						frame->Nodes.push_back(info);
+						frame->Bounds.Add(Clipper.LastBounds);
 					}
 					else
 					{
@@ -1278,8 +1543,10 @@ void VisibleFrame::ProcessNodeSurface(BspNode* node, bool front)
 						portal.Nodes.push_back(info);
 						portal.SkyZone = skyZone;
 						portal.Spans.swap(SkySpans);
+						portal.Bounds = Clipper.LastBounds;
 						Portals.push_back(std::move(portal));
 					}
+					zoneEnd.drawn = true;
 				}
 				return;
 			}
@@ -1287,7 +1554,7 @@ void VisibleFrame::ProcessNodeSurface(BspNode* node, bool front)
 		else if (PolyFlags & PF_Portal)
 		{
 			int portalZone = front ? node->Zone1 : node->Zone0;
-			if (portalZone > 0)
+			if (LeadsOn(PolyFlags, portalZone))
 			{
 				UWarpZoneInfo* warpZone = UObject::TryCast<UWarpZoneInfo>(engine->GetZoneActor(portalZone));
 				// The other side generated first when the zone has none, and
@@ -1308,6 +1575,7 @@ void VisibleFrame::ProcessNodeSurface(BspNode* node, bool front)
 				{
 					gatherPoints();
 					Array<PortalSpan> spans = Clipper.CheckPortal(points, numverts);
+					zoneEnd.drawn = !spans.empty();
 					if (!spans.empty())
 					{
 						for (auto& p : Portals)
@@ -1333,7 +1601,7 @@ void VisibleFrame::ProcessNodeSurface(BspNode* node, bool front)
 		// zone's counted, as the original's (Render.dll OccludeBsp
 		// 0x10b173d0, Recursion < 3); deeper, it is drawn as any surface. A
 		// one-sided mirror seen from behind was passed over above.
-		else if ((PolyFlags & PF_Mirrored) && PortalDepth < 3)
+		else if ((PolyFlags & PF_Mirrored) && PortalDepth < engine->render->MaxFrameDepth)
 		{
 			// A translucent mirror is a shiny surface: with the render
 			// device's ShinySurfaces off, the original draws it solid and
@@ -1347,6 +1615,7 @@ void VisibleFrame::ProcessNodeSurface(BspNode* node, bool front)
 			{
 				gatherPoints();
 				Array<PortalSpan> spans = Clipper.CheckPortal(points, numverts);
+				zoneEnd.drawn = !spans.empty();
 				if (!spans.empty())
 				{
 					// One frame for the mirrors of one plane seen from one
@@ -1364,6 +1633,7 @@ void VisibleFrame::ProcessNodeSurface(BspNode* node, bool front)
 						{
 							p.Nodes.push_back(info);
 							p.Spans.insert(p.Spans.end(), spans.begin(), spans.end());
+							p.Bounds.Add(Clipper.LastBounds);
 							return;
 						}
 					}
@@ -1371,6 +1641,7 @@ void VisibleFrame::ProcessNodeSurface(BspNode* node, bool front)
 					VisiblePortal portal;
 					portal.Nodes.push_back(info);
 					portal.Spans = std::move(spans);
+					portal.Bounds = Clipper.LastBounds;
 					Portals.push_back(std::move(portal));
 				}
 				return;
@@ -1380,8 +1651,20 @@ void VisibleFrame::ProcessNodeSurface(BspNode* node, bool front)
 
 	// Its rows worked out ahead, where they were (WalkAhead), else here from
 	// its points
-	bool solid = (PolyFlags & PF_NoOcclude) == 0;
-	if (const BspClipper::PolygonRows* rows = AheadUsed->Polygon((int)(node - model->Nodes.data())))
+	bool solid = FillsSpans(PolyFlags);
+	if (LeadsOn(PolyFlags, front ? node->Zone1 : node->Zone0))
+	{
+		ZoneSpans.clear();
+		gatherPoints();
+		if (solid)
+			Clipper.CheckPortal(points, numverts, ZoneSpans);
+		else
+			ZoneSpans = Clipper.ProjectPortal(points, numverts);
+		if (ZoneSpans.empty())
+			return;
+		MarkPortalSeen(*node, front);
+	}
+	else if (const BspClipper::PolygonRows* rows = AheadUsed->Polygon((int)(node - model->Nodes.data())))
 	{
 		if (!Clipper.CheckSurface(*rows, numverts, solid))
 			return;
@@ -1392,9 +1675,6 @@ void VisibleFrame::ProcessNodeSurface(BspNode* node, bool front)
 		if (!Clipper.CheckSurface(points, numverts, solid))
 			return;
 	}
-
-	if (PolyFlags & PF_Portal)
-		MarkPortalSeen(*node);
 
 	// Its decals that ClipDecal leaves some of on it, counted as drawn, an
 	// invisible surface's too, as the original's draw lists keep one: a
@@ -1410,6 +1690,7 @@ void VisibleFrame::ProcessNodeSurface(BspNode* node, bool front)
 
 	if (PolyFlags & PF_Invisible)
 		return;
+	zoneEnd.drawn = true;
 
 	if ((PolyFlags & (PF_Translucent | PF_Modulated)) == 0 && (PolyFlags & PF_Occlude) != PF_Occlude)
 	{
@@ -1446,12 +1727,12 @@ void VisibleFrame::SortTranslucent()
 	}
 }
 
-int VisibleFrame::FindZoneAt(const vec3& location)
+int VisibleFrame::FindZoneAt(const vec3& location) const
 {
 	return FindZoneAt(vec4(location, 1.0f), &engine->Level->Model->Nodes.front(), engine->Level->Model->Nodes.data());
 }
 
-int VisibleFrame::FindZoneAt(const vec4& location, BspNode* node, BspNode* nodes)
+int VisibleFrame::FindZoneAt(const vec4& location, BspNode* node, BspNode* nodes) const
 {
 	while (true)
 	{
@@ -1674,7 +1955,7 @@ void VisibleFrame::DrawPortals()
 			// The kept frame's sky's walk ahead, its last walk the sky's last
 			if (PortalDepth == 0)
 				skyframe.AheadUsed = &SkyAhead;
-			skyframe.Process(portal.SkyZone->Location(), skyToView, ViewRotation * Coords::Rotation(portal.SkyZone->Rotation()).Inverse(), MirrorFlag, PortalDepth + 1, portal.Spans);
+			skyframe.Process(portal.SkyZone->Location(), skyToView, ViewRotation * Coords::Rotation(portal.SkyZone->Rotation()).Inverse(), MirrorFlag, PortalDepth + 1, portal.Spans, vec4(0.0f, 0.0f, 0.0f, 1.0f), -1, portal.Bounds);
 			Device->SetSceneNode(&skyframe.Frame);
 			skyframe.Draw();
 			Device->ClearZ();
@@ -1712,41 +1993,18 @@ void VisibleFrame::DrawPortals()
 			// front of it: the mirror's plane, the viewer's side kept, clips it
 			// from the clipper, and on a device with a clip distance from
 			// the drawing.
-			// A mover's: its face's plane, and the zone on the viewer's side
-			vec3 v, n;
-			if (portal.Mover)
-			{
-				v = portal.MirrorPoint;
-				n = portal.MirrorNormal;
-			}
-			else
-			{
-				const VisibleNode& first = portal.Nodes.front();
-				UModel* model = engine->Level->Model;
-				const BspSurface& surface = model->Surfaces[first.Node->Surf];
-				v = model->Points[surface.pBase];
-				n = model->Vectors[surface.vNormal];
-			}
+			if (portal.Shared)
+				continue;
+			int zone = 0;
+			vec4 plane = MirrorPlane(portal, zone);
+			vec3 n = plane.xyz();
+			vec3 v = n * -plane.w;
 			mat4 mirrorRotation = mat4::mirror(n);
 			mat4 mirrorToView = Frame.WorldToView * mat4::translate(v) * mirrorRotation * mat4::translate(-v);
 
-			vec4 plane(n, -dot(n, v));
-			if (dot(plane, ViewLocation) < 0.0f)
-				plane = -plane;
 			vec3 eye = ViewLocation.xyz() - plane.xyz() * (2.0f * dot(plane, ViewLocation));
-			int zone;
-			if (portal.Mover)
-			{
-				zone = FindZoneAt(v + plane.xyz() * 2.0f);
-			}
-			else
-			{
-				const VisibleNode& first = portal.Nodes.front();
-				zone = first.ViewerBehind ? first.Node->Zone0 : first.Node->Zone1;
-			}
-
 			VisibleFrame mirrorframe;
-			mirrorframe.Process(eye, mirrorToView, ViewRotation * Coords::FromMatrix(mirrorRotation).Inverse(), !MirrorFlag, PortalDepth + 1, portal.Spans, plane, zone);
+			mirrorframe.Process(eye, mirrorToView, ViewRotation * Coords::FromMatrix(mirrorRotation).Inverse(), !MirrorFlag, PortalDepth + 1, portal.Spans, plane, zone, portal.Bounds);
 
 			// The clip distance is the plane's in the mirror frame's view
 			// space, the parent's view of the reflected world, in which the

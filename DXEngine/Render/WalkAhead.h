@@ -105,7 +105,6 @@ private:
 	UModel* Model = nullptr;
 	const BspNode* Nodes = nullptr;
 	bool Mirror = false;
-	float Sample = 0.5f;
 
 	std::unique_ptr<NodeEntry[]> Entries;
 	size_t EntryCount = 0;

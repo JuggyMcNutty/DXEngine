@@ -1,66 +1,41 @@
 #include "Precomp.h"
 #include "OverlapAABBModel.h"
+#include "HullBevel.h"
 #include "Packages/Engine/Resources/Level/UModel.h"
+#include "Packages/Engine/Actors/Brush/UBrush.h"
 #include "Math/coords.h"
 #include <cmath>
 #include <cstring>
 
 // The original's box check (dx-reverse-info engine-dll.md, traces). Its sums
-// and products are floats', in its order: its x87 runs at 24-bit precision
-// (NObject.cpp), so a box resting on a plane meets it, or misses it, as the
-// original's does. A sum of two comes out the same either way round; one of
+// are at the x87's precision in the tick it runs in (X87), what it stores of
+// them floats, in its order, so a box resting on a plane meets it, or misses
+// it, as the original's does. A sum of two comes out the same either way round; one of
 // three is kept as the original adds it.
 
-// ToWorld's axes are the turn's rows -- the unit coords turned by the
-// rotator, as InverseRotation turns them --, each times the scale for a
-// vector and over it for a plane, alike for the stock brushes' MainScale of
-// 1 or -1
-BrushPlanes::BrushPlanes(const vec3& location, const Rotator& rotation, const vec3& scale, const vec3& postScale, const vec3& prePivot) : Location(location), PostScale(postScale), PrePivot(prePivot)
+BrushPlanes::BrushPlanes(UBrush* brush, const vec3& location, const Rotator& rotation)
 {
-	Coords turn = Coords::InverseRotation(rotation);
-	XAxis = turn.XAxis / scale;
-	YAxis = turn.YAxis / scale;
-	ZAxis = turn.ZAxis / scale;
-	TurnX = turn.XAxis * scale;
-	TurnY = turn.YAxis * scale;
-	TurnZ = turn.ZAxis * scale;
+	ToWorld = brush->ToWorldAt(location, rotation);
+	TurnedOrigin = CoreCoords::TransformVector(ToWorld.Origin, ToWorld);
 }
 
-// The brush's plane where the brush stands: the normal dotted with each axis
-// and over PostScale along the world's axes, W the place's dot with the new
-// normal less PrePivot's with the old -- the plane the brush's points on it
-// go to. With a MainScale of 1 or -1 and no PostScale it is the original's
-// TransformPlaneByOrtho (Core.dll 0x1011a000) with the owner's ToWorld. The
-// original's checks meet a brush with a PostScale where its points are, as
-// its filing puts them: on DXMP_CMD, where the ortho plane PostScale
-// stretches would fill a box 2,300 units across round DeusExMover10, a bot
-// door scaled to 6 by 80 by 80, the original's lines from within it meet
-// RepairBot2 and the walls beyond and never the door (PostScaleConsole), as
-// the door's own place gives. W in doubles, within a bit of the original's
-// chain of floats.
+// The brush's plane where the brush stands, as the original's walks turn it:
+// TransformPlaneByOrtho (Core.dll 0x1011a000) with the owner's ToWorld, whose
+// sums the box walks' own planes share (0x103f4328). A PostScale is in
+// ToWorld's axes and the transform is an ortho one, so a scaled brush's planes
+// are no units and lie off its polygons: a thing bumps a mover squashed to
+// 0.8 of its height a unit short of its face (16_HotelCarone_House's Mover2).
+// What is asked of a mover at all is the hash's to say, by its filed place.
 vec4 BrushPlanes::Plane(const vec4& p) const
 {
-	vec4 world;
-	world.x = (XAxis.y * p.y + XAxis.z * p.z) + p.x * XAxis.x;
-	world.y = (YAxis.y * p.y + YAxis.z * p.z) + p.x * YAxis.x;
-	world.z = (ZAxis.y * p.y + ZAxis.z * p.z) + p.x * ZAxis.x;
-	world = vec4(world.x / PostScale.x, world.y / PostScale.y, world.z / PostScale.z, 0.0f);
-	double moved = (double)Location.x * world.x + (double)Location.y * world.y + (double)Location.z * world.z;
-	double pivot = (double)PrePivot.x * p.x + (double)PrePivot.y * p.y + (double)PrePivot.z * p.z;
-	world.w = (float)((double)p.w + moved - pivot);
-	return world;
+	return CoreCoords::TransformPlaneByOrtho(p, ToWorld, TurnedOrigin);
 }
 
 // UModel::LineCheck's hit normal with an owner (0x103f3e41): the walk's
-// node's own normal turned by the owner's ToWorld as a vector, PostScale
-// times the turned and mirrored normal along the world's axes
+// node's own normal turned by the owner's ToWorld as a vector
 vec3 BrushPlanes::HitNormal(const vec3& n) const
 {
-	vec3 turned;
-	turned.x = (TurnX.y * n.y + TurnX.z * n.z) + n.x * TurnX.x;
-	turned.y = (TurnY.y * n.y + TurnY.z * n.z) + n.x * TurnY.x;
-	turned.z = (TurnZ.y * n.y + TurnZ.z * n.z) + n.x * TurnZ.x;
-	return vec3(turned.x * PostScale.x, turned.y * PostScale.y, turned.z * PostScale.z);
+	return CoreCoords::TransformVector(n, ToWorld);
 }
 
 // UModel::PointCheck (Engine.dll 0x103f1570): a model of no nodes solid or
@@ -69,10 +44,11 @@ vec3 BrushPlanes::HitNormal(const vec3& n) const
 // middle lies nearest in front of, the box pushed out 1.02 times the
 // overlap), which no caller reads: FindSpot and the encroachment ask only
 // whether it hit. No caller passes node flags (the walk would read them).
-bool OverlapAABBModel::TestOverlap(UModel* model, const vec3& location, const vec3& extent, const BrushPlanes* brush)
+bool OverlapAABBModel::TestOverlap(UModel* model, const vec3& location, const vec3& extent, const BrushPlanes* brush, const Array<BspNode>* pointNodes)
 {
 	Model = model;
 	Brush = brush;
+	PointNodes = pointNodes;
 	Location = location;
 	Extent = extent;
 	if (!Model)
@@ -87,15 +63,20 @@ bool OverlapAABBModel::TestOverlap(UModel* model, const vec3& location, const ve
 // With no extent (0x103f16c5): the point down its side of each plane, on the
 // plane counting as behind, the front of a solid boundary empty and its back
 // solid, any other node leaving the space as it was; in solid where it ends.
+// The level's are taken with the movers filed in them, so a point within a
+// mover is in solid: smoke drifting into a fan is gone. A box needs none of
+// them: a filed node has no hull.
 bool OverlapAABBModel::PointInSolid()
 {
+	const Array<BspNode>& nodes = PointNodes ? *PointNodes : Model->Nodes;
 	bool outside = Model->RootOutside != 0;
 	int iNode = 0;
 	while (iNode >= 0)
 	{
-		const BspNode& node = Model->Nodes[iNode];
+		const BspNode& node = nodes[iNode];
 		vec4 plane = NodePlane(node);
-		float dist = ((plane.z * Location.z + plane.y * Location.y) + plane.x * Location.x) - plane.w;
+		auto R = X87::Round;
+		double dist = R(R(R(R((double)plane.z * Location.z) + R((double)plane.y * Location.y)) + R((double)plane.x * Location.x)) - plane.w);
 		bool csg = node.NumVertices > 0 && (node.NodeFlags & (NF_NotCsg | NF_IsNew)) == 0;
 		if (dist > 0.0f)
 		{
@@ -118,13 +99,14 @@ bool OverlapAABBModel::PointInSolid()
 // tried, and no other: a hull the walk passes on its way is not.
 bool OverlapAABBModel::Walk(int iParent, int iNode, bool outside)
 {
-	vec3 grown = Extent * 1.1f;
+	auto R = X87::Round;
+	float grownX = (float)R(Extent.x * 1.1), grownY = (float)R(Extent.y * 1.1), grownZ = (float)R(Extent.z * 1.1);
 	while (iNode >= 0)
 	{
 		const BspNode& node = Model->Nodes[iNode];
 		vec4 plane = NodePlane(node);
-		float reach = (std::abs(plane.z * grown.z) + std::abs(plane.y * grown.y)) + std::abs(grown.x * plane.x);
-		float dist = ((plane.y * Location.y + plane.x * Location.x) + plane.z * Location.z) - plane.w;
+		double reach = R(R(R(std::abs((double)plane.z * grownZ)) + R(std::abs((double)plane.y * grownY))) + R(std::abs((double)plane.x * grownX)));
+		double dist = R(R(R(R((double)plane.y * Location.y) + R((double)plane.x * Location.x)) + R((double)plane.z * Location.z)) - plane.w);
 		bool csg = node.NumVertices > 0 && (node.NodeFlags & (NF_NotCsg | NF_IsNew)) == 0;
 		if (!(dist <= -reach) && Walk(iNode, node.Front, outside || csg))
 			return true;
@@ -210,38 +192,12 @@ bool OverlapAABBModel::HullOverlap(int iNode)
 	return true;
 }
 
-// A bevel: two planes whose normals point opposite ways along the axis while
-// they turn the same way round it (their crosses with the axis dotted over
-// 0.001) meet at a line (FIntersectPlanes2, 0x103f6600); the plane through
-// that line along the axis, facing as the first plane does, is tried as the
-// others are. Planes too nearly parallel to meet, or a line along the axis,
-// leave the original's bevel NaN, which has nothing wholly in front.
+// A bevel (HullBevel) is tried as the others are; where the two make none
+// the original's is NaN, which has nothing wholly in front.
 bool OverlapAABBModel::Bevel(const vec4& p1, const vec4& p2, int axis) const
 {
-	float turn = axis == 0 ? p1.y * p2.y + p1.z * p2.z : axis == 1 ? p1.x * p2.x + p1.z * p2.z : p1.x * p2.x + p1.y * p2.y;
-	if (!((double)turn > 0.001))
-		return true;
-
-	vec3 d(p1.y * p2.z - p1.z * p2.y, p1.z * p2.x - p2.z * p1.x, p1.x * p2.y - p1.y * p2.x);
-	float dd = (d.x * d.x + d.y * d.y) + d.z * d.z;
-	if ((double)dd < 1e-6)
-		return true;
-	float inv = 1.0f / dd;
-	vec3 point(
-		(d.z * p2.y - d.y * p2.z) * p1.w + (d.y * p1.z - d.z * p1.y) * p2.w,
-		(d.x * p2.z - d.z * p2.x) * p1.w + (d.z * p1.x - d.x * p1.z) * p2.w,
-		(p1.y * d.x - d.y * p1.x) * p2.w + (d.y * p2.x - d.x * p2.y) * p1.w);
-	point = point * inv;
-	vec3 line = d * (1.0f / std::sqrt(dd));
-
-	vec3 n = axis == 0 ? vec3(0.0f, -line.z, line.y) : axis == 1 ? vec3(line.z, 0.0f, -line.x) : vec3(-line.y, line.x, 0.0f);
-	float nn = (n.x * n.x + n.y * n.y) + n.z * n.z;
-	if (!(nn > 0.0f))
-		return true;
-	n = n * (1.0f / std::sqrt(nn));
-	if ((n.z * p1.z + n.y * p1.y) + n.x * p1.x < 0.0f)
-		n = -n;
-	return PlaneOverlap(vec4(n, (point.y * n.y + point.z * n.z) + point.x * n.x));
+	vec4 bevel;
+	return !HullBevel(p1, p2, axis, bevel) || PlaneOverlap(bevel);
 }
 
 // The box not wholly in front of the plane: its middle less far in front
@@ -249,8 +205,9 @@ bool OverlapAABBModel::Bevel(const vec4& p1, const vec4& p2, int axis) const
 // 0x10118520; the reach, Engine.dll 0x103f6590)
 bool OverlapAABBModel::PlaneOverlap(const vec4& plane) const
 {
-	float reach = (std::abs(Extent.z * plane.z) + std::abs(Extent.y * plane.y)) + std::abs(Extent.x * plane.x);
-	float dist = ((Location.z * plane.z + Location.y * plane.y) + Location.x * plane.x) - plane.w;
+	auto R = X87::Round;
+	float reach = (float)R(R(R(std::abs((double)Extent.x * plane.x)) + R(std::abs((double)Extent.z * plane.z))) + R(std::abs((double)Extent.y * plane.y)));
+	float dist = (float)R(R(R(R((double)Location.z * plane.z) + R((double)Location.y * plane.y)) + R((double)Location.x * plane.x)) - plane.w);
 	return !(dist >= reach);
 }
 

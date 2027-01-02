@@ -33,20 +33,29 @@ void UActor::InitBase()
 		return;
 	}
 
-	// The original's LoadMap base pass (Engine.dll 0x1038c1f0): a decoration,
+	// One the level supports keeps no base
+	if (!ActorBase())
+	{
+		FindRestingBase();
+		if (ActorBase() == Level())
+			SetBase(nullptr, false);
+	}
+}
+
+void UActor::FindRestingBase()
+{
+	// The original's LoadMap base pass (Engine.dll 0x1038c1f0), and its
+	// SpawnActor's for a new actor (0x1039569c), which then keeps the level
+	// for its base where the map's own actors do not: a decoration,
 	// inventory item or pawn with no base, colliding with the world and at
 	// rest (PHYS_None or PHYS_Rotating), finds its base by FindBase, a box of
 	// its size traced 8 units down, movers and actors included, the floor's
-	// SupportActor asked; one the level supports keeps no base. (The first
+	// SupportActor asked. (The first
 	// actor it overlapped was taken, in heap order, itself among them: an
 	// item on a lift did not ride it, stacked crates stood on nothing.)
 	bool isDecorationInventoryOrPawn = UObject::TryCast<UDecoration>(this) || UObject::TryCast<UInventory>(this) || UObject::TryCast<UPawn>(this);
 	if (isDecorationInventoryOrPawn && !ActorBase() && bCollideWorld() && (Physics() == PHYS_None || Physics() == PHYS_Rotating))
-	{
 		FindBase();
-		if (ActorBase() == Level())
-			SetBase(nullptr, false);
-	}
 }
 
 void UActor::AddBasedActor(UActor* actor)

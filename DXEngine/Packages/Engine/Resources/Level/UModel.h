@@ -19,6 +19,7 @@ enum EBspNodeFlags
 	NF_NotCsg = 1,
 	NF_ShootThrough = 2,
 	NF_NotVisBlocking = 4,
+	NF_BoxOccluded = 16, // its box hid when last tested (VisibleFrame::ProcessNode)
 	// The original's mark on a node its mover tracker takes out of the BSP,
 	// which its line walk then passes over; a filing clears it (Deus Ex's
 	// traces: TraceRayModel::PointInSolid)

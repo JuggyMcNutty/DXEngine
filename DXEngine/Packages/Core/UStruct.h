@@ -30,6 +30,7 @@ public:
 	UProperty* FindProperty(const NameString& name);
 
 	UStruct* BaseStruct = nullptr;
+	uint32_t LookupNumber = 0; // a state's in the function lookups' key (FindScriptFunction)
 
 	UTextBuffer* ScriptText = nullptr;
 	UField* Children = nullptr;

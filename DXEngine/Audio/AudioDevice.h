@@ -36,6 +36,15 @@ public:
 	virtual void Stop() = 0;
 };
 
+// Music of a mod's own player beside the game's song (OggStream): added to the
+// mix on the mix thread
+class AudioStream
+{
+public:
+	virtual ~AudioStream() = default;
+	virtual void Mix(float* block, int frames, int frequency, bool stereo) = 0;
+};
+
 class AudioDevice
 {
 public:
@@ -84,5 +93,7 @@ public:
 	virtual bool SetMusicOrder(int order, float volume, bool atOnce = false) = 0;
 	// The reverb every mixed sound plays through; nullptr turns it off.
 	virtual void SetReverb(const ReverbSettings* settings) = 0;
+	// The streams playing, in place of those before
+	virtual void SetStreams(std::vector<std::shared_ptr<AudioStream>> streams) = 0;
 	virtual void Update() = 0;
 };

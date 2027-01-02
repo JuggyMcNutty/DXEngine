@@ -269,7 +269,7 @@ void GameApp::Relaunch(const Array<std::string>& args, const std::string& line)
 	{
 		const std::string& arg = args[i];
 		if (option(arg, "--cmdline") || option(arg, "--url") || option(arg, "-u") || option(arg, "--server") ||
-			option(arg, "--lanplay") || option(arg, "--timeline"))
+			option(arg, "--lanplay") || option(arg, "--timeline") || option(arg, "--lockstep"))
 		{
 			// its value as the next word (CommandLine) goes with it
 			if (CommandLine::TakesValue(arg) && i + 1 < args.size() && !args[i + 1].empty() && args[i + 1][0] != '-')

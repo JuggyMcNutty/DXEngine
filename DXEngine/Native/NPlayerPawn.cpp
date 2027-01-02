@@ -27,6 +27,13 @@ void NPlayerPawn::RegisterFunctions()
 
 void NPlayerPawn::ClientTravel(UObject* Self, const std::string& URL, uint8_t TravelType, bool bItems)
 {
+	// A pawn with no Player travels nowhere; one with is told first
+	// (APlayerPawn::execClientTravel, Engine.dll 0x103df100)
+	UPlayerPawn* pawn = UObject::Cast<UPlayerPawn>(Self);
+	if (!pawn->Player())
+		return;
+	CallEvent(pawn, "PreClientTravel", {});
+
 	// PreTravel goes to every actor from Engine::ClientTravel, as the
 	// original's SetClientTravel sends it; here it went to the player alone.
 	engine->ClientTravel(URL, static_cast<ETravelType>(TravelType), bItems);

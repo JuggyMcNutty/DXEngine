@@ -2,6 +2,8 @@
 
 #include "Math/vec.h"
 #include "Math/FrustumPlanes.h"
+#include <algorithm>
+#include <memory>
 
 class BBox;
 class StatClock;
@@ -24,6 +26,28 @@ public:
 	int16_t x1;
 };
 
+// The rectangle of the frame a mirror or a sky shows in, over all its surfaces:
+// each surface's own on the frame, whatever hides some of it
+struct ScreenBounds
+{
+	float X0 = 0.0f, Y0 = 0.0f, X1 = 0.0f, Y1 = 0.0f;
+	bool Set = false;
+	void Add(const ScreenBounds& other)
+	{
+		if (!other.Set)
+			return;
+		if (!Set)
+		{
+			*this = other;
+			return;
+		}
+		X0 = std::min(X0, other.X0);
+		Y0 = std::min(Y0, other.Y0);
+		X1 = std::max(X1, other.X1);
+		Y1 = std::max(Y1, other.Y1);
+	}
+};
+
 class BspClipper
 {
 public:
@@ -40,23 +64,53 @@ public:
 	void SetViewportSize(int width, int height);
 	enum { MaxWidth = 16384, MaxHeight = 16384 };
 
-	void Setup(const mat4& world_to_projection, const Array<PortalSpan>& portalSpans, const vec4& portalPlane);
+	// The view's zone's spans the frame's, or its portal's; every other
+	// zone's none
+	void Setup(const mat4& world_to_projection, const Array<PortalSpan>& portalSpans, const vec4& portalPlane, int viewZone);
 
-	// Where in a pixel the grid samples a polygon that covers it, from its
-	// upper left corner, in the frame's coordinates about its middle. The
-	// original's span buffer takes a surface's pixel by its lower right
-	// corner in coordinates about FX15, half a pixel past the middle: at its
-	// centre, 0.5. An occlusion proxy's rectangle, a sprite's rounded up, by
-	// its upper left corner, 0; a mesh's box rounded down, by its lower
-	// right, 1 (dx-reverse-info render-dll.md, a frame; which actors are
-	// drawn).
-	void SetPixelSample(float sample) { PixelSample = sample; }
+	// Each zone has a grid of its own, as the original's OccludeBsp keeps a
+	// span buffer for each of the 64 (Render.dll 0x10b173d0): a surface and
+	// an actor's proxy show through the spans of the zone they are seen in,
+	// and a zone portal gives what shows of it to the zone beyond
+	// (GiveSpans). What tests or fills the grid does the zone's chosen
+	// last; false where nothing of that zone is left to show.
+	enum { MaxZones = 64 };
+	bool ChooseZone(int zone);
+	// Spans given to a zone, a union with those it has (FSpanBuffer::MergeWith)
+	void GiveSpans(int zone, const Array<PortalSpan>& spans);
+
+	// The view a polygon is clipped and projected by (ProjectPolygon), after
+	// the frame's size: where it is seen from, its axes, x across, y down and
+	// z ahead, and its sides' slopes. The grid takes a surface's pixel by its
+	// centre, a shade over (dx-reverse-info render-dll.md, a frame).
+	void SetView(const vec3& eye, const mat4& worldToView, float tanX);
+	// The view's sides drawn in to a mirror's or a sky's rectangle, as the
+	// original's child frame has them (Render.dll CreateChildFrame
+	// 0x10b15a40): what lies past it is out of the view, and a box across a
+	// side of it runs to the frame's edge
+	void SetBounds(const ScreenBounds& bounds);
+	// The slopes of the left, right, top and bottom side
+	const float* ViewSlopes() const { return Slopes; }
+	// The rectangle of the polygon tested last
+	ScreenBounds LastBounds;
+	// A point in the view's axes, and one of them in the world, in the
+	// original's order; the view's pixels at a unit's depth
+	vec3 ToView(const vec3& p) const
+	{
+		vec3 d = p - Eye;
+		return vec3(
+			(d.x * ViewAxes[0].x + d.y * ViewAxes[0].y) + d.z * ViewAxes[0].z,
+			(d.x * ViewAxes[1].x + d.y * ViewAxes[1].y) + d.z * ViewAxes[1].z,
+			(d.x * ViewAxes[2].x + d.y * ViewAxes[2].y) + d.z * ViewAxes[2].z);
+	}
+	vec3 ToWorld(const vec3& v) const { return Eye + (ViewAxes[0] * v.x + ViewAxes[1] * v.y + ViewAxes[2] * v.z); }
+	float ViewProjection() const { return Projection; }
 
 	bool CheckSurface(const vec3* vertices, uint32_t count, bool solid);
 
 	// A polygon of MaxPolygonVertices points or fewer as the grid takes it,
-	// worked out from the view alone -- clipped by the view's sides, its near
-	// plane and its portal's plane, projected, and each row's ends found
+	// worked out from the view alone -- clipped by the view's sides and its
+	// portal's plane, projected, and each row's ends found
 	// (ProjectPolygon), which reads only what the view's set-up wrote, so
 	// that a worker can work it out ahead of the walk (WalkAhead) -- then its
 	// rows filled in the walk's order (CheckSurface). What the projection
@@ -69,22 +123,21 @@ public:
 		bool RasterAccepts = false; // over a row of the grid
 		int16_t TopY = 0;           // its rows, TopY up to BottomY
 		int16_t BottomY = 0;
+		int Left = 0, Right = 0;    // its points' columns, not held to the frame
 		const int32_t* Ends = nullptr; // each row's two ends in turn
 	};
-	// ends: room for two a row of the frame (RowEnds); pixelSample the
-	// grid's (SetPixelSample); clock and stats the walk's own, timing its
-	// stages, else none
+	// ends: room for two a row of the frame (RowEnds); clock and stats the
+	// walk's own, timing its stages, else none
 	struct ClipperStats;
-	void ProjectPolygon(const vec3* vertices, uint32_t count, float pixelSample, PolygonRows& rows, int32_t* ends, StatClock* clock = nullptr, ClipperStats* stats = nullptr) const;
+	void ProjectPolygon(const vec3* vertices, uint32_t count, PolygonRows& rows, int32_t* ends, StatClock* clock = nullptr, ClipperStats* stats = nullptr) const;
 	size_t RowEnds() const { return (size_t)ViewportHeight * 2; }
-	float PixelSampleNow() const { return PixelSample; }
 	// The surface of count points as CheckSurface takes it, its rows worked
 	// out ahead: counted and filled the same
 	bool CheckSurface(const PolygonRows& rows, uint32_t count, bool solid);
 
 	// A box's rectangle, each side the pixel it falls in, the right and the
 	// bottom left out, as the original's BoundVisible makes it.
-	bool IsAABBVisible(const BBox& bbox);
+	bool IsAABBVisible(const BBox& bbox, uint64_t zones = ~0ull);
 
 	// The rectangle worked out from the view alone (ProjectBox), as the
 	// polygons' rows are, then tested against the grid (TestBox), counted
@@ -99,11 +152,14 @@ public:
 		int16_t X1 = 0;
 	};
 	BoxRect ProjectBox(const BBox& bbox) const;
-	bool TestBox(const BoxRect& rect);
+	// Through any of the zones whose bits are set
+	bool TestBox(const BoxRect& rect, uint64_t zones);
 
-	// Whether any of the polygon shows through the spans, with nothing
-	// filled or counted: the occlusion proxies' test.
-	bool IsPolygonVisible(const vec3* vertices, uint32_t count);
+	// Whether any of the row's pixels from x0 to x1 shows through the spans,
+	// with nothing filled or counted: the occlusion proxies' test, and a box's
+	bool IsVisible(int16_t y, int16_t x0, int16_t x1);
+	// What the spans leave free of a row, for the harness (Lockstep::DrawnLine)
+	std::string FreeText(int y);
 
 	Array<PortalSpan> CheckPortal(const vec3* vertices, uint32_t count);
 	// The same spans appended to spans, the polygon's from its points or its
@@ -112,8 +168,8 @@ public:
 	void CheckPortal(const PolygonRows& rows, uint32_t count, Array<PortalSpan>& spans);
 
 	// What of a polygon shows through the spans left, with nothing filled: a
-	// mover's mirror, which is no part of the BSP walk (VisibleFrame::
-	// ProcessMoverMirrors).
+	// mover's mirror the tracker does not file (VisibleFrame::
+	// ProcessMoverMirrors), and a zone portal that hides nothing.
 	Array<PortalSpan> ProjectPortal(const vec3* vertices, uint32_t count);
 
 	int numDrawSpans;
@@ -129,7 +185,7 @@ public:
 	// wholly behind the view, those the near plane cuts, those wholly beyond
 	// a side of the view, and those the spans hide; and, while Timed, the
 	// time clipping, projecting and stepping the rows, and testing the
-	// boxes. An occlusion proxy's test counts none (IsPolygonVisible).
+	// boxes. An occlusion proxy's test counts none.
 	struct ClipperStats
 	{
 		int Transforms = 0, Points = 0, Clips = 0, Rasters = 0, RasterAccepts = 0;
@@ -140,8 +196,6 @@ public:
 	bool Timed = false;
 
 private:
-	bool IsVisible(int16_t y, int16_t x0, int16_t x1);
-
 	// A convex polygon clipped once and drawn a row at a time, one span to a
 	// row, each edge stepped as DrawClippedTriangle steps it: a fan of
 	// triangles drew as many spans to a row as it had triangles there, and
@@ -189,9 +243,20 @@ private:
 	void RowInsert(int y, size_t pos, ClipSpan span);
 	void RowErase(int y, size_t pos);
 
-	Array<ClipRow> Rows;
-	Array<Array<ClipSpan>> Overflow;
-	FrustumPlanes FrustumClip;
+	// A zone's grid: its rows from Top to Bottom made, any other wholly
+	// filled; Free the runs left to show in all of them
+	struct ZoneGrid
+	{
+		Array<ClipRow> Rows;
+		Array<Array<ClipSpan>> Overflow;
+		int Top = 0, Bottom = 0;
+		int Free = 0;
+	};
+	bool BoxShows(const BoxRect& rect);
+	void FreeSpan(int y, int16_t x0, int16_t x1);
+	std::unique_ptr<ZoneGrid> Zones[MaxZones];
+	uint64_t UsedZones = 0; // those given spans this frame
+	ZoneGrid* Grid = nullptr;
 	mat4 WorldToProjection;
 	vec4 PortalPlane = vec4(0.0f);
 
@@ -209,5 +274,7 @@ private:
 
 	int ViewportWidth = 4096;
 	int ViewportHeight = 2160;
-	float PixelSample = 0.5f;
+	vec3 Eye = vec3(0.0f);
+	vec3 ViewAxes[3];
+	float MiddleX = 0.0f, MiddleY = 0.0f, Projection = 1.0f, Slopes[4] = { 1.0f, 1.0f, 1.0f, 1.0f };
 };

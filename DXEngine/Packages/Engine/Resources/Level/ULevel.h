@@ -76,6 +76,7 @@ public:
 	// waits, and is ticked after the pass once its owner has.
 	enum class TickStart { Ticked, Stasis, Waiting };
 	void TickStarted(UActor* actor, TickStart start);
+	void SpawnedInTick(UActor* actor);
 	// How the actor's tick under way began, and whether the level's tick is a
 	// full one, not paused nor players only (the original's LEVELTICK_All):
 	// HX's actors do their own work after the game's tick by both (UHX.cpp).
@@ -115,4 +116,5 @@ private:
 	TickStart lastStart = TickStart::Ticked;
 	// The actors waiting for their owners' ticks, the last to wait last.
 	Array<UActor*> ownerWait;
+	bool inTick = false;
 };

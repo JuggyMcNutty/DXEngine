@@ -8,9 +8,13 @@
 #   tools/dxcap/mods.sh import            each mod a profile in build/dxcap/mods-home
 #   tools/dxcap/mods.sh rando             DXCapture.u compiled against the
 #                                         Randomizer's DeusEx.u (build/dxcap-rando)
+#   tools/dxcap/mods.sh revcap            compile DXRevCap.u, a console made from Revision's
 #   tools/dxcap/mods.sh hxfix             HXFix.u built with HX's HCC (build/hxfix),
 #                                         an HX folder with it as its installer
 #                                         leaves one (build/hxcoop/HX), its profile
+#   tools/dxcap/mods.sh own               Revision's and The Nameless Mod's inis, made from
+#                                         their own defaults into build/mods-own/<mod>,
+#                                         saves, cache and DXEngine's folder there
 #   tools/dxcap/mods.sh side <console> [<secs>] [<mod>...]
 #                                         each mod in both engines under that
 #                                         console class (IntroConsole, ModStartConsole),
@@ -22,7 +26,10 @@
 #                                         from build/hxfix), on Xvfb :77
 #                                         (build/hxcoop/run)
 #
-# The mods: zodiac, hotelcarone, gmdx, dxrando, transcended, hx. A side run
+# The mods: zodiac, hotelcarone, gmdx, dxrando, transcended, hx, and by name
+# alone revision and tnm, which run from a System folder of their own
+# (Steam's, gamefiles/Revision; tnm's packages Steam's Workshop item
+# 1774011024, TNM_WORKSHOP its folder where it is not found). A side run
 # is at 1024x768 (4:3: DXEngine's view wider than 4:3 sees more at the sides,
 # by choice) and 60 frames a second, on the desktop's display.
 set -euo pipefail
@@ -35,6 +42,7 @@ CLI="$R/deusex-launcher/linux-x86_64/build/linux-x86_64/launcher/dxl-cli"
 ENGINE="${DXCAP_ENGINE:-$R/build/linux-x86_64/engine/DXEngine}"
 WINE="$HOME/.local/share/Steam/compatibilitytools.d/${DXCAP_PROTON:-Proton-CachyOS Latest}/files/bin/wine"
 ALL="zodiac hotelcarone gmdx dxrando transcended hx"
+OWN="$R/build/mods-own"
 say() { printf '%s\n' "$*" >&2; }
 die() { printf 'mods.sh: %s\n' "$*" >&2; exit 1; }
 
@@ -65,6 +73,39 @@ cmd_import() {
         cli --game="$R/gamefiles" --import --mod="$HOME_DIR/data/dxlauncher/mods/$m" --profile="$m" | grep -v '^\['
     done
     cli --mods | grep -E '^[a-z]|natives|does not play'
+}
+
+# DXRevCap.u, the console made from Revision's own (tools/dxcap/Revision),
+# compiled in a folder with Revision's System beside the harness's UCC
+cmd_revcap() {
+    local cap="$R/build/dxcap" rc="$R/build/dxcap-rev" from="$R/gamefiles/Revision/System" f
+    [ -f "$cap/System/UCC.exe" ] || die "tools/dxcap.sh setup first"
+    [ -f "$from/Revision.u" ] || die "no Revision in gamefiles"
+    rm -rf "$rc"
+    mkdir -p "$rc/System" "$rc/DXRevCap/Classes"
+    cp -a "$cap/System/." "$rc/System/"
+    rm -f "$rc"/System/*.u "$rc"/System/DXCap*
+    for f in "$cap"/System/*.u; do case "${f##*/}" in DXCap*|DXRev*) ;; *) ln -s "$(readlink -f "$f")" "$rc/System/" ;; esac; done
+    for f in "$from"/*.u "$from"/*.dll; do ln -sf "$f" "$rc/System/"; done
+    for f in Textures Sounds Music Maps; do ln -sfn "$(readlink -f "$cap/$f")" "$rc/$f"; done
+    cp "$HERE"/Revision/Classes/*.uc "$rc/DXRevCap/Classes/"
+    python3 -I - "$rc/System/DeusEx.ini" "$from/../" <<'PY'
+import re, sys
+p, rev = sys.argv[1:]
+s = open(p, encoding='latin1', newline='').read()
+nl = '\r\n' if '\r\n' in s else '\n'
+z = 'Z:' + rev.replace('/', '\\')
+paths = ''.join('Paths=%s%s%s' % (z, d, nl) for d in ('Textures\\*.utx', 'Sounds\\*.uax', 'HDTP\\Textures\\*.utx', 'HDTP\\System\\*.u'))
+s = re.sub(r'(?m)^(Paths=\.\.\\System)', lambda m: paths + m[1], s, count=1)
+more = ''.join('EditPackages=%s%s' % (n, nl) for n in ('EngineI', 'RevisionUI', 'DXOgg', 'Precipitation', 'MoreTriggers', 'RF', 'RevisionDeco', 'RevisionPawn', 'Revision', 'DXRevCap'))
+s = re.sub(r'(?m)^EditPackages=DXCapture\r?\n', lambda m: more, s)
+open(p, 'w', encoding='latin1', newline='').write(s)
+PY
+    (cd "$rc/System" && env WINEPREFIX="$cap/prefix" WINEDEBUG=-all "$WINE" UCC.exe make > "$rc/ucc.out" 2>&1) || true
+    grep -aE "Error|error\(s\)" "$rc/System/UCC.log" >&2 || true
+    [ -f "$rc/System/DXRevCap.u" ] || die "UCC made no DXRevCap.u -- $rc/System/UCC.log"
+    cp "$rc/System/DXRevCap.u" "$cap/System/"
+    say "compiled: build/dxcap/System/DXRevCap.u"
 }
 
 cmd_rando() {
@@ -119,6 +160,50 @@ cmd_hxfix() {
     say "built: build/hxfix/System/HXFix.u; build/hxcoop/HX; the hxcoop profile"
 }
 
+# workshop: the folder of Steam's Workshop items of the game's, in the
+# distrobox the host's
+workshop() {
+    local s
+    for s in ${TNM_WORKSHOP:+"$(dirname "$TNM_WORKSHOP")"} "$HOME/.local/share/Steam/steamapps/workshop/content/397550" \
+        "/run/host/var/home/$USER/.local/share/Steam/steamapps/workshop/content/397550"; do
+        [ ! -d "$s/1774011024" ] || { echo "$s"; return; }
+    done
+    die "no Workshop item 1774011024 (The Nameless Mod): set TNM_WORKSHOP"
+}
+
+# The inis a mod's launcher makes from its defaults, the Workshop's folder
+# named where it is: for the original by a short link on the prefix's X:,
+# which spins at its start on that folder's whole path
+cmd_own() {
+    local ws; ws="$(workshop)"
+    ln -sfn "$ws" "$R/build/dxcap/ws"
+    python3 -I - "$R" "$ws" "$OWN" <<'PY'
+import os, re, sys
+root, ws, own = sys.argv[1:]
+for mod, system, name in (('revision', 'System', 'Revision'), ('tnm', 'TNM2', 'TNM')):
+    src = '%s/gamefiles/Revision/%s/%s' % (root, system, name)
+    out = '%s/%s' % (own, mod)
+    for d in ('Save', 'Cache', 'engine'):
+        os.makedirs(os.path.join(out, d), exist_ok=True)
+    for ini, base in (('dxe.ini', ws), ('original.ini', 'X:\\ws')):
+        s = open(src + 'Default.ini', encoding='latin1', newline='').read()
+        def item(m):
+            path = base + m[2]
+            return m[1] + (path if base[1] == ':' else path.replace('\\', '/'))
+        s = re.sub(r'^((?:Paths|OggPath)=)(?:\.\.\\){4}workshop\\content\\397550([^\r\n]*)', item, s, flags=re.M)
+        # In each section that has one: the mods' launcher reads its paths
+        # from [<Name>Internal.LaunchSystem], where there is one, for
+        # [Core.System]'s
+        for key, d in (('SavePath', 'Save'), ('CachePath', 'Cache')):
+            s, n = re.subn(r'^%s=[^\r\n]*' % key, lambda m: '%s=%s/%s' % (key, out, d), s, flags=re.M)
+            assert n >= 1, (key, src)
+        open(os.path.join(out, ini), 'w', encoding='latin1', newline='').write(s)
+    open(os.path.join(out, 'User.ini'), 'wb').write(open(src + 'DefUser.ini', 'rb').read())
+PY
+    for m in revision tnm; do cp "$HERE/lavapipe-settings.json" "$OWN/$m/engine/Settings.json"; done
+    say "made: build/mods-own/revision, build/mods-own/tnm"
+}
+
 # register <ini>: HXFix after HX's EditPackages and ServerPackages, its query
 # for HX's, as HXFix's installer does
 register() {
@@ -147,15 +232,20 @@ cmd_side() {
     shift 2 || shift $#
     local mods="${*:-$ALL}" out="$R/build/mods-side/$console" id p o d f n t
     mkdir -p "$out"
-    [ -d "$HOME_DIR" ] || die "tools/dxcap/mods.sh import first"
     t="$(folder transcended)/System"
     for id in $mods; do
         p="$HOME_DIR/config/dxlauncher/profiles/$id"
-        [ -f "$p/DeusEx.ini" ] || die "no profile $id: tools/dxcap/mods.sh import"
+        case "$id" in
+            revision|tnm) p="$OWN/$id"; [ -f "$p/dxe.ini" ] || die "tools/dxcap/mods.sh own first" ;;
+            *) [ -f "$p/DeusEx.ini" ] || die "no profile $id: tools/dxcap/mods.sh import" ;;
+        esac
         (
-            unset DXCAP_MOD_DLLS DXCAP_PACKAGE_DIR
+            unset DXCAP_MOD_DLLS DXCAP_PACKAGE_DIR DXCAP_SYSTEM DXCAP_EXE DXCAP_EXE_FILE DXCAP_TITLE
             case "$id" in
                 hx|hxcoop) export DXCAP_MOD_DLLS="$(folder hx)/System/HX.dll" ;;
+                # It installs over the game's System: a file there is found
+                # before any path's
+                gmdx) export DXCAP_MOD_DLLS="$(find -L "$(folder gmdx)/System" -maxdepth 1 \( -iname '*.int' -o -iname '*.u' \) | paste -sd ' ')" ;;
                 transcended) export DXCAP_MOD_DLLS="$t/RF.dll $t/EngineI.dll $t/RenderExt.dll $t/HTK.dll $t/lib3ds.dll $t/WinDrvExt.dll $t/WinDrvLite.dll $t/msvcr120.dll" ;;
                 dxrando)
                     [ -f "$R/build/dxcap-rando/System/DXCapture.u" ] || die "tools/dxcap/mods.sh rando first"
@@ -163,8 +253,47 @@ cmd_side() {
             esac
             export DXCAP_SOURCE_INI="$p/DeusEx.ini" DXCAP_USERINI="$p/User.ini"
             export DXCAP_WINDOW="${DXCAP_WINDOW:-1024x768}" DXCAP_FPS="${DXCAP_FPS:-60}"
-            "$DXE/tools/dxcap.sh" original "$console" "$secs" > "$out/$id-original.txt" 2>&1 || true
-            "$DXE/tools/dxcap.sh" dxe "$console" DX.dx "$secs" > "$out/$id-dxe.txt" 2>&1 || true
+            case "$id" in
+                # Steam's Revision.exe starts only under Steam's client;
+                # TNM.exe is the same build of the same launcher
+                revision) export DXCAP_SYSTEM="$R/gamefiles/Revision/System" DXCAP_EXE=Revision.exe
+                    export DXCAP_EXE_FILE="$R/gamefiles/Revision/TNM2/TNM.exe" DXCAP_TITLE="Deus Ex: Revision" ;;
+                # No OpenGLDrv.dll in its folder: the game's
+                tnm) export DXCAP_SYSTEM="$R/gamefiles/Revision/TNM2" DXCAP_EXE=TNM.exe DXCAP_TITLE="The Nameless Mod"
+                    export DXCAP_MOD_DLLS="$R/gamefiles/System/OpenGlDrv.dll" ;;
+            esac
+            [ -z "${DXCAP_SYSTEM:-}" ] || export DXCAP_SOURCE_INI="$p/original.ini"
+            # The original writes the paths it looks in to buffers of 256 on its
+            # stack and crashes past them (a package it does not find, on
+            # paths this deep): short names on the prefix's X: for the original
+            if [ -z "${DXCAP_SYSTEM:-}" ]; then
+                ln -sfn "$HOME_DIR/data/dxlauncher/mods" "$R/build/dxcap/m"
+                ln -sfn "$R/gamefiles" "$R/build/dxcap/g"
+                python3 -I - "$p/DeusEx.ini" "$out/$id-original.ini" "$HOME_DIR" "$R" <<'PY'
+import sys
+src, dst, home, root = sys.argv[1:]
+out = []
+for line in open(src, encoding='latin1', newline=''):
+    key, eq, value = line.partition('=')
+    if eq and value.startswith(root + '/gamefiles/'):
+        line = key + eq + ('X:/g' + value[len(root + '/gamefiles'):]).replace('/', '\\')
+    elif eq and value.startswith(home):
+        rest = value[len(home):]
+        mods = '/data/dxlauncher/mods/'
+        rest = 'X:/m/' + rest[len(mods):] if rest.startswith(mods) else 'X:/mods-home' + rest
+        line = key + eq + rest.replace('/', '\\')
+    out.append(line)
+open(dst, 'w', encoding='latin1', newline='').writelines(out)
+PY
+                export DXCAP_SOURCE_INI="$out/$id-original.ini"
+            fi
+            [ "${DXCAP_ONLY:-}" = dxe ] || "$DXE/tools/dxcap.sh" original "$console" "$secs" > "$out/$id-original.txt" 2>&1 || true
+            [ -z "${DXCAP_SYSTEM:-}" ] || { export DXCAP_SOURCE_INI="$p/dxe.ini" DXCAP_USERDIR="$p/engine"; unset DXCAP_SETTINGS; }
+            [ -n "${DXCAP_SYSTEM:-}" ] || export DXCAP_SOURCE_INI="$p/DeusEx.ini"
+            # On an Xvfb, Mesa's Vulkan on the CPU: with no settings the
+            # software device draws, with no coronas, as SoftDrv's ini has it
+            [ -n "${DXCAP_SYSTEM:-}" ] || [ -z "${DXCAP_DISPLAY:-}" ] || export DXCAP_SETTINGS="${DXCAP_SETTINGS:-$DXE/tools/dxcap/lavapipe-settings.json}"
+            [ "${DXCAP_ONLY:-}" = original ] || "$DXE/tools/dxcap.sh" dxe "$console" DX.dx "$secs" > "$out/$id-dxe.txt" 2>&1 || true
         )
         o=$(ls -dt "$R"/build/dxcap/runs/original-"$console"-* | head -1)
         d=$(ls -dt "$R"/build/dxcap/runs/dxe-"$console"-* | head -1)
@@ -243,8 +372,10 @@ cmd="${1:-help}"; shift || true
 case "$cmd" in
     import) cmd_import ;;
     rando) cmd_rando ;;
+    revcap) cmd_revcap ;;
     hxfix) cmd_hxfix ;;
+    own) cmd_own ;;
     side) cmd_side "$@" ;;
     coop) cmd_coop "$@" ;;
-    *) sed -n '2,25p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    *) sed -n '2,35p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
 esac

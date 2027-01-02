@@ -1,5 +1,6 @@
 
 #include "Precomp.h"
+#include "Utils/Random.h"
 #include "FireEngine.h"
 #include "Math/floating.h"
 #include <climits>
@@ -40,7 +41,7 @@ namespace FireEngine
 		{
 			uint32_t word = 0;
 			for (int j = 0; j < 4; j++)
-				word |= (uint32_t)(std::rand() & 0xff) << (j * 8);
+				word |= (uint32_t)(DrawRand() & 0xff) << (j * 8);
 			RandomWords[i] = word;
 		}
 		RandomIndex = 0;

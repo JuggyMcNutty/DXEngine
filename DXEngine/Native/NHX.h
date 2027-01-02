@@ -2,6 +2,17 @@
 
 #include "Packages/Core/UObject.h"
 
+class ULevel;
+class ULevelInfo;
+class UTexture;
+class CollisionHit;
+
+// The texture of the polygon a trace's hit crossed, a level's or a mover's,
+// and its PolyFlags; none for any other actor
+UTexture* HXFindTexture(ULevel* level, ULevelInfo* levelInfo, const CollisionHit& hit, int& flags);
+// A texture's group, None when it is in its package alone
+NameString HXTextureGroup(UTexture* texture);
+
 // HX's natives (HX.dll), for the player's own HX.u: registered on HX's
 // classes by its script's numbers, and found only when HX's package is
 // loaded (dx-reverse-info hx-dll.md).
