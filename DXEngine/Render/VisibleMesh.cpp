@@ -874,6 +874,15 @@ bool VisibleMesh::DrawMeshDX(VisibleFrame* frame, UActor* actor, UActor* lightLo
 
 bool VisibleMesh::DrawLodMeshDX(VisibleFrame* frame, UActor* actor, UActor* lightLocationActor, ULodMesh* mesh, const mat4& ObjectToWorld, const mat3& ObjectNormalToWorld, MeshPass pass)
 {
+	// Worked out ahead: the pose is this frame's already, no script run since
+	// (VisibleFrame::DropLiveMeshPreps), and brought on again would stay
+	if (Prepared && Prepared->Ready && Prepared->Actor == actor && Prepared->Mesh == mesh)
+	{
+		SetupMeshTextures(actor, mesh);
+		attachmentTris.insert(attachmentTris.end(), Prepared->Attachment.begin(), Prepared->Attachment.end());
+		return DrawLodMeshFaceDX(frame, actor, lightLocationActor, mesh, mesh->Faces, ObjectToWorld, ObjectNormalToWorld, mesh->SpecialVerts, Prepared->Pose, pass, Prepared->Blends, Prepared->BlendCount);
+	}
+
 	MeshPose pose;
 	BlendInfo blends[4];
 	int blendCount = 0;
@@ -884,10 +893,17 @@ bool VisibleMesh::DrawLodMeshDX(VisibleFrame* frame, UActor* actor, UActor* ligh
 	if (!PrepareInto)
 		SetupMeshTextures(actor, mesh);
 	FindAttachmentPoints(mesh, ObjectToWorld, pose, blends, blendCount);
+	if (PrepareInto)
+	{
+		PrepareInto->Pose = pose;
+		std::copy(blends, blends + blendCount, PrepareInto->Blends);
+		PrepareInto->BlendCount = blendCount;
+		PrepareInto->Attachment = attachmentTris;
+	}
 	return DrawLodMeshFaceDX(frame, actor, lightLocationActor, mesh, mesh->Faces, ObjectToWorld, ObjectNormalToWorld, mesh->SpecialVerts, pose, pass, blends, blendCount);
 }
 
-bool VisibleMesh::DrawLodMeshFaceDX(VisibleFrame* frame, UActor* actor, UActor* lightLocationActor, ULodMesh* mesh, const Array<MeshFace>& faces, const mat4& ObjectToWorld, const mat3& ObjectNormalToWorld, int baseVertexOffset, const MeshPose& pose, MeshPass pass, BlendInfo* blends, int blendCount)
+bool VisibleMesh::DrawLodMeshFaceDX(VisibleFrame* frame, UActor* actor, UActor* lightLocationActor, ULodMesh* mesh, const Array<MeshFace>& faces, const mat4& ObjectToWorld, const mat3& ObjectNormalToWorld, int baseVertexOffset, const MeshPose& pose, MeshPass pass, const BlendInfo* blends, int blendCount)
 {
 	auto lightsys = &engine->Level->Light;
 	float fatness = actor->Fatness() / 16.0f - 8.0f;

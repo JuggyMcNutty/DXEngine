@@ -207,7 +207,7 @@ written back, exit 0, whatever the window (a dedicated server too).
 ### A mod's System folder
 
 `--system=<dir>` is the original's `System` folder for a mod that runs from one of its own, its
-launcher and `Core.dll` there (Transcended's, Revision's, The Nameless Mod's). Taken from
+launcher and `Core.dll` there. Taken from
 there, as the original takes them from the folder of its `Core.dll` ([mods](NATIVES.md#mods)):
 
 - its relative paths (`Paths`, `SavePath`, `CachePath`, `INI=`, `USERINI=`);
@@ -230,7 +230,7 @@ The engine makes the folder. What it holds:
 | File | What it is |
 |---|---|
 | `Settings.json` | The settings ([the keys](#settings-and-environment)). |
-| `Achievements.json` | Revision's achievements and stats ([mods](NATIVES.md#mods)), made at the first one. |
+| `Achievements.json` | a mod's achievements and stats ([mods](NATIVES.md#mods)), made at the first one. |
 | `DXE-Log-LastRun.txt` | The last run's log (below). |
 | The crash reports | MSVC's build alone. |
 | `Screenshots` | The shots. |
