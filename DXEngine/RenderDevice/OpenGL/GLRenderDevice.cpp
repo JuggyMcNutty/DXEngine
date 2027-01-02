@@ -2468,6 +2468,9 @@ void GLRenderDevice::DrawEntry(const DrawBatchEntry& entry)
 		entry.Detailtex->Texture.get()
 	};
 
+	entry.Lightmap->DrawnFrame = FrameSerial;
+	entry.Lightmap->Drawn = true;
+
 	GLSampler* samplers[4] =
 	{
 		ScenePass.Samplers[entry.TexSamplerMode].get(),

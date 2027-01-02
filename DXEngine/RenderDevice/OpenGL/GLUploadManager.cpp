@@ -3,6 +3,7 @@
 #include "GLUploadManager.h"
 #include "GLRenderDevice.h"
 #include "GLCachedTexture.h"
+#include <chrono>
 
 GLUploadManager::GLUploadManager(GLRenderDevice* renderer) : renderer(renderer)
 {
@@ -65,6 +66,8 @@ void GLUploadManager::UploadTexture(GLCachedTexture* tex, const TextureInfo& Inf
 		}
 	}
 
+	tex->Spares.clear(); // the image is sent whole, theirs is not
+
 	if (!tex->Texture)
 	{
 		tex->Texture = std::make_shared<GLTexture2D>();
@@ -95,12 +98,120 @@ void GLUploadManager::UploadTexture(GLCachedTexture* tex, const TextureInfo& Inf
 	renderer->Stats.Uploads++;
 }
 
+static void AddMissed(Array<GLCachedTexture::Rect>& missed, GLCachedTexture::Rect rect)
+{
+	// A call costs the driver as much as some thousand texels: rects that lie close go as the one around them
+	const int MergeTexels = 8192;
+	for (size_t i = 0; i < missed.size();)
+	{
+		const GLCachedTexture::Rect& r = missed[i];
+		int left = std::min(r.X, rect.X);
+		int top = std::min(r.Y, rect.Y);
+		int right = std::max(r.X + r.Width, rect.X + rect.Width);
+		int bottom = std::max(r.Y + r.Height, rect.Y + rect.Height);
+		if ((right - left) * (bottom - top) <= r.Width * r.Height + rect.Width * rect.Height + MergeTexels)
+		{
+			rect = { left, top, right - left, bottom - top };
+			missed.erase(missed.begin() + i);
+			i = 0; // the larger one may now lie close to one it passed
+		}
+		else
+			i++;
+	}
+	missed.push_back(rect);
+}
+
 void GLUploadManager::UploadTextureRect(GLCachedTexture* tex, const TextureInfo& Info, int x, int y, int w, int h, bool masked)
 {
 	GLTextureUploader* uploader = GLTextureUploader::GetUploader(Info.Format);
 	if (!uploader || uploader->GetFormat() == 0 || Info.NumMips < 1 || !Info.Mips || x < 0 || y < 0 || w <= 0 || h <= 0 || x + w > Info.Mips[0].Width || y + h > Info.Mips[0].Height || Info.Mips[0].Data.empty())
 		return;
 
+	if (renderer->IsES() && Info.NumMips == 1 && Info.Mips[0].Width >= PageSide && Info.Mips[0].Height >= PageSide)
+		SendPageRect(tex, Info, uploader, x, y, w, h, masked);
+	else
+		SendRect(tex->Texture.get(), Info, uploader, x, y, w, h, masked);
+	renderer->ForgetBoundTexture(); // bound on the active unit, 0
+
+	renderer->Stats.RectUploads++;
+}
+
+// A part of a light maps' page, on OpenGL ES. A driver may keep what the GPU
+// still reads by copying the whole image before it writes into it: the H700's
+// Mali driver does so for a few texels of a page, 4 to 10 ms a write, and the
+// A133's PowerVR one, 2 ms. A newer Mali driver takes under 0.5 ms, and there
+// the page stays one image. So the first write after a
+// draw is timed, and once they are slow in a row the pages go round images.
+void GLUploadManager::SendPageRect(GLCachedTexture* tex, const TextureInfo& Info, GLTextureUploader* uploader, int x, int y, int w, int h, bool masked)
+{
+	if (SlowWrites >= CopyingWrites)
+	{
+		TakeIdleImage(tex, Info, uploader, masked);
+		SendRect(tex->Texture.get(), Info, uploader, x, y, w, h, masked);
+		for (GLCachedTexture::SpareImage& spare : tex->Spares)
+			AddMissed(spare.Missed, { x, y, w, h });
+		return;
+	}
+
+	auto start = std::chrono::steady_clock::now();
+	SendRect(tex->Texture.get(), Info, uploader, x, y, w, h, masked);
+	if (tex->Drawn)
+	{
+		bool slow = std::chrono::steady_clock::now() - start > std::chrono::milliseconds(1);
+		SlowWrites = slow ? SlowWrites + 1 : 0;
+		tex->Drawn = false;
+	}
+}
+
+// A page about to change that the GPU may still be drawing with gives its
+// place to another image of it, the one drawn longest ago, which is first sent
+// what it missed. The images are made as they are needed, and no draw sees
+// which one it has.
+void GLUploadManager::TakeIdleImage(GLCachedTexture* tex, const TextureInfo& Info, GLTextureUploader* uploader, bool masked)
+{
+	int width = Info.Mips[0].Width;
+	int height = Info.Mips[0].Height;
+	auto busy = [&](uint64_t drawnFrame) { return drawnFrame != 0 && renderer->FrameSerial - drawnFrame < PageImages; };
+	if (!busy(tex->DrawnFrame))
+		return;
+
+	size_t oldest = 0;
+	for (size_t i = 1; i < tex->Spares.size(); i++)
+	{
+		if (tex->Spares[i].DrawnFrame < tex->Spares[oldest].DrawnFrame)
+			oldest = i;
+	}
+	bool make = tex->Spares.size() < PageImages - 1 && (tex->Spares.empty() || busy(tex->Spares[oldest].DrawnFrame));
+	if (make)
+	{
+		oldest = tex->Spares.size();
+		tex->Spares.push_back({});
+		tex->Spares[oldest].Texture = std::make_shared<GLTexture2D>();
+	}
+
+	GLCachedTexture::SpareImage& spare = tex->Spares[oldest];
+	std::swap(tex->Texture, spare.Texture);
+	std::swap(tex->DrawnFrame, spare.DrawnFrame);
+	if (make)
+	{
+		uint8_t* data = GetUploadBuffer(uploader->GetUploadSize(0, 0, width, height));
+		uploader->UploadRect(data, &Info.Mips[0], 0, 0, width, height, Info.Palette, masked);
+		glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
+		glBindTexture(GL_TEXTURE_2D, tex->Texture->Handle);
+		glTexImage2D(GL_TEXTURE_2D, 0, uploader->GetInternalformat(), width, height, 0, uploader->GetFormat(), uploader->GetType(), data);
+		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAX_LEVEL, 0);
+		renderer->LogFrameGLErrors("TakeIdleImage failed");
+	}
+	else
+	{
+		for (const GLCachedTexture::Rect& r : spare.Missed)
+			SendRect(tex->Texture.get(), Info, uploader, r.X, r.Y, r.Width, r.Height, masked);
+	}
+	spare.Missed.clear();
+}
+
+void GLUploadManager::SendRect(GLTexture2D* image, const TextureInfo& Info, GLTextureUploader* uploader, int x, int y, int w, int h, bool masked)
+{
 	size_t pixelsSize = uploader->GetUploadSize(x, y, w, h);
 	pixelsSize = (pixelsSize + 15) / 16 * 16; // memory alignment
 
@@ -108,11 +219,8 @@ void GLUploadManager::UploadTextureRect(GLCachedTexture* tex, const TextureInfo&
 	uploader->UploadRect(data, &Info.Mips[0], x, y, w, h, Info.Palette, masked);
 
 	glPixelStorei(GL_UNPACK_ALIGNMENT, 1); // the rows packed tight
-	glBindTexture(GL_TEXTURE_2D, tex->Texture->Handle);
+	glBindTexture(GL_TEXTURE_2D, image->Handle);
 	glTexSubImage2D(GL_TEXTURE_2D, 0, x, y, w, h, uploader->GetFormat(), uploader->GetType(), data);
-	renderer->ForgetBoundTexture(); // bound on the active unit, 0
-
-	renderer->Stats.RectUploads++;
 }
 
 // Each mip into its level, the rows packed tight (a 1-wide 16-bit mip's are 2
