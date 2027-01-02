@@ -64,7 +64,9 @@ void UActor::TickRotating(float elapsed)
 	bool fixedDir = bFixedRotationDir();
 	if (!toDesired && !fixedDir)
 		return;
-	if (toDesired && Rotation() == DesiredRotation())
+	// Whole angles compared, as the original's (0x103ca1e0): one whole turns
+	// from the desired is set to it
+	if (toDesired && identical(Rotation(), DesiredRotation()))
 		return;
 
 	int deltaYaw = (int)((double)RotationRate().Yaw * elapsed);
@@ -77,9 +79,9 @@ void UActor::TickRotating(float elapsed)
 		rot.Pitch = FixedTurn(rot.Pitch, DesiredRotation().Pitch, deltaPitch, fixedDir, toDesired);
 	if (deltaRoll != 0 && (!toDesired || DesiredRotation().Roll != rot.Roll))
 		rot.Roll = FixedTurn(rot.Roll, DesiredRotation().Roll, deltaRoll, fixedDir, toDesired);
-	if (rot != Rotation())
+	if (!identical(rot, Rotation()))
 		SetRotation(rot);
 
-	if (toDesired && Rotation() == DesiredRotation())
+	if (toDesired && identical(Rotation(), DesiredRotation()))
 		CallEvent(this, EventName::EndedRotation);
 }

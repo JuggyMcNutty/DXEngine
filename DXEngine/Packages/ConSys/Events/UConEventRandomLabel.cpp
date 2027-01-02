@@ -1,5 +1,6 @@
 
 #include "Precomp.h"
+#include "Utils/Random.h"
 #include "UConEventRandomLabel.h"
 
 void UConEventRandomLabel::Load(ObjectStream* stream)
@@ -45,7 +46,7 @@ std::string UConEventRandomLabel::GetRandomLabel()
 	int pick;
 	if (!bCycleEvents() || (bCycleRandom() && bLabelsCycled()))
 	{
-		pick = std::rand() % count;
+		pick = AppRand() % count;
 	}
 	else if (bCycleOnce() && index == count - 1)
 	{

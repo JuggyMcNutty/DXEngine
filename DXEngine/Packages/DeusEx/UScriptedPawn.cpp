@@ -192,7 +192,7 @@ void UScriptedPawn::Tick(float elapsed)
 	{
 		// A bDisappear pawn in stasis or unseen for 5 s is destroyed, and
 		// the tick ends there.
-		if (bDisappear() && (InStasis() || Level()->TimeSeconds() - LastRenderTime() > 5.0f))
+		if (bDisappear() && (InStasis() || (float)(LevelSeconds() - LastRenderTime()) > 5.0f))
 		{
 			Destroy();
 			return;
@@ -231,8 +231,10 @@ void UScriptedPawn::Tick(float elapsed)
 		countDown(FutzTimer());
 		countDown(PlayerAgitationTimer());
 
-		if (Weapon())
-			countDown(ReloadTimer());
+		// Run below 0 by its last tick and put at 0 the tick after
+		// (0x1001988e), unlike the others
+		if (Weapon() && ReloadTimer() > 0.0f)
+			ReloadTimer() -= elapsed;
 		else
 			ReloadTimer() = 0.0f;
 
@@ -301,8 +303,14 @@ void UScriptedPawn::Tick(float elapsed)
 		{
 			if (bCanBleed() && BleedRate() > 0.0f)
 			{
-				float speedShare = std::clamp(length(Velocity()) / 512.0f, 0.05f, 1.0f);
-				float period = (1.1f - std::clamp(BleedRate(), 0.0f, 1.0f)) / speedShare;
+				// Its sums the original's (0x10019c99-0x10019d4b), whose last
+				// bit moves a drop by a tick
+				auto R = X87::Round;
+				const vec3& v = Velocity();
+				double speed = R(std::sqrt(R(R(R((double)v.x * v.x) + R((double)v.y * v.y)) + R((double)v.z * v.z))));
+				double speedShare = std::clamp(R(speed * (1.0 / 512.0)), (double)0.05f, 1.0);
+				float share = (float)R(R(1.0 - (double)std::clamp(BleedRate(), 0.0f, 1.0f)) + 0.1);
+				float period = (float)R(share / speedShare);
 				DropCounter() += elapsed;
 				while (DropCounter() >= period)
 				{

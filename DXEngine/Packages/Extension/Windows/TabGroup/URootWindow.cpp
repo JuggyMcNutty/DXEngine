@@ -1,7 +1,9 @@
 
 #include "Precomp.h"
+#include "Lockstep.h"
 #include <chrono>
 #include "URootWindow.h"
+#include "Packages/EngineI/UGamePlatform.h"
 #include "Utils/Logger.h"
 #include "Packages/Engine/UViewport.h"
 #include "Packages/Engine/Resources/USound.h"
@@ -672,8 +674,8 @@ bool URootWindow::HandleButton(EInputKey key, bool press)
 	}
 
 	// The windows' clock: real seconds (XRootWindow::GetWindowsTickOffset)
-	static const auto clockStart = std::chrono::steady_clock::now();
-	float now = std::chrono::duration<float>(std::chrono::steady_clock::now() - clockStart).count();
+	static const auto clockStart = Lockstep::Now();
+	float now = std::chrono::duration<float>(Lockstep::Now() - clockStart).count();
 	float dx = std::abs(MouseX() - firstButtonMouseX());
 	float dy = std::abs(MouseY() - firstButtonMouseY());
 	float left = lastButtonPress() - now;
@@ -738,7 +740,9 @@ bool URootWindow::OnWindowRawMouseMove(int dx, int dy)
 	{
 		float moveX = (float)dx;
 		float moveY = (float)dy;
-		if (std::abs(moveX) > 2.0f || std::abs(moveY) > 2.0f)
+		// Revision's Extension.dll has the doubling taken out
+		// (extension-dll.md, the mods' build)
+		if (!UGamePlatform::Active() && (std::abs(moveX) > 2.0f || std::abs(moveY) > 2.0f))
 		{
 			moveX += moveX;
 			moveY += moveY;

@@ -615,6 +615,10 @@ NameString UObject::GetStateName() const
 
 int UObject::GotoState(NameString stateName, const NameString& labelName, bool* labelFound)
 {
+	// Auto is the first state flagged so, the class's own before its supers',
+	// that very one (0x1012e8f0): a class whose own state of the name is not
+	// flagged starts in its super's (TNM's weapons in Inventory's Pickup)
+	UState* autoState = nullptr;
 	if (stateName == "Auto")
 	{
 		bool foundState = false;
@@ -626,6 +630,7 @@ int UObject::GotoState(NameString stateName, const NameString& labelName, bool* 
 				if ((state->StateFlags & ScriptStateFlags::Auto) == ScriptStateFlags::Auto)
 				{
 					stateName = state->Name;
+					autoState = state;
 					foundState = true;
 					break;
 				}
@@ -633,9 +638,9 @@ int UObject::GotoState(NameString stateName, const NameString& labelName, bool* 
 		}
 	}
 
-	UState* newState = nullptr;
+	UState* newState = autoState;
 
-	if (!stateName.IsNone())
+	if (!newState && !stateName.IsNone())
 	{
 		for (UClass* cls = Class; cls != nullptr; cls = static_cast<UClass*>(cls->BaseStruct))
 		{
@@ -656,6 +661,8 @@ int UObject::GotoState(NameString stateName, const NameString& labelName, bool* 
 	}
 
 	UState* oldState = (UState*)StateFrame->State;
+	// Another state by its name, as the original compares them
+	const bool another = oldState != newState && !(oldState && newState && oldState->Name == newState->Name);
 
 	// As the original's UObject::GotoState (Core.dll 0x1012e8f0): EndState
 	// under InEndState, so a GotoState from within it sends no EndState
@@ -669,7 +676,7 @@ int UObject::GotoState(NameString stateName, const NameString& labelName, bool* 
 	// EndState or a BeginState whose probe is on (IsProbing): a GotoState
 	// to no state from a state with no EndState leaves it as it was, so one
 	// made in BeginState after another that ended in a state still preempts.
-	if (oldState && oldState != newState && IsEventEnabled(EventName::EndState) && !AnyFlags(Flags, ObjectFlags::InEndState))
+	if (oldState && another && IsEventEnabled(EventName::EndState) && !AnyFlags(Flags, ObjectFlags::InEndState))
 	{
 		Flags = (Flags & ~ObjectFlags::StateChanged) | ObjectFlags::InEndState;
 		CallEvent(this, EventName::EndState);
@@ -694,7 +701,7 @@ int UObject::GotoState(NameString stateName, const NameString& labelName, bool* 
 		// during play would otherwise never have that state written by Save() at all, silently
 		// losing it on the next save regardless of what state it's actually in.
 		Flags |= ObjectFlags::HasStack;
-		if (oldState != newState && IsEventEnabled(EventName::BeginState))
+		if (another && IsEventEnabled(EventName::BeginState))
 		{
 			Flags &= ~ObjectFlags::StateChanged;
 			CallEvent(this, EventName::BeginState);
@@ -760,8 +767,14 @@ void UObject::OnGCDestroy()
 	DelayLoad.reset();
 	if (package && package->IsExportObject(this, (int)exportIndex))
 		package->ExportObjects[exportIndex] = nullptr;
+	ReleaseName();
+}
+
+void UObject::ReleaseName()
+{
 	if (package && NameCounted)
 		package->ForgetObjectName(Name);
+	NameCounted = false;
 }
 
 std::string UObject::GCClassName() const

@@ -53,8 +53,7 @@ void UActor::TickPhysics(float elapsed)
 			case PHYS_Trailer: TickTrailer(elapsed); break;
 			}
 		}
-		if (!bDeleteMe())
-			TickRotating(elapsed);
+		TickRotating(elapsed);
 	}
 
 	// The pending touch ends performPhysics (0x103c9917; APawn's,
@@ -228,9 +227,41 @@ bool UActor::SetRotation(const Rotator& newRotation, bool checkBrush)
 	// To do: return false if there isn't room
 
 	Rotator oldRotation = Rotation();
+	// With something standing on it a turn is a whole MoveActor, which ends
+	// in the actor's zone set again (Engine.dll 0x103990e0): a barrel under
+	// another, turned back upright by its ZoneChange with its Region not yet
+	// the new zone's, changes zone twice. With nothing on it, it only turns.
+	// It is filed in the collision hash again too, a pawn by what it holds, so
+	// of two actors a line meets at one time it is the one found first.
+	bool whole = StandingCount() != 0 && !identical(oldRotation, newRotation);
 	TurnBasedActors(oldRotation, newRotation);
+	if (whole && !UObject::TryCast<UPawn>(this) && CheckEncroachment(Location(), newRotation))
+		return false;
+	if (whole)
+		XLevel()->Collision.RemoveFromCollision(this);
 	Rotation() = newRotation;
+	if (whole)
+	{
+		XLevel()->Collision.AddToCollision(this);
+		UpdateActorZone();
+	}
 	return true;
+}
+
+// The turn of what an actor carries as it turns, its yaw's change to a multiple
+// of 4, and the move that takes it round: how far it lies from the actor, less
+// that turned, each a float (Engine.dll 0x10399930-0x10399a54)
+static Coords CarryTurn(const Rotator& from, const Rotator& to)
+{
+	Coords c = Coords::Identity();
+	CoreCoords::Turn(c, Rotator(0, (to.Yaw & 0xfffc) - (from.Yaw & 0xfffc), 0));
+	return c;
+}
+
+static vec3 CarriedMove(const vec3& base, const Coords& turn, const vec3& rider)
+{
+	vec3 apart = base - rider;
+	return apart - CoreCoords::TransformVector(apart, turn);
 }
 
 // What stands on an actor that turns, as the original's MoveActor carries it
@@ -240,17 +271,18 @@ bool UActor::SetRotation(const Rotator& newRotation, bool checkBrush)
 // a pawn's view) turned by the change -- its pitch and roll left as they are.
 void UActor::TurnBasedActors(const Rotator& oldRotation, const Rotator& newRotation)
 {
-	if (oldRotation == newRotation || StandingCount() <= 0)
+	// Every bit of each angle, as MoveActor compares them (Engine.dll 0x103990e0):
+	// a turn told a whole one apart, a yaw wrapped, goes on to what is carried
+	if (identical(oldRotation, newRotation) || StandingCount() <= 0)
 		return;
 	int yaw = newRotation.Yaw - oldRotation.Yaw;
-	Coords yawRot = Coords::InverseRotation(Rotator(0, (newRotation.Yaw & 0xfffc) - (oldRotation.Yaw & 0xfffc), 0));
-	vec3 baseLoc = Location();
+	Coords yawRot = CarryTurn(oldRotation, newRotation);
 	Array<UActor*> riders = BasedActors;
 	for (UActor* rider : riders)
 	{
 		if (!rider || rider->ActorBase() != this || rider->bDeleteMe())
 			continue;
-		rider->TryMove((baseLoc + yawRot * (rider->Location() - baseLoc)) - rider->Location(), false, false);
+		rider->TryMove(CarriedMove(Location(), yawRot, rider->Location()), false, false);
 		if (yaw != 0)
 		{
 			rider->SetRotation(rider->Rotation() + Rotator(0, yaw, 0));
@@ -426,7 +458,7 @@ void UActor::ProcessHitWall(vec3 hitNormal, UActor* hitActor)
 			hitNormal.z = 0.0f;
 			dir.z = 0.0f;
 		}
-		if (dot(dir, hitNormal) > pawn->MinHitWall())
+		if (X87::Dot(dir, hitNormal) > pawn->MinHitWall())
 			return;
 		if (!IsEventEnabled(EventName::HitWall) && Physics() != PHYS_Falling)
 		{
@@ -450,23 +482,25 @@ void UActor::ProcessHitWall(vec3 hitNormal, UActor* hitActor)
 // under 1e-8 squared, so between two walls all but facing it slides nowhere.
 void UActor::TwoWallAdjust(const vec3& desiredDir, vec3& delta, const vec3& hitNormal, const vec3& oldHitNormal, float hitTime)
 {
-	if (dot(oldHitNormal, hitNormal) <= 0.0f)
+	auto R = X87::Round;
+	if (!(X87::Dot(oldHitNormal, hitNormal) > 0.0))
 	{
-		auto R = X87::Round;
 		const vec3& h = hitNormal;
 		const vec3& o = oldHitNormal;
 		vec3 newDir = X87::SafeNormal(vec3(
 			(float)R(R((double)h.y * o.z) - R((double)h.z * o.y)),
 			(float)R(R((double)o.x * h.z) - R((double)h.x * o.z)),
 			(float)R(R((double)h.x * o.y) - R((double)h.y * o.x))));
-		delta = newDir * (dot(delta, newDir) * (1.0f - hitTime));
-		if (dot(desiredDir, delta) < 0.0f)
+		double along = R(X87::Dot(delta, newDir) * R(1.0 - hitTime));
+		delta = vec3((float)R(newDir.x * along), (float)R(newDir.y * along), (float)R(newDir.z * along));
+		if (X87::Dot(desiredDir, delta) < 0.0)
 			delta = -delta;
 	}
 	else
 	{
-		delta = (delta - hitNormal * dot(delta, hitNormal)) * (1.0f - hitTime);
-		if (dot(delta, desiredDir) <= 0.0f)
+		vec3 move = delta;
+		X87::Slide(move, hitNormal, hitTime, delta, true);
+		if (!(X87::Dot(delta, desiredDir) > 0.0))
 			delta = vec3(0.0f);
 	}
 }
@@ -514,7 +548,15 @@ void UActor::AdjustSpot(vec3& spot, const vec3& dest, float traceLength)
 	flags.movers = true;
 	CollisionHit hit = XLevel()->Collision.TraceFirstHit(spot, dest, nullptr, vec3(0.0f), flags);
 	if (hit.Fraction < 1.0f)
-		spot += hit.Normal * ((1.05f - hit.Fraction) * traceLength);
+	{
+		// The 1.05 a double, X's and Y's way kept as floats, Z's not stored
+		// till the spot is (0x10398360)
+		auto R = X87::Round;
+		double back = R(1.05 - hit.Fraction);
+		spot.x = (float)R((double)(float)R((double)(float)R(back * hit.Normal.x) * traceLength) + spot.x);
+		spot.y = (float)R((double)(float)R((double)(float)R(back * hit.Normal.y) * traceLength) + spot.y);
+		spot.z = (float)R(R(R(back * hit.Normal.z) * traceLength) + spot.z);
+	}
 }
 
 // The original's AActor::IsBlockedBy: the world and movers block what
@@ -560,7 +602,7 @@ bool UActor::CheckEncroachment(const vec3& location, const Rotator& rotation, bo
 		XLevel()->Collision.EncroachedActors(location, CollisionHeight(), CollisionRadius());
 	for (UActor* other : others)
 	{
-		if (other == this || other == Level() || other->bDeleteMe() || !EncroachBlockedBy(other))
+		if (other == this || other == Level() || !EncroachBlockedBy(other))
 			continue;
 		if (movingBrush)
 		{
@@ -589,7 +631,7 @@ bool UActor::CheckEncroachment(const vec3& location, const Rotator& rotation, bo
 	}
 	for (UActor* other : others)
 	{
-		if (other == this || other == Level() || other->bDeleteMe())
+		if (other == this || other == Level())
 			continue;
 		if (EncroachBlockedBy(other))
 			CallEvent(other, EventName::EncroachedBy, { ExpressionValue::ObjectValue(this) });
@@ -671,7 +713,17 @@ CollisionHit UActor::TryMove(const vec3& delta, bool dryRun, bool isOwnBaseBlock
 	if (dryRun)
 		return blockingHit;
 
-	return FinishMove(delta, hits, blockingHit, Location() + delta * blockingHit.Fraction);
+	return FinishMove(delta * blockingHit.Fraction, hits, blockingHit, Location() + delta * blockingHit.Fraction);
+}
+
+// A move's length, a float, and its direction: each axis times a float, one
+// over the length's root before it is stored (0x10399377-0x103993b0)
+static vec3 MoveDirection(const vec3& delta, float& size)
+{
+	auto R = X87::Round;
+	double root = R(std::sqrt(R(R(R((double)delta.z * delta.z) + R((double)delta.y * delta.y)) + R((double)delta.x * delta.x))));
+	size = (float)root;
+	return delta * (float)R(1.0 / root);
 }
 
 // ULevel::MoveActor (Engine.dll 0x103990e0, dx-reverse-info/engine-dll.md,
@@ -680,17 +732,41 @@ CollisionHit UActor::TryMove(const vec3& delta, bool dryRun, bool isOwnBaseBlock
 // short of the hit, or does not move at all when that is 2 or less.
 vec3 UActor::HeldOffDelta(const vec3& delta)
 {
-	float size = length(delta);
-	return size > 0.0f ? delta * ((size + 2.0f) / size) : delta;
+	float size;
+	vec3 dir = MoveDirection(delta, size);
+	if (!(size > 0.0f))
+		return delta;
+	return vec3(
+		(float)((double)(dir.x + dir.x) + delta.x),
+		(float)((double)delta.y + (double)(dir.y + dir.y)),
+		(float)((double)delta.z + dir.z + dir.z));
 }
 
-float UActor::HeldOffFraction(const vec3& delta, float tracedFraction)
+// How far of the move the hit leaves, in MoveActor's own float order: the
+// traced line's part to the hit, less two units along it; the fraction is
+// the move's time, the way moved each axis's own
+float UActor::HeldOffFraction(const vec3& delta, float tracedFraction, vec3* moved)
 {
+	if (moved)
+		*moved = delta;
 	if (tracedFraction >= 1.0f)
 		return 1.0f;
-	float size = length(delta);
-	float dist = (size + 2.0f) * tracedFraction;
-	return (size > 0.0f && dist > 2.0f) ? (dist - 2.0f) / size : 0.0f;
+	float size;
+	vec3 dir = MoveDirection(delta, size);
+	double along = X87::Round(X87::Round((double)size + 2.0) * tracedFraction);
+	float dist = (float)along;
+	if (!(size > 0.0f && along > 2.0))
+	{
+		if (moved)
+			*moved = vec3(0.0f);
+		return 0.0f;
+	}
+	if (moved)
+	{
+		vec3 traced = HeldOffDelta(delta);
+		*moved = traced * tracedFraction - dir * 2.0f;
+	}
+	return (float)(((double)dist - 2.0) / size);
 }
 
 CollisionHit UActor::TryMoveHeldOff(const vec3& delta)
@@ -703,8 +779,9 @@ CollisionHit UActor::TryMoveHeldOff(const vec3& delta)
 	vec3 traced = HeldOffDelta(delta);
 	CollisionHit blockingHit = TraceMove(traced, true, hits);
 	vec3 hitLocation = Location() + traced * blockingHit.Fraction;
-	blockingHit.Fraction = HeldOffFraction(delta, blockingHit.Fraction);
-	return FinishMove(delta, hits, blockingHit, hitLocation);
+	vec3 moved;
+	blockingHit.Fraction = HeldOffFraction(delta, blockingHit.Fraction, &moved);
+	return FinishMove(moved, hits, blockingHit, hitLocation);
 }
 
 // The hit a physics hands every move of its tick, its steps' and their
@@ -764,32 +841,38 @@ CollisionHit UActor::TraceMove(const vec3& delta, bool isOwnBaseBlocking, Collis
 	return blockingHit;
 }
 
-CollisionHit UActor::FinishMove(const vec3& delta, const CollisionHitList& hits, CollisionHit blockingHit, const vec3& hitLocation)
+// The way it goes, as far as its hit left it, and what comes of it
+CollisionHit UActor::FinishMove(const vec3& actuallyMoved, const CollisionHitList& hits, CollisionHit blockingHit, const vec3& hitLocation)
 {
 	StatClock clock(XLevel()->Stats.Move);
 
-	vec3 actuallyMoved = delta * blockingHit.Fraction;
+	// What stands on it is carried first, in the level's order, whatever comes
+	// of its own move (0x103998b9); a destroyed rider is passed over, as the
+	// move's two twins pass it (TurnBasedActors, MoveBrush): a destroyed Fire
+	// based on its burning carrier again by its BaseChange inside Destroy
+	if (!BasedActors.empty())
+	{
+		Array<UActor*> riders = BasedActors;
+		std::sort(riders.begin(), riders.end(), [](UActor* a, UActor* b) { return a->Index < b->Index; });
+		for (UActor* rider : riders)
+		{
+			if (rider->ActorBase() == this && !rider->bDeleteMe())
+				rider->TryMove(actuallyMoved, false, false);
+		}
+	}
+
+	// Any but a pawn is then asked about what it would overlap there, as at a
+	// placing: stopped by its EncroachingOn it stays, and what blocks it hears
+	// EncroachedBy, each move it makes inside it (0x10399bcb)
+	if (!UObject::TryCast<UPawn>(this) && CheckEncroachment(Location() + actuallyMoved))
+	{
+		blockingHit.Refused = true;
+		return blockingHit;
+	}
 
 	XLevel()->Collision.RemoveFromCollision(this);
 	Location() += actuallyMoved;
 	XLevel()->Collision.AddToCollision(this);
-
-	for (size_t i = 0; i < BasedActors.size(); )
-	{
-		UActor* basedActor = BasedActors[i];
-		// A destroyed rider is passed over, as the move's two twins pass it
-		// (TurnBasedActors, MoveBrush): a destroyed Fire based on its
-		// burning carrier again by its BaseChange inside Destroy
-		if (basedActor->bDeleteMe())
-		{
-			i++;
-			continue;
-		}
-		basedActor->TryMove(actuallyMoved, false, false);
-		// UnrealScript events triggered in TryMove can call methods such as SetBase or Destroy, so need to guard while iterating.
-		if (i < BasedActors.size() && BasedActors[i] == basedActor)
-			i++;
-	}
 
 	// Send bump notification if we hit an actor
 	if (blockingHit.Actor)
@@ -858,8 +941,7 @@ bool UActor::MoveBrush(const vec3& delta, const Rotator& rotation)
 	if (StandingCount() > 0)
 	{
 		int yaw = rotation.Yaw - oldRotation.Yaw;
-		Coords yawRot = Coords::InverseRotation(Rotator(0, (rotation.Yaw & 0xfffc) - (oldRotation.Yaw & 0xfffc), 0));
-		vec3 baseLoc = Location();
+		Coords yawRot = CarryTurn(oldRotation, rotation);
 		Array<UActor*> riders = BasedActors;
 		for (UActor* rider : riders)
 		{
@@ -867,7 +949,7 @@ bool UActor::MoveBrush(const vec3& delta, const Rotator& rotation)
 				continue;
 			vec3 riderMove = delta;
 			if (turned)
-				riderMove += (baseLoc + yawRot * (rider->Location() - baseLoc)) - rider->Location();
+				riderMove += CarriedMove(Location(), yawRot, rider->Location());
 			rider->TryMove(riderMove, false, false);
 			if (yaw != 0)
 			{
@@ -909,8 +991,8 @@ CollisionHit UActor::TryMoveSmooth(const vec3& delta)
 	CollisionHit first = TryMoveHeldOff(delta);
 	if (first.Fraction < 1.0f && !bDeleteMe())
 	{
-		vec3 adjusted = (delta - first.Normal * dot(delta, first.Normal)) * (1.0f - first.Fraction);
-		if (dot(adjusted, delta) >= 0.0f)
+		vec3 adjusted;
+		if (X87::Slide(delta, first.Normal, first.Fraction, adjusted, true))
 		{
 			vec3 oldHitNormal = first.Normal;
 			vec3 desiredDir = X87::SafeNormal(delta);

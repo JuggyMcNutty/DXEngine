@@ -35,6 +35,7 @@ void UActor::TickProjectile(float deltaTime, int iterations)
 	OldLocation() = Location();
 	bJustTeleported() = false;
 
+	auto R = X87::Round;
 	float remaining = deltaTime;
 	int bounces = 0;
 	while (remaining > 0.0f && iterations < 8)
@@ -42,8 +43,18 @@ void UActor::TickProjectile(float deltaTime, int iterations)
 		iterations++;
 		UZoneInfo* zone = Region().Zone;
 		if (zone->bWaterZone())
-			Velocity() = Velocity() * (1.0f - zone->ZoneFluidFriction() * remaining * 0.2f);
-		Velocity() = Velocity() + Acceleration() * remaining;
+		{
+			// What the water leaves: X and Y by it as a float, Z by it before
+			// it is stored (0x103d46e8)
+			double left = R(1.0 - R(R((double)zone->ZoneFluidFriction() * remaining) * 0.2));
+			float kept = (float)left;
+			vec3 v = Velocity();
+			Velocity() = vec3((float)R((double)kept * v.x), (float)R((double)kept * v.y), (float)R(left * v.z));
+		}
+		// The acceleration's part, X and Y stored, Z not (0x103d4749)
+		vec3 v = Velocity(), a = Acceleration();
+		float gainX = (float)((double)remaining * a.x), gainY = (float)((double)remaining * a.y);
+		Velocity() = vec3((float)R((double)gainX + v.x), (float)R((double)gainY + v.y), (float)R(R((double)remaining * a.z) + v.z));
 		float step = remaining;
 		remaining = 0.0f;
 		if (projectile)
@@ -58,8 +69,6 @@ void UActor::TickProjectile(float deltaTime, int iterations)
 		if (hit.Fraction < 1.0f && !bDeleteMe() && !bJustTeleported())
 		{
 			CallEvent(this, EventName::HitWall, { ExpressionValue::VectorValue(hit.Normal), ExpressionValue::ObjectValue(hit.Actor ? hit.Actor : Level()) });
-			if (bDeleteMe())
-				return;
 			if (bBounce())
 			{
 				if (bounces < 2)
@@ -69,10 +78,8 @@ void UActor::TickProjectile(float deltaTime, int iterations)
 					TickFalling(remaining, iterations);
 			}
 		}
-		if (bDeleteMe())
-			return;
 	}
 
 	if (!bBounce() && !bJustTeleported())
-		Velocity() = (Location() - OldLocation()) / deltaTime;
+		Velocity() = X87::Per(Location() - OldLocation(), deltaTime);
 }

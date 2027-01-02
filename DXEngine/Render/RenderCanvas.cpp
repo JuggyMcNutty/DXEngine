@@ -92,7 +92,11 @@ void RenderSubsystem::PostRender()
 	Device->SetSceneNode(&Canvas.Frame);
 	if (engine->viewport->Actor())
 		CallEvent(engine->viewport->Actor(), EventName::PostRender, { ExpressionValue::ObjectValue(engine->canvas) });
-	CallEvent(engine->console, EventName::PostRender, { ExpressionValue::ObjectValue(engine->canvas) });
+	// RF's console has an event of its own for a frame painted mid-load
+	if (engine->PaintingProgress)
+		CallEvent(engine->console, "PaintProgress", { ExpressionValue::ObjectValue(engine->canvas) });
+	else
+		CallEvent(engine->console, EventName::PostRender, { ExpressionValue::ObjectValue(engine->canvas) });
 	// Galaxy's ASTAT overlay, after the console's PostRender and before the
 	// renderer's statistics, as the original's draw has them (Engine.dll
 	// 0x1038f775-0x1038f79b)
@@ -390,8 +394,12 @@ void RenderSubsystem::DrawActor(UActor* actor, bool ClearZ, bool hideAfter, cons
 	// its sprite has a rectangle on the scene's frame, whatever is in
 	// front of it -- an NPC the vision augmentation draws through a wall
 	// counts as drawn. GC.DrawActor and Canvas.DrawActor both come here.
-	float minX, minY, maxX, maxY, z;
-	if (sceneFrame.SpriteRectangle(actor, minX, minY, maxX, maxY, z))
+	const SceneNode& drawn = sceneFrame.Frame;
+	float tanX = (float)std::tan(radians(drawn.FovAngle) * 0.5f);
+	sceneFrame.Clipper.SetViewportSize(drawn.X, drawn.Y);
+	sceneFrame.Clipper.SetView(sceneFrame.ViewLocation.xyz(), drawn.WorldToView, tanX);
+	VisibleFrame::ProxyRect rect;
+	if (sceneFrame.SpriteRectangle(actor, rect))
 		actor->LastRenderTime() = engine->LevelInfo->TimeSeconds();
 
 	// The actor draws as if not hidden. Canvas.DrawActor leaves it hidden,

@@ -537,9 +537,20 @@ void NObject::Dot_VectorVector(const vec3& A, const vec3& B, float& ReturnValue)
 	ReturnValue = (float)R(R(R((double)A.z * B.z) + R((double)A.y * B.y)) + R((double)A.x * B.x));
 }
 
-void NObject::DynamicLoadObject(const std::string& ObjectName, UObject* ObjectClass, std::optional<bool> MayFail, UObject*& ReturnValue)
+void NObject::DynamicLoadObject(const std::string& GivenName, UObject* ObjectClass, std::optional<bool> MayFail, UObject*& ReturnValue)
 {
 	ReturnValue = nullptr;
+
+	// ini:<section>.<key> stands for the name the system ini gives there, as
+	// the original's ResolveName reads it: Revision's server finds the
+	// console and root window it holds its clients to by it
+	std::string ObjectName = GivenName;
+	if (ObjectName.size() > 4 && StrTools::equals_ignore_case(ObjectName.substr(0, 4), "ini:"))
+	{
+		const size_t dot = ObjectName.rfind('.');
+		ObjectName = dot == std::string::npos || dot < 4 ? std::string() :
+			engine->packages->GetIniValue("system", ObjectName.substr(4, dot - 4), ObjectName.substr(dot + 1));
+	}
 
 	if (!ObjectName.empty())
 	{
@@ -566,7 +577,7 @@ void NObject::DynamicLoadObject(const std::string& ObjectName, UObject* ObjectCl
 
 	if (!ReturnValue && (!MayFail || *MayFail == false))
 	{
-		LogMessage("Object.DynamicLoadObject: could not load '" + ObjectName + "'");
+		LogMessage("Object.DynamicLoadObject: could not load '" + GivenName + "'");
 	}
 }
 
@@ -769,7 +780,7 @@ void NObject::GreaterGreater_IntInt(int A, int B, int& ReturnValue)
 void NObject::GreaterGreater_VectorRotator(const vec3& A, const Rotator& B, vec3& ReturnValue)
 {
 	// The sine table's, as the original's (Core.dll 0x101380e0)
-	ReturnValue = Coords::InverseRotation(B) * A;
+	ReturnValue = CoreCoords::TransformVector(A, Coords::InverseRotation(B));
 }
 
 void NObject::Greater_FloatFloat(float A, float B, BitfieldBool& ReturnValue)
@@ -869,7 +880,7 @@ void NObject::LessLess_IntInt(int A, int B, int& ReturnValue)
 void NObject::LessLess_VectorRotator(const vec3& A, const Rotator& B, vec3& ReturnValue)
 {
 	// The sine table's, as the original's (Core.dll 0x10137d90)
-	ReturnValue = Coords::Rotation(B) * A;
+	ReturnValue = CoreCoords::TransformVector(A, Coords::Rotation(B));
 }
 
 // Under, a NaN on either side so (Core.dll 0x101352a0); > and >= take a
@@ -1125,8 +1136,7 @@ void NObject::Percent_FloatFloat(float A, float B, float& ReturnValue)
 
 void NObject::Rand(int Max, int& ReturnValue)
 {
-	// Note: Object.Rand is Max exclusive, while RandInt is Max inclusive!
-	ReturnValue = RandInt(std::min(std::max(Max - 1, 0), 32767));
+	ReturnValue = Max > 0 ? AppRand() % Max : 0;
 }
 
 void NObject::RandRange(UObject* Self, float Min, float Max, float& ReturnValue)
@@ -1191,9 +1201,9 @@ void NObject::Right(const ScriptString& S, int i, ScriptString& ReturnValue)
 
 void NObject::RotRand(std::optional<bool> bRoll, Rotator& ReturnValue)
 {
-	ReturnValue.Yaw = (int)(std::rand() * 0xffffLL / RAND_MAX);
-	ReturnValue.Pitch = (int)(std::rand() * 0xffffLL / RAND_MAX);
-	ReturnValue.Roll = (bRoll && *bRoll) ? (int)(rand() * 65535LL / RAND_MAX) : 0;
+	ReturnValue.Yaw = (int)(AppRand() * 0xffffLL / 32767);
+	ReturnValue.Pitch = (int)(AppRand() * 0xffffLL / 32767);
+	ReturnValue.Roll = (bRoll && *bRoll) ? (int)(AppRand() * 0xffffLL / 32767) : 0;
 }
 
 // The original's (Core.dll 0x10151540): the object's config, then the
@@ -1335,11 +1345,17 @@ void NObject::VRand(vec3& ReturnValue)
 	// lean nowhere; those outside lean toward the cube's diagonals.
 	while (true)
 	{
-		vec3 randomVector = vec3(FRandRange(-1.0f, 1.0f), FRandRange(-1.0f, 1.0f), FRandRange(-1.0f, 1.0f));
-		float lengthSq = dot(randomVector, randomVector);
-		if (lengthSq > 0.0f && lengthSq <= 1.0f)
+		// Its sums and the length at the x87's precision, each axis times
+		// one over the length (Core.dll 0x10139080)
+		auto R = X87::Round;
+		vec3 v;
+		v.x = FRandRange(-1.0f, 1.0f);
+		v.y = FRandRange(-1.0f, 1.0f);
+		v.z = FRandRange(-1.0f, 1.0f);
+		double squared = R(R(R((double)v.z * v.z) + R((double)v.y * v.y)) + R((double)v.x * v.x));
+		if (squared > 0.0 && squared <= 1.0)
 		{
-			ReturnValue = normalize(randomVector);
+			ReturnValue = X87::Per(v, R(std::sqrt(squared)));
 			break;
 		}
 	}

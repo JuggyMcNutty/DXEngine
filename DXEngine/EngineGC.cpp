@@ -16,6 +16,7 @@
 #include "Packages/Engine/UCanvas.h"
 #include "Packages/Engine/UDXEngineClient.h"
 #include "Packages/Engine/Actors/UActor.h"
+#include "Packages/EngineI/UGamePlatform.h"
 #include "Packages/Engine/Actors/Info/ULevelInfo.h"
 #include "Packages/Engine/Actors/Info/UGameInfo.h"
 #include "Packages/Engine/Resources/Level/ULevel.h"
@@ -98,6 +99,7 @@ void Engine::MarkRoots(GCMarker& marker)
 	marker.Mark(dxSaveInfo);
 	marker.Mark(dxRootWindow);
 	marker.Mark(DefaultTexture);
+	marker.MarkConst(gamePlatform);
 	marker.MarkConst(deusExPackage);
 	marker.MarkConst(floatprop);
 	marker.MarkConst(objprop);

@@ -101,6 +101,17 @@ void UPawn::DeusExPhysWalking(float deltaTime, int iterations)
 		vec3 delta = desiredMove * timeTick;
 		vec3 stepStart = Location();
 		vec3 stepMove = delta;
+		// The time left with what of the step was not moved across given back,
+		// its sums unstored but for the step's length (0x103cb24b-0x103cb2f3,
+		// 0x103cbae6-0x103cbb9e)
+		auto timeLeft = [&](float step)
+		{
+			auto R = X87::Round;
+			double length = R(std::sqrt(R(R(R((double)stepMove.x * stepMove.x) + R((double)stepMove.y * stepMove.y)) + R((double)stepMove.z * stepMove.z))));
+			double x = R((double)Location().x - stepStart.x), y = R((double)Location().y - stepStart.y);
+			double share = R(R(std::sqrt(R(R(x * x) + R(y * y)))) / (float)length);
+			return (float)R(R(R(1.0 - std::min(share, 1.0)) * step) + remaining);
+		};
 
 		CollisionHit floor;
 		bool measure = true;
@@ -158,21 +169,16 @@ void UPawn::DeusExPhysWalking(float deltaTime, int iterations)
 				hit = TryMoveHeldOff(delta);
 				bHitSlopedWall() = SlopedWall(hit);
 			}
-			if (bDeleteMe())
-				return;
 
 			if (hit.Fraction < 1.0f)
 			{
 				DeusExStepUp(gravDir, X87::SafeNormal(delta), delta * (1.0f - hit.Fraction), hit);
-				if (bDeleteMe())
-					return;
 				if (Physics() == PHYS_Falling)
 				{
 					// The step up left it falling: what the step did not move
 					// across goes back to the time left; Falling, then a fall,
 					// or a flight straight up at AirSpeed.
-					float moved = length(vec2(Location().x - stepStart.x, Location().y - stepStart.y));
-					remaining += (1.0f - std::min(moved / length(stepMove), 1.0f)) * timeTick;
+					remaining = timeLeft(timeTick);
 					CallEvent(this, EventName::Falling);
 					if (Physics() == PHYS_Falling)
 					{
@@ -208,13 +214,13 @@ void UPawn::DeusExPhysWalking(float deltaTime, int iterations)
 		// bumps (BumpWall).
 		floor = XLevel()->Collision.TraceFirstHit(Location(), Location() + down, this, extent, colliding);
 		UActor* floorActor = floor.Fraction < 1.0f ? (floor.Actor ? floor.Actor : Level()) : nullptr;
-		float floorDist = reach * floor.Fraction;
-		if (floor.Fraction >= 1.0f || (floorActor == ActorBase() && floorDist <= 2.4f))
+		float floorDist = (float)X87::Round(X87::Round(MaxStepHeight() + 2.0) * floor.Fraction);
+		if (floor.Fraction >= 1.0f || (floorActor == ActorBase() && floorDist <= 2.4))
 		{
-			if (floorDist < 1.9f)
+			if (floorDist < 1.9)
 			{
 				vec3 normal = floor.Normal;
-				TryMoveHeldOff(vec3(0.0f, 0.0f, 2.1f - floorDist));
+				TryMoveHeldOff(vec3(0.0f, 0.0f, (float)(2.1 - floorDist)));
 				floor.Fraction = 0.0f;
 				floor.Normal = normal;
 			}
@@ -222,8 +228,6 @@ void UPawn::DeusExPhysWalking(float deltaTime, int iterations)
 		else
 		{
 			floor = TryMoveHeldOff(down);
-			if (bDeleteMe())
-				return;
 			floorActor = floor.Fraction < 1.0f ? (floor.Actor ? floor.Actor : Level()) : nullptr;
 			if (floorActor != ActorBase())
 				SetSupportBase(floorActor);
@@ -234,7 +238,7 @@ void UPawn::DeusExPhysWalking(float deltaTime, int iterations)
 			}
 		}
 
-		if (floor.Fraction >= 1.0f || floor.Normal.z < 0.7f)
+		if (floor.Fraction >= 1.0f || floor.Normal.z < 0.7)
 		{
 			// No floor, or one too steep.
 			if (bCanJump() && !mayFallAsked && IsEventEnabled(EventName::MayFall))
@@ -252,16 +256,7 @@ void UPawn::DeusExPhysWalking(float deltaTime, int iterations)
 			}
 			if (floor.Fraction < 1.0f)
 				bHitSlopedWall() = true;
-			float stepSize = length(stepMove);
-			if (stepSize == 0.0f)
-			{
-				remaining = 0.0f;
-			}
-			else
-			{
-				float moved = length(vec2(Location().x - stepStart.x, Location().y - stepStart.y));
-				remaining += (1.0f - std::min(moved / stepSize, 1.0f)) * timeTick;
-			}
+			remaining = X87::Length(stepMove) == 0.0f ? 0.0f : timeLeft(timeTick);
 			Velocity().z = 0.0f;
 			CallEvent(this, EventName::Falling);
 			if (Physics() == PHYS_Walking)
@@ -270,7 +265,13 @@ void UPawn::DeusExPhysWalking(float deltaTime, int iterations)
 			{
 				float velZ = Velocity().z;
 				if (!bJustTeleported() && deltaTime > remaining)
-					Velocity() = (Location() - OldLocation()) / (deltaTime - remaining);
+				{
+					// Over the time it walked, its inverse stored as a float
+					// but for Z (0x103cbc3b-0x103cbc6f), Z put back below
+					float over = (float)X87::Round(1.0 / X87::Round((double)deltaTime - remaining));
+					Velocity().x = (float)X87::Round((double)over * (float)X87::Round((double)Location().x - OldLocation().x));
+					Velocity().y = (float)X87::Round((double)over * (float)X87::Round((double)Location().y - OldLocation().y));
+				}
 				Velocity().z = velZ;
 				if (remaining > 0.01f)
 					TickFalling(remaining, iterations);
@@ -279,15 +280,13 @@ void UPawn::DeusExPhysWalking(float deltaTime, int iterations)
 			TryMoveHeldOff(desiredMove * remaining);
 			remaining = 0.0f;
 		}
-		else if (floor.Normal.z < 1.0f && floor.Normal.z * zone->ZoneGroundFriction() < 3.3f)
+		else if (floor.Normal.z < 1.0f && X87::Round((double)floor.Normal.z * zone->ZoneGroundFriction()) < 3.3)
 		{
 			float friction = std::max(zone->ZoneGroundFriction(), 0.5f);
 			vec3 slideMove = zone->ZoneGravity() * (deltaTime / (2.0f * friction) * deltaTime);
-			vec3 slide = slideMove - floor.Normal * dot(slideMove, floor.Normal);
-			if (dot(slide, slideMove) >= 0.0f)
+			vec3 slide;
+			if (X87::Slide(slideMove, floor.Normal, 0.0, slide, false))
 				TryMoveHeldOff(slide);
-			if (bDeleteMe())
-				return;
 			if (Physics() == PHYS_Swimming)
 			{
 				DeusExStartSwimming(Velocity(), timeTick, remaining, iterations);
@@ -297,7 +296,7 @@ void UPawn::DeusExPhysWalking(float deltaTime, int iterations)
 	}
 
 	if (!bJustTeleported())
-		Velocity() = (Location() - OldLocation()) / deltaTime;
+		Velocity() = X87::Per(Location() - OldLocation(), deltaTime);
 	Velocity().z = 0.0f;
 }
 

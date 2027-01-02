@@ -1,5 +1,8 @@
 #pragma once
 
+#include "Packages/Engine/Resources/Mesh/MeshPose.h"
+#include <array>
+#include <memory>
 #include "Packages/Core/UObject.h"
 #include "Math/bbox.h"
 
@@ -216,12 +219,14 @@ public:
 	bool TakesStateFrame() const override { return true; }
 	using UObject::UObject;
 
-	UActor* Spawn(UClass* SpawnClass, std::optional<UActor*> SpawnOwner, std::optional<vec3> SpawnLocation, std::optional<Rotator> SpawnRotation, bool noCollisionFail = false, bool remoteOwned = false);
+	UActor* Spawn(UClass* SpawnClass, std::optional<UActor*> SpawnOwner, std::optional<vec3> SpawnLocation, std::optional<Rotator> SpawnRotation, bool noCollisionFail = false, bool remoteOwned = false, bool noInstigator = false);
 	// The original's DestroyActor(actor, bNetForce): netForce destroys an
 	// actor this side has no authority over, as a client's actor channel
 	// and a player's going do; every other call refuses one.
 	bool Destroy(bool netForce = false);
 	void InitBase();
+	// A decoration, item or pawn at rest with no base finds it below
+	void FindRestingBase();
 
 	void SetBase(UActor* newBase, bool sendBaseChangeEvent);
 	// Re-registers this actor into ActorBase()->BasedActors without firing Attach/BaseChange
@@ -231,6 +236,7 @@ public:
 	void RelinkBasedActor();
 	void SetOwner(UActor* newOwner);
 	virtual void InitActorZone();
+	virtual void EnterSpawnZone();
 	virtual void UpdateActorZone();
 	PointRegion FindRegion(const vec3& offset = vec3(0.0f));
 
@@ -331,7 +337,7 @@ public:
 	// Its two measures, for moves made otherwise: the delta to trace, and the
 	// traced hit's Fraction as the fraction of the delta to move.
 	static vec3 HeldOffDelta(const vec3& delta);
-	static float HeldOffFraction(const vec3& delta, float tracedFraction);
+	static float HeldOffFraction(const vec3& delta, float tracedFraction, vec3* moved = nullptr);
 	CollisionHit TryMoveSmooth(const vec3& delta);
 	bool Move(const vec3& delta);
 	bool MoveSmooth(const vec3& delta);
@@ -492,33 +498,17 @@ public:
 		} ProxyBox;
 	} BspInfo;
 
-	// Tweening animation state: where the tween began, as offsets into the
-	// vertices of the actor's Mesh, and as the sequence and frame it was at,
-	// for a draw with another mesh of the actor's (a held item's
-	// ThirdPersonMesh, VisibleMesh.cpp's TweenStart)
-	struct
-	{
-		int V0 = 0;
-		int V1 = 0;
-		float T = -1.0f;
-		UMesh* Mesh = nullptr; // compared alone, never read through
-		NameString Sequence;
-		float Frame = 0.0f;
-	} TweenFromAnimFrame;
-
-	// Tweening blend animation state (per slot)
-	struct
-	{
-		int V0 = 0;
-		int V1 = 0;
-		float T = -1.0f;
-	} TweenFromBlendAnimFrame[4];
+	// The pose its mesh was last drawn in and its four blend slots', from
+	// which a tween starts (VisibleMesh::PoseMesh); made with its first draw
+	std::unique_ptr<std::array<KeptPose, 5>> KeptPoses;
 
 	int LastDrawFrame = -1;
+	int LastListedFrame = -1; // the frame it was last listed to be drawn in (VisibleActor::List)
 
 	// Stasis, as the original's: whether the whole tick is skipped, and
 	// whether this actor carries Deus Ex's bTransient, a script property
 	// (its offset found once), so stasis destroys it.
+	double LevelSeconds(); // LightSystem::LevelSeconds
 	bool InStasis();
 
 	// Deus Ex: the start of the original's AActor::Tick -- in stasis nothing
@@ -556,8 +546,6 @@ public:
 	void AddChildActor(UActor* actor);
 	void RemoveChildActor(UActor* actor);
 
-	void SetTweenFromAnimFrame();
-	void SetTweenFromBlendAnimFrame(int slot);
 
 	UTexture* GetMultiskin(int index);
 

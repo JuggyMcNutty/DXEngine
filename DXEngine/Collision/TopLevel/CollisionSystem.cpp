@@ -1,5 +1,6 @@
 
 #include "Precomp.h"
+#include "Lockstep.h"
 #include "Collision/BottomLevel/TraceRayModel.h"
 #include "CollisionSystem.h"
 #include "Packages/Engine/Actors/UActor.h"
@@ -44,6 +45,19 @@ bool CollisionSystem::TraceAnyHit(vec3 from, vec3 to, UActor* tracingActor, bool
 CollisionHitList CollisionSystem::Trace(const vec3& from, const vec3& to, float height, float radius, bool traceActors, bool traceWorld, bool visibilityOnly)
 {
 	TraceTester trace(this);
+	if (Lockstep::On && Lockstep::Tracing())
+	{
+		CollisionHitList hits = trace.Trace(from, to, height, radius, traceActors, traceWorld, visibilityOnly);
+		std::string text;
+		char part[200];
+		for (const CollisionHit& hit : hits)
+		{
+			std::snprintf(part, sizeof(part), " [%s %.7f n %.9g,%.9g,%.9g]", hit.Actor ? hit.Actor->Name.ToString().c_str() : "LevelInfo0", hit.Fraction, hit.Normal.x, hit.Normal.y, hit.Normal.z);
+			text += part;
+		}
+		Lockstep::Note(Lockstep::Ticking, "trace %.6f,%.6f,%.6f to %.6f,%.6f,%.6f size %.3f,%.3f actors %d level %d:%s", from.x, from.y, from.z, to.x, to.y, to.z, radius, height, traceActors ? 1 : 0, traceWorld ? 1 : 0, text.c_str());
+		return hits;
+	}
 	return trace.Trace(from, to, height, radius, traceActors, traceWorld, visibilityOnly);
 }
 
@@ -193,6 +207,8 @@ void CollisionSystem::AddToCollision(UActor* actor)
 		actor->Collision.CellStart = start;
 		actor->Collision.CellEnd = end;
 		actor->Collision.Filed = ++FiledCount;
+		if (Lockstep::On)
+			Lockstep::Filed(actor);
 		for (int x = start.x; x < end.x; x++)
 		{
 			for (int y = start.y; y < end.y; y++)

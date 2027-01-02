@@ -51,6 +51,11 @@ void UActor::TickMovingBrush(float elapsed)
 	UMover* mover = UObject::TryCast<UMover>(this);
 	if (mover)
 	{
+		// The key is taken once, before the loop (Engine.dll 0x103de6e1): what
+		// is left of a tick in which InterpolateEnd sent the mover on to
+		// another key still moves it to the key it has reached, so it starts
+		// for the new one on the next tick, its PhysAlpha already begun
+		const int keyIndex = clamp((int)mover->KeyNum(), 0, 7);
 		float timeLeft = elapsed;
 		while (timeLeft > 0.0f)
 		{
@@ -60,25 +65,29 @@ void UActor::TickMovingBrush(float elapsed)
 			if (PhysRate() <= 0.0f)
 				break;
 
-			float physAlpha = PhysAlpha();
-			float physRate = PhysRate();
-
-			physAlpha += physRate * timeLeft;
-			if (physAlpha > 1.0f)
+			// The way done and the glide's share at the x87's precision, each
+			// kept as a float (Engine.dll 0x103de690)
+			auto R = X87::Round;
+			double alpha = R(R((double)timeLeft * PhysRate()) + PhysAlpha());
+			if (alpha > 1.0)
 			{
-				timeLeft = (physAlpha - 1.0f) / physRate;
-				physAlpha = 1.0f;
+				timeLeft = (float)R(R(R(alpha - 1.0) / R(alpha - PhysAlpha())) * timeLeft);
+				alpha = 1.0;
 			}
 			else
 			{
 				timeLeft = 0.0f;
 			}
+			float physAlpha = (float)alpha;
 
-			float t = physAlpha;
+			double share = alpha;
 			if (mover->MoverGlideType() == 1/*MV_GlideByTime*/)
-				t = smoothstep(0.0f, 1.0f, t);
+			{
+				double squared = R(alpha * alpha), cubed = R(alpha * squared);
+				share = R(R(squared * 3.0) - (cubed + cubed));
+			}
+			float t = (float)share;
 
-			int keyIndex = clamp((int)mover->KeyNum(), 0, 7);
 			vec3 oldpos = mover->OldPos();
 			vec3 basepos = mover->BasePos();
 			vec3 keypos = mover->KeyPos()[keyIndex];
@@ -89,7 +98,8 @@ void UActor::TickMovingBrush(float elapsed)
 			vec3 deltapos = basepos + keypos - oldpos;
 			vec3 targetPos = oldpos + deltapos * t;
 
-			Rotator targetRotation = oldrot + (baserot + keyrot - oldrot) * t;
+			Rotator turn = baserot + keyrot - oldrot;
+			Rotator targetRotation = oldrot + Rotator(X87::TimesFloat(turn.Pitch, t), X87::TimesFloat(turn.Yaw, t), X87::TimesFloat(turn.Roll, t));
 
 			// LogMessage("Moving brush: " + std::to_string(t) + " key=" + std::to_string(keyIndex) +" keypos=(" + std::to_string(keypos.x) + "," + std::to_string(keypos.y) + "," + std::to_string(keypos.z) + ")");
 
@@ -107,5 +117,5 @@ void UActor::TickMovingBrush(float elapsed)
 	}
 
 	if (elapsed > 0.0f)
-		Velocity() = (Location() - OldLocation()) / elapsed;
+		Velocity() = X87::Per(Location() - OldLocation(), elapsed);
 }

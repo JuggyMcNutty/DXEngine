@@ -25,11 +25,12 @@ public:
 	void DeusExPhysicsRotation(float deltaTime);
 
 	void InitActorZone() override;
+	void EnterSpawnZone() override;
 	void UpdateActorZone() override;
 
 	void MoveTo(const vec3& newDestination, float speed);
 	void MoveToward(UActor* newTarget, float speed);
-	void StrafeFacing(const vec3& newDestination, UActor* newTarget);
+	void StrafeFacing(const vec3& newDestination, UActor* newTarget, std::optional<float> desiredSpeed = {});
 	void StrafeTo(const vec3& newDestination, const vec3& newFocus, std::optional<float> desiredSpeed = {});
 	void TurnTo(const vec3& newFocus);
 	void TurnToward(UActor* newTarget);
@@ -38,6 +39,7 @@ public:
 	float GetSpeed();
 
 	bool TickRotateTo(const vec3& target);
+	void GlideTurning();
 	// Deus Ex's moves as the original's: APawn::moveToward, one tick toward
 	// a spot, whether it is reached; and the latent MoveTo's and
 	// MoveToward's polls, whether they are done.
@@ -73,6 +75,7 @@ public:
 	int DeusExFlyReachable(vec3 dest, float threshold, int reachFlags, UActor* goalActor);
 	int DeusExSwimReachable(vec3 dest, float threshold, int reachFlags, UActor* goalActor);
 	int DeusExWalkMove(vec3 delta, CollisionHit& hit, UActor* goalActor, float threshold, bool adjust);
+	int WalkMoveSteps(vec3 delta, CollisionHit& hit, UActor* goalActor, float threshold, bool adjust);
 	int DeusExFlyMove(vec3 delta, UActor* goalActor, float threshold, bool adjust);
 	int DeusExSwimMove(vec3 delta, UActor* goalActor, float threshold, bool adjust);
 	void ReachTestMove(const vec3& delta, CollisionHit& hit);

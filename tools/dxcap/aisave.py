@@ -186,8 +186,8 @@ def main():
             slots = [[pkg.float() for _ in range(4)] for _ in range(16)]
             cur = [pkg.float() for _ in range(4)]
             lit = sum(1 for s in slots if s[0] > 0 or s[1] > 0 or s[3] > 0)
-            print('sender %s: type %s actor %s dying %d next %s current %s, %d slots with a level'
-                  % (e['name'], etype, actor, dying, nxt, ' '.join('%g' % c for c in cur), lit))
+            print('sender %s: type %s actor %s dying %d next %s current %s, %d slots with a level: %s'
+                  % (e['name'], etype, actor, dying, nxt, ' '.join('%g' % c for c in cur), lit, ' '.join(str(i) for i, s in enumerate(slots) if max(s) > 0)))
         else:
             cb, scb = pkg.name(), pkg.name()
             invoke, state = pkg.int32(), pkg.byte()

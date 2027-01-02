@@ -61,8 +61,12 @@ inline float HorPlusWidening(float width, float height)
 }
 
 // The angle the view's frame takes.
+// The harness's lockstep keeps the original's view (Lockstep.h)
+inline bool HorPlusOff = false;
 inline float HorPlusFovAngle(float fovAngle, float width, float height)
 {
+	if (HorPlusOff)
+		return fovAngle;
 	return degrees(2.0f * std::atan(std::tan(radians(fovAngle) * 0.5f) * HorPlusWidening(width, height)));
 }
 

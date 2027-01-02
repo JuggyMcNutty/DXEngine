@@ -38,7 +38,7 @@ CollisionHitList OverlapTester::TestOverlap(const vec3& location, float height, 
 	if (testWorld)
 	{
 		OverlapAABBModel overlapmodel;
-		if (overlapmodel.TestOverlap(GetLevel()->Model, location, extents))
+		if (overlapmodel.TestOverlap(GetLevel()->Model, location, extents, nullptr, &GetLevel()->Collision.LineNodes()))
 			hits.push_back({ 0.0f, vec3(0.0f), nullptr, nullptr, nullptr });
 	}
 
@@ -179,7 +179,7 @@ Array<UActor*> OverlapTester::EncroachingActors(UActor* actor, const vec3& locat
 	ivec3 start, end;
 	CollisionSystem::BoxCells(lo, hi, start, end);
 
-	BrushPlanes planes(location, rotation, brushActor->MainScale().Scale, brushActor->PostScale().Scale, brushActor->PrePivot());
+	BrushPlanes planes(brushActor, location, rotation);
 	Array<UActor*> hits;
 
 	VisitActorsInBox(start, end, [&](UActor* testActor) {

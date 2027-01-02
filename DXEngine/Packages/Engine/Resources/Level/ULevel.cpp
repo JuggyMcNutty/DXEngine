@@ -1,5 +1,6 @@
 
 #include "Precomp.h"
+#include "Lockstep.h"
 #include "ULevel.h"
 #include "Packages/HX/HXGame.h"
 #include <functional>
@@ -83,6 +84,7 @@ void ULevel::Save(PackageStreamWriter* stream)
 
 void ULevel::Tick(float elapsed, bool gamePaused)
 {
+	Lockstep::BeginLevel(this, engine->Level == this);
 	// The tick counts its own jumps, as the original's (ULevel::Tick)
 	Frame::InitRunaway();
 
@@ -95,9 +97,14 @@ void ULevel::Tick(float elapsed, bool gamePaused)
 	// it, the level's clock taking the whole time: a long frame -- a load, a
 	// hitch -- moves nothing further. Its floor of 5 ms is not carried: above
 	// 200 frames a second it would run the game fast.
+	// Lockstep has it, to tick a slowed level as the original does.
 	elapsed = std::min(elapsed, 0.4f);
+	if (Lockstep::On)
+		elapsed = std::max(elapsed, 0.005f);
 
+	inTick = true;
 	TickDeusEx(elapsed, gamePaused);
+	inTick = false;
 
 	// Without a nulled slot the compacted list is the same list; the first
 	// dynamic actor moves down by the static slots emptied before it.
@@ -128,6 +135,7 @@ void ULevel::Tick(float elapsed, bool gamePaused)
 
 	// The original's last step of a level tick.
 	CleanupDestroyed(false);
+	Lockstep::EndLevel(this, engine->Level == this);
 }
 
 float ULevel::GatherTick(float elapsed)
@@ -203,7 +211,7 @@ void ULevel::TickDeusEx(float elapsed, bool gamePaused)
 			for (size_t i = FirstDynamicActor; i < Actors.size(); i++)
 			{
 				if (UActor* actor = Actors[i])
-					actor->DistanceFromPlayer() = length(actor->Location() - at);
+					actor->DistanceFromPlayer() = X87::Length(dvec3(actor->Location()) - dvec3(at));
 			}
 		}
 	}
@@ -245,14 +253,24 @@ void ULevel::TickDeusEx(float elapsed, bool gamePaused)
 
 // One actor's tick in Deus Ex's level tick: whether it counted as ticked (in
 // stasis too), not waiting for its owner. Its class's tick starts with
-// UActor::StartTick, which says how it went (TickStarted).
+// UActor::StartTick, which says how it went (TickStarted). One destroyed before
+// its turn in the second pass is ticked all the same, as the original's second
+// pass asks no bDeleteMe (0x103a56e9): an item a conversation spawned and
+// destroyed falls that tick, what it meets told by EncroachedBy. The list's
+// own pass finds no destroyed actor, its slot None.
 bool ULevel::TickActorDeusEx(float elapsed, UActor* actor)
 {
-	if (actor->bDeleteMe())
-		return false;
-
 	lastStart = TickStart::Ticked;
-	actor->Tick(elapsed);
+	if (Lockstep::On)
+	{
+		unsigned int kept = Lockstep::BeginActor(actor);
+		actor->Tick(elapsed);
+		Lockstep::EndActor(actor, kept);
+	}
+	else
+	{
+		actor->Tick(elapsed);
+	}
 	if (lastStart == TickStart::Waiting)
 		return false;
 	// The life span runs out in the actor's own tick (UActor::Tick)
@@ -263,6 +281,14 @@ void ULevel::TickStarted(UActor* actor, TickStart start)
 {
 	lastStart = start;
 	if (start == TickStart::Waiting)
+		ownerWait.push_back(actor);
+}
+
+// An actor spawned in the level's tick joins those the second pass ticks if the
+// list's own has not, as the original's SpawnActor adds it (0x10394f60)
+void ULevel::SpawnedInTick(UActor* actor)
+{
+	if (inTick)
 		ownerWait.push_back(actor);
 }
 
@@ -416,7 +442,9 @@ void ULevel::CleanupDestroyed(bool force)
 		// The original deletes it here; DXEngine frees it at the next
 		// collection, which makes every other reference to it None (a
 		// window's, a conversation's): one deleted now would leave those
-		// pointing at freed memory.
+		// pointing at freed memory. Its name is free from here, as the
+		// original's: the next of its class may bear it.
+		actor->ReleaseName();
 		actor->Flags |= ObjectFlags::EliminateObject;
 		engine->GarbageDestroyedBacklog++;
 	}

@@ -159,6 +159,9 @@ public:
 	// from the TimeSeconds a level begins with (a new map's 0, a save's). A
 	// blink's count is taken from it too.
 	void AdvanceLevelTime(float& timeSeconds, float elapsed);
+	// The level's time as it is kept, a double (the original's ULevel+0xDC),
+	// where TimeSeconds is its float: what the engine measures a wait by
+	double LevelSeconds(float timeSeconds) const { return LevelTimeStarted ? LevelTime : timeSeconds; }
 	double LevelTime = 0.0;
 	bool LevelTimeStarted = false;
 

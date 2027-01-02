@@ -1,5 +1,6 @@
 
 #include "Precomp.h"
+#include "Utils/Random.h"
 #include "UActor.h"
 #include "Packages/Core/UClass.h"
 #include "Packages/Core/Properties/UBoolProperty.h"
@@ -20,7 +21,7 @@
 #include "VM/ScriptCall.h"
 #include "VM/Frame.h"
 
-UActor* UActor::Spawn(UClass* SpawnClass, std::optional<UActor*> SpawnOwner, std::optional<vec3> SpawnLocation, std::optional<Rotator> SpawnRotation, bool noCollisionFail, bool remoteOwned)
+UActor* UActor::Spawn(UClass* SpawnClass, std::optional<UActor*> SpawnOwner, std::optional<vec3> SpawnLocation, std::optional<Rotator> SpawnRotation, bool noCollisionFail, bool remoteOwned, bool noInstigator)
 {
 	if (!SpawnClass || SpawnClass->ClsFlags & ClassFlags::Abstract)
 	{
@@ -85,7 +86,7 @@ UActor* UActor::Spawn(UClass* SpawnClass, std::optional<UActor*> SpawnOwner, std
 	// original's: the level's pass reaches it at the list's end and ticks it
 	// the same frame.
 	actor->bTicked() = !XLevel()->TickMark();
-	actor->Instigator() = Instigator();
+	actor->Instigator() = noInstigator ? nullptr : Instigator();
 	actor->Brush() = nullptr;
 	actor->Location() = location;
 	actor->OldLocation() = location;
@@ -110,7 +111,9 @@ UActor* UActor::Spawn(UClass* SpawnClass, std::optional<UActor*> SpawnOwner, std
 			return nullptr;
 		}
 
-		actor->InitActorZone();
+		// Its zone, entered from the level's own with that zone's events, as
+		// the original's SpawnActor sets it (0x1039556c)
+		actor->EnterSpawnZone();
 
 		// Never drawn: -10, whatever the level's time, as the original's
 		// SpawnActor sets it here, after BeginPlay and before PostBeginPlay
@@ -127,9 +130,11 @@ UActor* UActor::Spawn(UClass* SpawnClass, std::optional<UActor*> SpawnOwner, std
 			return nullptr;
 		}
 		CallEvent(actor, EventName::SetInitialState);
+		// Its base found before PostPostBeginPlay, as the original's SpawnActor
+		// finds it (0x1039569c)
+		actor->FindRestingBase();
 		CallEvent(actor, "PostPostBeginPlay");
-
-		actor->InitBase();
+		XLevel()->SpawnedInTick(actor);
 
 		static bool spawnNotificationLocked = false;
 		if (!spawnNotificationLocked)
@@ -196,7 +201,10 @@ bool UActor::Destroy(bool netForce)
 		}
 	}
 
-	if (StateFrame && StateFrame->Func)
+	// Sent in no state too: the original's actor has a state frame, its class
+	// its state, from before its spawn's events, so one gone before its first
+	// state ends that (InitExecution, Core.dll 0x10150750)
+	if ((StateFrame && StateFrame->Func) || TakesStateFrame())
 	{
 		CallEvent(this, EventName::EndState);
 		if (bDeleteMe())
@@ -319,20 +327,27 @@ bool UActor::Destroy(bool netForce)
 // x(1 - a)/a up to a, and (1 - a) + (x - a)a/(1 - a) above.
 Rotator UActor::RandomBiasedRotation(int centralYaw, float yawDistribution, int centralPitch, float pitchDistribution)
 {
-	auto biasedOffset = [](float distribution, int range) -> int
+	// One draw an axis: twice it less one, its size the fraction and its sign
+	// the side, 32,767 (16,383) one way and 32,768 (16,384) the other
+	auto biasedOffset = [](float distribution, double range) -> int
 	{
-		float d = std::clamp(distribution, 0.0f, 1.0f);
-		float a = (1.0f + d) * 0.5f;
-		float x = (float)std::rand() / (float)RAND_MAX;
-		float fraction;
-		if (x <= a)
-			fraction = x * (1.0f - a) / a;
-		else
-			fraction = (1.0f - a) + (x - a) * a / (1.0f - a);
-		float sign = (std::rand() & 1) ? 1.0f : -1.0f;
-		return (int)(sign * fraction * (float)range);
+		double d = std::clamp(distribution, 0.0f, 1.0f);
+		float a = (float)((d + 1.0) * 0.5);
+		double drawn = FRand();
+		drawn = drawn + drawn - 1.0;
+		double x = std::abs(drawn);
+		double over = 1.0 - a;
+		double fraction = x <= a ? over * x / a : (x - a) * a / over + over;
+		return (int)(fraction * ((float)drawn >= 0.0f ? range - 1.0 : -range));
 	};
-	return Rotator(centralPitch + biasedOffset(pitchDistribution, 16384), centralYaw + biasedOffset(yawDistribution, 32768), 0);
+	int yaw = biasedOffset(yawDistribution, 32768.0);
+	int pitch = biasedOffset(pitchDistribution, 16384.0);
+	return Rotator(centralPitch + pitch, centralYaw + yaw, 0);
+}
+
+double UActor::LevelSeconds()
+{
+	return XLevel()->Light.LevelSeconds(Level()->TimeSeconds());
 }
 
 bool UActor::InStasis()
@@ -345,12 +360,13 @@ bool UActor::InStasis()
 		return false;
 	if (!bForceStasis() && Physics() != PHYS_None && Physics() != PHYS_Rotating)
 		return false;
-	float now = Level()->TimeSeconds();
-	if (now - LastRenderTime() < 5.0f)
+	// By the level's time as a double (0x1036bfe9, 0x1036c030)
+	double now = LevelSeconds();
+	if (!(now - LastRenderTime() > 5.0)) // five to the tick is not yet over
 		return false;
 	auto& zones = XLevel()->Model->Zones;
 	int zone = Region().ZoneNumber;
-	bool zoneDrawn = zone >= 0 && (size_t)zone < zones.size() && now - zones[zone].LastRenderTime < 5.0f;
+	bool zoneDrawn = zone >= 0 && (size_t)zone < zones.size() && !(now - zones[zone].LastRenderTime > 5.0);
 	return !zoneDrawn || DistanceFromPlayer() > 1200.0f;
 }
 
@@ -545,11 +561,14 @@ void UActor::Tick(float elapsed)
 	// then physics.
 	if (TimerRate() > 0.0f)
 	{
-		TimerCounter() += elapsed;
-		if (TimerCounter() >= TimerRate())
+		// The sum as the x87 holds it is what is tested and divided, not the
+		// float kept of it (0x103a26ab): one a hair under the rate waits a tick
+		double counted = (double)TimerCounter() + elapsed;
+		TimerCounter() = (float)counted;
+		if (!(counted < TimerRate()))
 		{
-			int periods = (int)(TimerCounter() / TimerRate());
-			TimerCounter() -= periods * TimerRate();
+			int periods = (int)(counted / TimerRate());
+			TimerCounter() = (float)(counted - (double)periods * TimerRate());
 			if (periods != 0 && !bTimerLoop())
 				TimerRate() = 0.0f;
 			CallEvent(this, EventName::Timer);
@@ -576,9 +595,11 @@ void UActor::Tick(float elapsed)
 		}
 	}
 
-	if (bDeleteMe())
-		return;
-
+	// An actor destroyed in its own tick (its state's code, its timer) ticks on
+	// to the end, as the original's: one still walking looks for its floor,
+	// which is sent SupportActor. Events to it are not taken (TakenEvent), its
+	// zone not set (UpdateActorZone), a fall ends (0x103d1ca2), and a
+	// projectile hits nothing (0x103d48de).
 	// An autonomous proxy -- on a client its own player's pawn -- has its
 	// physics in its own moves (AutonomousPhysics), not here (0x103a2763).
 	if (Role() != ROLE_AutonomousProxy && !clientsPawn)
@@ -609,7 +630,8 @@ void UActor::Tick(float elapsed)
 // (dx-reverse-info/engine-dll.md, moving).
 bool UActor::Move(const vec3& delta)
 {
-	return TryMoveHeldOff(delta).Fraction > 0.0f;
+	CollisionHit hit = TryMoveHeldOff(delta);
+	return hit.Fraction > 0.0f && !hit.Refused;
 }
 
 // The script's MoveSmooth (AActor::execMoveSmooth, Engine.dll 0x103c8e10):
@@ -618,7 +640,8 @@ bool UActor::Move(const vec3& delta)
 bool UActor::MoveSmooth(const vec3& delta)
 {
 	bJustTeleported() = false;
-	return TryMoveSmooth(delta).Fraction > 0.0f;
+	CollisionHit hit = TryMoveSmooth(delta);
+	return hit.Fraction > 0.0f && !hit.Refused;
 }
 
 void UActor::MakeNoise(float loudness)
@@ -628,38 +651,41 @@ void UActor::MakeNoise(float loudness)
 	if (!noisePawn || Level()->NetMode() == NM_Client)
 		return;
 
-	float currentTime = Level()->TimeSeconds();
+	double currentTime = LevelSeconds();
 	vec3 delta1 = noisePawn->noise1spot() - Location();
 	vec3 delta2 = noisePawn->noise2spot() - Location();
-	if ((noisePawn->noise1time() > currentTime - 0.2f && dot(delta1, delta1) < 2500.0f && noisePawn->noise1loudness() >= 0.9f * loudness) ||
-		(noisePawn->noise2time() > currentTime - 0.2f && dot(delta2, delta2) < 2500.0f && noisePawn->noise2loudness() >= 0.9f * loudness))
+	if ((noisePawn->noise1time() > currentTime - 0.2 && dot(delta1, delta1) < 2500.0f && noisePawn->noise1loudness() >= 0.9f * loudness) ||
+		(noisePawn->noise2time() > currentTime - 0.2 && dot(delta2, delta2) < 2500.0f && noisePawn->noise2loudness() >= 0.9f * loudness))
 	{
 		return;
 	}
 
-	if (noisePawn->noise1time() < currentTime - 0.18f)
+	if (noisePawn->noise1time() < currentTime - 0.18)
 	{
-		noisePawn->noise1time() = currentTime;
+		noisePawn->noise1time() = (float)currentTime;
 		noisePawn->noise1spot() = Location();
 		noisePawn->noise1loudness() = loudness;
 	}
-	else if (noisePawn->noise2time() < currentTime - 0.18f)
+	else if (noisePawn->noise2time() < currentTime - 0.18)
 	{
-		noisePawn->noise2time() = currentTime;
+		noisePawn->noise2time() = (float)currentTime;
 		noisePawn->noise2spot() = Location();
 		noisePawn->noise2loudness() = loudness;
 	}
-	else if (dot(delta1, delta1) < 2500.0f)
+	// Both slots new: the first's again where it was made and no louder,
+	// else the first where the second's is no louder -- the first, not the
+	// second, as the original's CheckNoiseHearing has it (0x103bfd64)
+	else if (dot(delta1, delta1) < 2500.0f && noisePawn->noise1loudness() <= loudness)
 	{
-		noisePawn->noise1time() = currentTime;
+		noisePawn->noise1time() = (float)currentTime;
 		noisePawn->noise1spot() = Location();
 		noisePawn->noise1loudness() = loudness;
 	}
 	else if (noisePawn->noise2loudness() <= loudness)
 	{
-		noisePawn->noise2time() = currentTime;
-		noisePawn->noise2spot() = Location();
-		noisePawn->noise2loudness() = loudness;
+		noisePawn->noise1time() = (float)currentTime;
+		noisePawn->noise1spot() = Location();
+		noisePawn->noise1loudness() = loudness;
 	}
 
 	// The pawns' hearing, timed for STAT GLOBAL's See, as the original's
@@ -667,7 +693,7 @@ void UActor::MakeNoise(float loudness)
 	StatClock clock(XLevel()->Stats.See);
 	for (UPawn* pawn = Level()->PawnList(); pawn != nullptr; pawn = pawn->nextPawn())
 	{
-		if (pawn != noisePawn && pawn->CanHearNoise(this, loudness))
+		if (pawn != noisePawn && pawn->IsEventEnabled(EventName::HearNoise) && pawn->CanHearNoise(this, loudness))
 		{
 			CallEvent(pawn, EventName::HearNoise, { ExpressionValue::FloatValue(loudness), ExpressionValue::ObjectValue(this) });
 		}
@@ -741,9 +767,11 @@ void UActor::CheckHearSound(UPawn* hearer, int id, USound* sound, vec3 parameter
 		if (player->ViewTarget())
 			listener = player->ViewTarget();
 	}
-	vec3 d = listener->Location() - Location();
-	float distSq = dot(d, d);
-	float range = radiusSq * (1.0f / 1.3f);
+	double dx = (double)listener->Location().x - Location().x;
+	double dy = (double)listener->Location().y - Location().y;
+	double dz = (double)listener->Location().z - Location().z;
+	float distSq = (float)(dy * dy + dz * dz + dx * dx);
+	double range = (float)((double)radiusSq * (1.0f / 1.3f));
 	if (!(distSq < range))
 		return;
 

@@ -107,6 +107,8 @@ public:
 	// PowerVR's), and the Air X's Adreno, which does, draws a fifth more
 	// frames by them
 	bool LightPagesAsBytes() const override { return IsGLES; }
+	// Whether the context is OpenGL ES (the upload manager's page images)
+	bool IsES() const { return IsGLES; }
 	void UpdateTextureRect(TextureInfo& Info, int U, int V, int UL, int VL) override;
 
 

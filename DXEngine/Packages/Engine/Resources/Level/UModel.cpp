@@ -607,6 +607,18 @@ namespace
 		while (true)
 		{
 			T side = ((T)point.z * (T)node->PlaneZ + (T)point.y * (T)node->PlaneY) + (T)point.x * (T)node->PlaneX - (T)node->PlaneW;
+			// In the tick the original's x87 holds the sum to 64 bits, and a
+			// place on a plane, a mover's or a foot on a floor, falls to the
+			// side its last bits say: a double's again so, where it is near
+			// enough to 0 for them to
+			if constexpr (std::is_same_v<T, double>)
+			{
+				if (std::abs(side) < 1.0e-6)
+				{
+					using L = long double;
+					side = (double)(((L)point.z * (L)node->PlaneZ + (L)point.y * (L)node->PlaneY) + (L)point.x * (L)node->PlaneX - (L)node->PlaneW);
+				}
+			}
 			bool front = !X87::Under(side, 0.0);
 			int child = front ? node->Front : node->Back;
 			if (child < 0)

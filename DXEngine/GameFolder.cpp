@@ -119,6 +119,7 @@ GameLaunchInfo GameFolderSelection::GetLaunchInfo(int selectedGame)
 	}
 	info.dedicatedServer = commandline->HasArg("", "--server") || info.dedicatedServer;
 	info.lanPlay = commandline->HasArg("", "--lanplay") || info.lanPlay;
+	info.lockstepPath = commandline->GetArg("", "--lockstep", info.lockstepPath);
 	info.timelinePath = commandline->GetArg("", "--timeline", info.timelinePath);
 
 	// The original's command line, when the launcher gave one: its start

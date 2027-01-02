@@ -7,6 +7,7 @@ class NConversation
 public:
 	static void RegisterFunctions();
 
+	static void BindConversations(UObject* Self, UObject* bindActor);
 	static void BindActorEvents(UObject* Self, UObject* actorToBind);
 	static void BindEvents(UObject* Self, UObject*& conBoundActors, UObject* invokeActor);
 	static void ClearBindEvents(UObject* Self);

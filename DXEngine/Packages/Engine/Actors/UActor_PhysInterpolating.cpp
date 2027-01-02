@@ -27,10 +27,11 @@
 // and the actor get InterpolateEnd, and the Target steps on past the points
 // with bSkipNextPath; running backwards the actor gets InterpolateEnd(None)
 // as well. The tick's velocity is the move over the tick.
-static float Splerp(float t)
+// Its sum in doubles, kept as a float, as the original's
+static float Splerp(double t)
 {
-	float s = t * t;
-	return s * s * (1.0f / 16.0f) - s * 0.5f + 1.0f;
+	double s = t * t;
+	return (float)(s * s * 0.0625 - s * 0.5 + 1.0);
 }
 
 static Rotator Scaled(const Rotator& r, float w)
@@ -52,23 +53,29 @@ void UActor::TickInterpolating(float elapsed)
 		float rateModifier = 1.0f;
 		if (target && next)
 		{
-			rateModifier = (1.0f - alpha) * target->RateModifier() + next->RateModifier() * alpha;
-			Level()->TimeDilation() = (1.0f - alpha) * target->GameSpeedModifier() + next->GameSpeedModifier() * alpha;
+			// Each blend unstored until it is whole (0x103dd937-0x103ddaf9)
+			auto R = X87::Round;
+			double rest = R(1.0 - alpha);
+			auto blend = [&](double from, double to) { return R(R(rest * from) + R(to * alpha)); };
+			rateModifier = (float)blend(target->RateModifier(), next->RateModifier());
+			Level()->TimeDilation() = (float)blend(target->GameSpeedModifier(), next->GameSpeedModifier());
 			if (player)
 			{
-				float scale = (1.0f - alpha) * target->ScreenFlashScale() + next->ScreenFlashScale() * alpha;
+				float scale = (float)blend(target->ScreenFlashScale(), next->ScreenFlashScale());
 				player->DesiredFlashScale() = scale;
 				player->FlashScale() = vec3(scale);
-				vec3 fog = target->ScreenFlashFog() * (1.0f - alpha) + next->ScreenFlashFog() * alpha;
+				vec3 from = target->ScreenFlashFog();
+				vec3 fog = vec3((float)R(rest * from.x), (float)R(rest * from.y), (float)R(rest * from.z)) + next->ScreenFlashFog() * alpha;
 				player->FlashFog() = fog;
 				player->DesiredFlashFog() = fog;
-				player->FovAngle() = ((1.0f - alpha) * target->FovModifier() + next->FovModifier() * alpha) * Class->GetDefaultObject<UPlayerPawn>()->FovAngle();
+				player->FovAngle() = (float)R(blend(target->FovModifier(), next->FovModifier()) * Class->GetDefaultObject<UPlayerPawn>()->FovAngle());
 			}
 		}
 
-		float newAlpha = alpha + rateModifier * PhysRate() * timeLeft;
-		float a = clamp(newAlpha, 0.0f, 1.0f);
-		PhysAlpha() = a;
+		double reach = (double)rateModifier * PhysRate() * timeLeft + alpha;
+		float newAlpha = (float)reach;
+		double a = newAlpha >= 1.0f ? 1.0 : reach < 0.0 ? 0.0 : (double)newAlpha;
+		PhysAlpha() = (float)a;
 
 		if (target && next)
 		{
@@ -78,20 +85,23 @@ void UActor::TickInterpolating(float elapsed)
 			UInterpolationPoint* nextnext = next->Next();
 			if (prev && nextnext)
 			{
-				float w0 = Splerp(a + 1.0f), w1 = Splerp(a), w2 = Splerp(a - 1.0f), w3 = Splerp(a - 2.0f);
-				float rw = 1.0f / (w0 + w1 + w2 + w3);
-				location = (prev->Location() * w0 + target->Location() * w1 + next->Location() * w2 + nextnext->Location() * w3) * rw;
+				float w0 = Splerp(a + 1.0), w1 = Splerp(a), w2 = Splerp(a - 1.0), w3 = Splerp(a - 2.0);
+				float rw = (float)(1.0 / ((double)w3 + w2 + w1 + w0));
+				// Three of the four summed first, Z's sum in doubles, then the
+				// last and the weights', each a float (physPathing, Engine.dll
+				// 0x103dd8a0)
+				vec3 location3 = prev->Location() * w0 + target->Location() * w1 + next->Location() * w2;
+				location3.z = (float)((double)w1 * target->Location().z + (double)w0 * prev->Location().z + (double)w2 * next->Location().z);
+				location = (location3 + nextnext->Location() * w3) * rw;
 				Rotator sum = Scaled(prev->Rotation(), w0) + Scaled(target->Rotation(), w1) + Scaled(next->Rotation(), w2) + Scaled(nextnext->Rotation(), w3);
 				rotation = Scaled(sum, rw);
 			}
 			else
 			{
-				location = next->Location() * a + target->Location() * (1.0f - a);
-				rotation = Scaled(next->Rotation(), a) + Scaled(target->Rotation(), 1.0f - a);
+				location = next->Location() * (float)a + target->Location() * (float)(1.0 - a);
+				rotation = Scaled(next->Rotation(), (float)a) + Scaled(target->Rotation(), (float)(1.0 - a));
 			}
 			TryMoveHeldOff(location - Location());
-			if (bDeleteMe())
-				return;
 			SetRotation(rotation);
 			if (UPawn* pawn = UObject::TryCast<UPawn>(this))
 				pawn->ViewRotation() = Rotation();
@@ -100,7 +110,7 @@ void UActor::TickInterpolating(float elapsed)
 		if (PhysRate() > 0.0f && newAlpha > 1.0f)
 		{
 			PhysAlpha() = 0.0f;
-			timeLeft = (newAlpha - 1.0f) / (newAlpha - alpha) * timeLeft;
+			timeLeft = (float)X87::Round(X87::Round(X87::Round(newAlpha - 1.0) / X87::Round((double)newAlpha - alpha)) * timeLeft);
 			if (UActor* reached = Target())
 			{
 				CallEvent(reached, EventName::InterpolateEnd, { ExpressionValue::ObjectValue(this) });
@@ -117,7 +127,7 @@ void UActor::TickInterpolating(float elapsed)
 		else if (PhysRate() < 0.0f && newAlpha < 0.0f)
 		{
 			PhysAlpha() = 1.0f;
-			timeLeft = -newAlpha / (alpha - newAlpha) * timeLeft;
+			timeLeft = (float)X87::Round(X87::Round(-(double)newAlpha / X87::Round((double)alpha - newAlpha)) * timeLeft);
 			if (UActor* reached = Target())
 			{
 				CallEvent(reached, EventName::InterpolateEnd, { ExpressionValue::ObjectValue(this) });
@@ -134,10 +144,8 @@ void UActor::TickInterpolating(float elapsed)
 		}
 		else
 			timeLeft = 0.0f;
-		if (bDeleteMe())
-			return;
 	}
 
 	if (elapsed > 0.0f)
-		Velocity() = (Location() - OldLocation()) / elapsed;
+		Velocity() = X87::Per(Location() - OldLocation(), elapsed);
 }

@@ -247,6 +247,14 @@ public:
 		musicThreadData.currentOrder.store(-1);
 	}
 
+	void SetStreams(std::vector<std::shared_ptr<AudioStream>> streams) override
+	{
+		std::unique_lock lock(musicThreadData.mutex);
+		musicThreadData.streams.swap(streams);
+		// Those dropped let go of here, past the lock
+		lock.unlock();
+	}
+
 	int GetMusicOrder() override
 	{
 		return musicThreadData.currentOrder.load();
@@ -418,6 +426,7 @@ public:
 		int generation = musicThreadData.generation;
 		float volume = musicThreadData.volume;
 		musicThreadData.jumpOrder = -1;
+		mixStreams = musicThreadData.streams;
 		lock.unlock();
 
 		if (currentMusic)
@@ -459,6 +468,10 @@ public:
 				musicThreadData.failure = e.what();
 			}
 		}
+
+		for (const auto& stream : mixStreams)
+			stream->Mix(block, frames, frequency, stereo);
+		mixStreams.clear();
 
 		for (int i = 0; i < frames * 2; i++)
 			block[i] = std::clamp(block[i], -1.0f, 32767.0f / 32768.0f);
@@ -817,6 +830,7 @@ public:
 		std::atomic<int> currentOrder{ -1 };    // the order playing: a jump's count at once, else the music thread's
 		int generation = 0;                     // counts the songs set, so the thread's order is its own song's
 		float volume = 0.0f;                    // the music's gain, for the mix thread to play it at
+		std::vector<std::shared_ptr<AudioStream>> streams;  // a mod's own music's
 		std::string failure;                    // why the song stopped, for the main thread to log
 		std::vector<std::string> deviceNotes;   // what became of the output, for it to log
 	} musicThreadData;
@@ -824,6 +838,7 @@ public:
 	// The mix thread's song, and its place between a source's frames
 	std::unique_ptr<AudioSource> currentMusic;
 	std::vector<float> musicBlock;
+	std::vector<std::shared_ptr<AudioStream>> mixStreams;
 	std::vector<float> musicFrame;          // one frame of a source read between its frames
 	double musicPlace = 2.0;
 	float musicLast[2] = {}, musicNext[2] = {};
@@ -908,6 +923,7 @@ public:
 	int GetMusicOrder() override { return -1; }
 	bool SetMusicOrder(int order, float volume, bool atOnce = false) override { return true; }
 	void SetReverb(const ReverbSettings* settings) override {}
+	void SetStreams(std::vector<std::shared_ptr<AudioStream>> streams) override {}
 	void Update() override {}
 
 private:

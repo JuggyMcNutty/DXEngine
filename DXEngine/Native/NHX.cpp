@@ -10,6 +10,7 @@
 #include "Package/PackageManager.h"
 #include "Packages/HX/UHX.h"
 #include "Packages/HX/HXGame.h"
+#include "Packages/TNM/UTNM.h"
 #include "Packages/Core/UClass.h"
 #include "Packages/Core/UFunction.h"
 #include "Packages/Core/Properties/UProperty.h"
@@ -149,17 +150,99 @@ static CollisionHitList HXMultiLineCheck(ULevel* level, ULevelInfo* levelInfo, c
 	return result;
 }
 
+// The node of the plane the hit was on whose polygon holds the place, from the
+// node met down its chain of coplanar ones; null for none. HX's
+// UHXModel::FindNode (HX.dll 0x100527a0) and RF.dll's (0x10003610): each edge's
+// side of the place not the other than the edge's before, a place on an edge's
+// line on either. The Nameless Mod's (TNMFU.dll 0x100032d0) keeps the first
+// side found, a place within 1e-8 of an edge's line on either, and wants one.
+static const BspNode* PolygonAt(ULevel* level, const CollisionHit& hit)
+{
+	UModel* model = level->Model;
+	const Array<BspNode>& nodes = level->Collision.LineNodes();
+	// A box's hit names the level's own node, a line's the walked list's
+	auto indexIn = [&](const Array<BspNode>& list) { return !list.empty() && hit.Node >= list.data() && hit.Node < list.data() + list.size() ? (int)(hit.Node - list.data()) : -1; };
+	int index = indexIn(nodes);
+	if (index < 0)
+		index = indexIn(model->Nodes);
+
+	Array<vec3> corners;
+	for (; index >= 0 && (size_t)index < nodes.size(); index = nodes[index].Plane)
+	{
+		const BspNode& node = nodes[index];
+		if (node.Surf < 0 || node.NumVertices == 0)
+			continue;
+		corners.clear();
+		if ((size_t)index < model->Nodes.size())
+		{
+			const BspVert* v = &model->Vertices[model->Nodes[index].VertPool];
+			for (int i = 0; i < node.NumVertices; i++)
+				corners.push_back(model->Points[v[i].Vertex]);
+		}
+		else
+		{
+			// A mover's polygon the tracker filed, its corners in its brush's
+			// own space
+			UMover* mover = UObject::TryCast<UMover>(level->Collision.LineSurface(node.Surf).BrushActor);
+			if (!mover)
+				continue;
+			mat4 toWorld = mover->BrushToWorld();
+			const vec3* local = level->Collision.FiledCorners(index);
+			for (int i = 0; i < node.NumVertices; i++)
+				corners.push_back((toWorld * vec4(local[i], 1.0f)).xyz());
+		}
+
+		dvec3 normal(node.PlaneX, node.PlaneY, node.PlaneZ);
+		const bool margin = TNMHooks::Get().TraceTexture;
+		int side = 0;
+		float before = 0.0f;
+		bool inside = true;
+		auto R = X87::Round;
+		for (size_t i = 0; i < corners.size() && inside; i++)
+		{
+			// The sums in the DLLs' order: the edge's X and Y and its cross
+			// with the normal's X and Y stored as floats, the rest the x87's
+			const vec3& corner = corners[i];
+			const vec3& next = corners[(i + 1) % corners.size()];
+			double ex = (float)((double)next.x - corner.x), ey = (float)((double)next.y - corner.y), ez = R((double)next.z - corner.z);
+			double ax = (float)R(R(ey * normal.z) - R(ez * normal.y));
+			double ay = (float)R(R(ez * normal.x) - R(ex * normal.z));
+			double az = R(R(ex * normal.y) - R(ey * normal.x));
+			double at = R(R(R(corner.z * az) + R(corner.y * ay)) + R(corner.x * ax));
+			double d = R(R(R(R(hit.Location.z * az) + R(hit.Location.y * ay)) + R(hit.Location.x * ax)) - at);
+			if (!margin)
+			{
+				if (X87::Under(R(d * before), 0.0))
+					inside = false;
+				before = (float)d;
+				continue;
+			}
+			d = (float)d;
+			if (side * d < -1e-8)
+				inside = false;
+			else if (side == 0 && std::abs(d) > 1e-8)
+				side = d > 0.0 ? 1 : -1;
+		}
+		if (inside && (!margin || side != 0))
+			return &node;
+	}
+	return nullptr;
+}
+
 // UHXLevel::FindTexture (HX.dll 0x100529a0): a level's hit gives the surface
 // of the polygon the line crossed, a mover's the surface of its brush's node
 // it crossed; anything else no texture and flags 0
-static UTexture* HXFindTexture(ULevel* level, ULevelInfo* levelInfo, const CollisionHit& hit, int& flags)
+UTexture* HXFindTexture(ULevel* level, ULevelInfo* levelInfo, const CollisionHit& hit, int& flags)
 {
 	flags = 0;
 	if (!hit.Node || hit.Node->Surf < 0)
 		return nullptr;
 	if (levelInfo && hit.Actor == levelInfo)
 	{
-		const BspSurface& surface = level->Collision.LineSurface(hit.Node->Surf);
+		const BspNode* node = PolygonAt(level, hit);
+		if (!node)
+			return nullptr;
+		const BspSurface& surface = level->Collision.LineSurface(node->Surf);
 		flags = (int)surface.PolyFlags;
 		return surface.Material;
 	}
@@ -176,9 +259,12 @@ static UTexture* HXFindTexture(ULevel* level, ULevelInfo* levelInfo, const Colli
 
 // The texture's group: its outer's name when it is in a group, None when it
 // is in its package alone, where the game's names the package
-static NameString HXTextureGroup(UTexture* texture)
+NameString HXTextureGroup(UTexture* texture)
 {
-	return texture && texture->Outer() ? texture->Outer()->Name : NameString();
+	// A texture's outer in its package alone is the package's own object,
+	// which has no outer
+	UObject* outer = texture ? texture->Outer() : nullptr;
+	return outer && outer->Outer() ? outer->Name : NameString();
 }
 
 class HXTraceTexturesIterator : public Iterator

@@ -1,5 +1,7 @@
 #include "Precomp.h"
 #include "NConversation.h"
+#include "Packages/ConSys/UConversationList.h"
+#include "Packages/Engine/Actors/UActor.h"
 #include "VM/NativeFunc.h"
 #include "Packages/ConSys/UConversation.h"
 
@@ -12,6 +14,15 @@ void NConversation::RegisterFunctions()
 	RegisterVMNativeFunc_3("Conversation", "CreateFlagRef", &NConversation::CreateFlagRef, 2050);
 	RegisterVMNativeFunc_2("Conversation", "GetSpeechAudio", &NConversation::GetSpeechAudio, 2055);
 	RegisterVMNativeFunc_2("Conversation", "GetSpeechLength", &NConversation::GetSpeechLength, 2056);
+	// The rebuilt ConSys.dll's own, Revision's and The Nameless Mod's
+	RegisterVMNativeFunc_1("ConversationList", "BindConversations", &NConversation::BindConversations, 2063);
+}
+
+void NConversation::BindConversations(UObject* Self, UObject* bindActor)
+{
+	// The original faults on None
+	if (UActor* actor = UObject::TryCast<UActor>(bindActor))
+		actor->BindConversations(UObject::Cast<UConversationList>(Self));
 }
 
 void NConversation::BindActorEvents(UObject* Self, UObject* actorToBind)

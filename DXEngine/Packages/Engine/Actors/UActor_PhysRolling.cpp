@@ -40,7 +40,7 @@ void UActor::TickRolling(float deltaTime, int iterations)
 	// (0x103d4dd5), a move of nothing leaving it as it was.
 	CollisionHit hit;
 	hit.Fraction = 1.0f;
-	auto move = [&](const vec3& delta) { TryMoveHeldOff(delta, hit); return !bDeleteMe(); };
+	auto move = [&](const vec3& delta) { TryMoveHeldOff(delta, hit); };
 
 	float remaining = deltaTime;
 	int bounces = 0;
@@ -57,8 +57,7 @@ void UActor::TickRolling(float deltaTime, int iterations)
 		// (X87::NearlyZero3; 0x103d4e90-0x103d4f20), is not moved
 		if (!X87::NearlyZero3(delta))
 		{
-			if (!move(delta))
-				return;
+			move(delta);
 			if (hit.Fraction < 1.0f)
 			{
 				FireHitWall(hit);
@@ -72,36 +71,31 @@ void UActor::TickRolling(float deltaTime, int iterations)
 				{
 					vec3 oldDelta = delta;
 					vec3 oldHitNormal = hit.Normal;
-					delta = (delta - hit.Normal * dot(delta, hit.Normal)) * (1.0f - hit.Fraction);
-					if (dot(delta, oldDelta) >= 0.0f)
+					if (X87::Slide(oldDelta, hit.Normal, hit.Fraction, delta, false))
 					{
-						if (!move(delta))
-							return;
+						move(delta);
 						if (hit.Fraction < 1.0f)
 						{
 							FireHitWall(hit);
 							TwoWallAdjust(X87::SafeNormal(desiredMove), delta, hit.Normal, oldHitNormal, hit.Fraction);
-							if (!move(delta))
-								return;
+							move(delta);
 						}
 					}
 				}
 			}
 		}
 
-		if (!move(down))
-			return;
+		move(down);
 		float floorZ = hit.Normal.z;
 		float floorFraction = hit.Fraction;
 		if (hit.Fraction < 1.0f && hit.Normal.z < 1.0f && hit.Normal.z * zone->ZoneGroundFriction() < 3.3f)
 		{
 			float friction = std::max(zone->ZoneGroundFriction(), 0.5f);
 			vec3 slide = zone->ZoneGravity() * deltaTime * (1.0f / (friction + friction)) * deltaTime;
-			vec3 along = slide - hit.Normal * dot(slide, hit.Normal);
-			if (dot(along, slide) >= 0.0f)
+			vec3 along;
+			if (X87::Slide(slide, hit.Normal, 0.0, along, false))
 			{
-				if (!move(along))
-					return;
+				move(along);
 				if (floorZ < hit.Normal.z)
 					floorZ = hit.Normal.z;
 			}
@@ -109,12 +103,11 @@ void UActor::TickRolling(float deltaTime, int iterations)
 
 		if (floorFraction == 1.0f || floorZ < 0.7f)
 		{
-			if (!move(-(down * floorFraction)))
-				return;
-			// A step that moved nowhere makes this NaN in the original's
-			// arithmetic too: it then neither takes a velocity nor falls.
+			move(-(down * floorFraction));
+			// A step of nothing makes this NaN, which the original holds to
+			// 1 as it does what is over it (0x103d566e): all its time spent.
 			float moved = length(vec2(Location().x - stepStart.x, Location().y - stepStart.y)) / length(stepMove);
-			if (moved >= 1.0f)
+			if (!(moved < 1.0f))
 				moved = 1.0f;
 			remaining += (1.0f - moved) * timeTick;
 			CallEvent(this, EventName::Falling);
@@ -123,14 +116,13 @@ void UActor::TickRolling(float deltaTime, int iterations)
 			if (Physics() == PHYS_Falling)
 			{
 				if (!bJustTeleported() && deltaTime > remaining)
-					Velocity() = (Location() - OldLocation()) / (deltaTime - remaining);
+					Velocity() = X87::Per(Location() - OldLocation(), X87::Round((double)deltaTime - remaining));
 				Velocity().z = 0.0f;
 				if (remaining > 0.005f)
 					TickFalling(remaining, iterations);
 				return;
 			}
-			if (!move(desiredMove * remaining))
-				return;
+			move(desiredMove * remaining);
 		}
 		else
 		{
@@ -141,5 +133,5 @@ void UActor::TickRolling(float deltaTime, int iterations)
 	}
 
 	if (!bJustTeleported())
-		Velocity() = (Location() - OldLocation()) / deltaTime;
+		Velocity() = X87::Per(Location() - OldLocation(), deltaTime);
 }

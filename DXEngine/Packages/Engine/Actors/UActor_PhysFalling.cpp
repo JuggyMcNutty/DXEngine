@@ -55,11 +55,19 @@ void UActor::DeusExTickFalling(float deltaTime, int iterations)
 	float maxAirSpeed = 0.0f;
 	if (pawn)
 	{
+		// Its sums at the x87's precision: the speed across is compared
+		// unstored (0x103d0d66, 0x103d0ea0), so a jump suggested at
+		// GroundSpeed that comes to a shade under it speeds up in the air
+		auto R = X87::Round;
 		float airControl = pawn->AirControl();
 		if (airControl > 0.15f)
 		{
-			vec3 testWalk = (safeNormal(Acceleration()) * (airControl * pawn->AccelRate()) + Velocity()) * deltaTime;
-			testWalk.z = 0.0f;
+			float push = (float)R((double)airControl * pawn->AccelRate());
+			vec3 dir = safeNormal(Acceleration());
+			vec3 testWalk(
+				(float)R((double)(float)R((double)(float)R((double)push * dir.x) + Velocity().x) * deltaTime),
+				(float)R(R(R((double)push * dir.y) + Velocity().y) * deltaTime),
+				0.0f);
 			TraceFlags world;
 			world.movers = true;
 			world.world = true;
@@ -67,19 +75,19 @@ void UActor::DeusExTickFalling(float deltaTime, int iterations)
 			if (hit.Actor)
 				airControl = 0.05f;
 		}
-		float maxAccel = airControl * pawn->AccelRate();
+		float maxAccel = (float)R((double)airControl * pawn->AccelRate());
 		Acceleration().z = 0.0f;
-		float speed2d = length(Velocity().xy());
-		if (speed2d < 10.0f)
-			maxAccel += (10.0f - speed2d) / deltaTime;
+		double speed2d = R(std::sqrt(R(R((double)Velocity().y * Velocity().y) + R((double)Velocity().x * Velocity().x))));
+		if (speed2d < 10.0)
+			maxAccel = (float)R(R(R(10.0 - speed2d) / deltaTime) + maxAccel);
 		else if (speed2d >= pawn->GroundSpeed())
 		{
 			if (airControl <= 0.05f)
 				maxAccel = 1.0f;
 			else
-				maxAirSpeed = speed2d;
+				maxAirSpeed = (float)speed2d;
 		}
-		if (dot(Acceleration(), Acceleration()) > maxAccel * maxAccel)
+		if (X87::Under(R((double)maxAccel * maxAccel), X87::Dot(Acceleration(), Acceleration())))
 			Acceleration() = safeNormal(Acceleration()) * maxAccel;
 	}
 
@@ -104,25 +112,34 @@ void UActor::DeusExTickFalling(float deltaTime, int iterations)
 		// The step's mean velocity: in water, buoyant and slowed by the
 		// zone's fluid friction twice over; a bobbing decoration at half
 		// gravity; a player falling with its feet in water slowed by their
-		// zone's fluid friction; else gravity and the acceleration.
+		// zone's fluid friction; else gravity and the acceleration. Each
+		// step of the sum is a float, in the original's order: halved, then
+		// by the time. A ball falling back after a bounce so comes to 0, not
+		// to 4 millionths under it, which its script takes for a stop.
 		auto meanVelocity = [&](float step)
 		{
 			if (zone->bWaterZone())
 			{
-				float netGravity = 1.0f - Buoyancy() / std::max(Mass(), 1.0f);
-				Velocity() = oldVelocity * (1.0f - 2.0f * step * zone->ZoneFluidFriction()) + (zone->ZoneGravity() * netGravity + Acceleration()) * (0.5f * step);
+				double netGravity = 1.0 - Buoyancy() / (double)std::max(Mass(), 1.0f);
+				double friction = (double)step * zone->ZoneFluidFriction();
+				double kept = 1.0 - (friction + friction);
+				vec3 gravity((float)(zone->ZoneGravity().x * netGravity), (float)(zone->ZoneGravity().y * netGravity), (float)(zone->ZoneGravity().z * netGravity));
+				vec3 slowed((float)(oldVelocity.x * kept), (float)(oldVelocity.y * kept), (float)(oldVelocity.z * kept));
+				Velocity() = (gravity + Acceleration()) * 0.5f * step + slowed;
 			}
 			else if (decor && decor->bBobbing())
 			{
-				Velocity() = oldVelocity + (zone->ZoneGravity() * 0.5f + Acceleration()) * (0.5f * step);
+				Velocity() = (zone->ZoneGravity() * 0.5f + Acceleration()) * 0.5f * step + oldVelocity;
 			}
 			else if (player && pawn->FootRegion().Zone && pawn->FootRegion().Zone->bWaterZone() && oldVelocity.z < 0.0f)
 			{
-				Velocity() = oldVelocity * (1.0f - step * pawn->FootRegion().Zone->ZoneFluidFriction()) + (zone->ZoneGravity() + Acceleration()) * (0.5f * step);
+				double kept = 1.0 - (double)step * pawn->FootRegion().Zone->ZoneFluidFriction();
+				vec3 slowed((float)(oldVelocity.x * kept), (float)(oldVelocity.y * kept), (float)(oldVelocity.z * kept));
+				Velocity() = (zone->ZoneGravity() + Acceleration()) * 0.5f * step + slowed;
 			}
 			else
 			{
-				Velocity() = oldVelocity + (zone->ZoneGravity() + Acceleration()) * (0.5f * step);
+				Velocity() = (zone->ZoneGravity() + Acceleration()) * 0.5f * step + oldVelocity;
 			}
 		};
 		meanVelocity(tick);
@@ -135,13 +152,13 @@ void UActor::DeusExTickFalling(float deltaTime, int iterations)
 		if (!splitWeighed && (oldVelocity.z > 0.0f) != (Velocity().z > 0.0f) && std::abs(oldVelocity.z) > 5.0f && std::abs(Velocity().z) > 5.0f)
 		{
 			splitWeighed = true;
-			float at = std::abs(oldVelocity.z) / (std::abs(Velocity().z) + std::abs(oldVelocity.z));
-			float first = at * tick;
-			float second = (1.0f - at) * tick;
-			if (first > 0.015f && second > 0.015f)
+			double at = std::abs((double)oldVelocity.z) / (std::abs((double)Velocity().z) + std::abs((double)oldVelocity.z));
+			double first = at * tick;
+			double second = (1.0 - at) * tick;
+			if (first > 0.015 && second > 0.015)
 			{
-				tick = first;
-				remaining += second;
+				tick = (float)first;
+				remaining = (float)(second + remaining);
 				meanVelocity(tick);
 			}
 		}
@@ -169,7 +186,7 @@ void UActor::DeusExTickFalling(float deltaTime, int iterations)
 		// (ZoneChange), swims the rest.
 		if (pawn && Physics() == PHYS_Swimming)
 		{
-			remaining += (1.0f - hit.Fraction) * tick;
+			remaining = (float)((1.0 - hit.Fraction) * tick + remaining);
 			pawn->DeusExStartSwimming(oldVelocity, tick, remaining, iterations);
 			return;
 		}
@@ -189,7 +206,7 @@ void UActor::DeusExTickFalling(float deltaTime, int iterations)
 				if (Physics() == PHYS_None)
 					return;
 				if (bounces < 2)
-					remaining += (1.0f - hit.Fraction) * tick;
+					remaining = (float)((1.0 - hit.Fraction) * tick + remaining);
 				bounces++;
 			}
 			else if (hit.Normal.z > 0.7f)
@@ -197,9 +214,9 @@ void UActor::DeusExTickFalling(float deltaTime, int iterations)
 				// A floor: the velocity becomes the move's own, the distance
 				// gone over the time it took, and the time the move did not
 				// take is left to the landing.
-				remaining += (1.0f - hit.Fraction) * tick;
+				remaining = (float)((1.0 - hit.Fraction) * tick + remaining);
 				if (!bJustTeleported() && hit.Fraction > 0.1f && hit.Fraction * tick > 0.003f)
-					Velocity() = (Location() - OldLocation()) / (hit.Fraction * tick);
+					Velocity() = X87::Per(Location() - OldLocation(), (double)hit.Fraction * tick);
 				PhysLanded(hit.Actor, hit.Normal, remaining, iterations);
 				return;
 			}
@@ -211,8 +228,8 @@ void UActor::DeusExTickFalling(float deltaTime, int iterations)
 				// so does a ditch between two walls.
 				ProcessHitWall(hit.Normal, hit.Actor);
 				vec3 oldHitNormal = hit.Normal;
-				vec3 delta = (adjusted - hit.Normal * dot(adjusted, hit.Normal)) * (1.0f - hit.Fraction);
-				if (dot(delta, adjusted) >= 0.0f)
+				vec3 delta;
+				if (X87::Slide(adjusted, hit.Normal, hit.Fraction, delta, false))
 				{
 					TryMoveHeldOff(delta, hit);
 					if (hit.Fraction < 1.0f)
@@ -233,14 +250,15 @@ void UActor::DeusExTickFalling(float deltaTime, int iterations)
 						}
 					}
 				}
-				oldVelocity.x = (Location().x - OldLocation().x) / tick;
-				oldVelocity.y = (Location().y - OldLocation().y) / tick;
+				vec3 slid = X87::Per(Location() - OldLocation(), tick);
+				oldVelocity.x = slid.x;
+				oldVelocity.y = slid.y;
 			}
 		}
 
 		if ((!bBounce() || !hitSomething) && !bJustTeleported())
 		{
-			Velocity() = (Location() - OldLocation()) / tick - zoneVel;
+			Velocity() = X87::Per(Location() - OldLocation(), tick) - zoneVel;
 			if (Velocity().z < oldVelocity.z || oldVelocity.z >= 0.0f)
 				Velocity() = Velocity() * 2.0f - oldVelocity;
 			float terminal = Region().Zone->ZoneTerminalVelocity();

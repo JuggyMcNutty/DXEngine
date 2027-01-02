@@ -1,5 +1,6 @@
 
 #include "Precomp.h"
+#include "Lockstep.h"
 #include "Utils/Prefetch.h"
 #include "RenderSubsystem.h"
 #include "RenderDevice/RenderDevice.h"
@@ -96,7 +97,12 @@ void RenderSubsystem::DrawScene()
 		}
 	}
 	filterClock.reset();
-	mat4 worldToView = Coords::ViewToRenderDev().ToMatrix() * Coords::Rotation(engine->CameraRotation).Inverse().ToMatrix() * Coords::Location(engine->CameraLocation).ToMatrix();
+	// Made before the original's render holds its x87 to 24 bits, its master
+	// frame before the console's PreRender
+	bool single = X87::Single;
+	X87::Single = false;
+	mat4 worldToView = CoreCoords::WorldToView(engine->CameraRotation) * Coords::Location(engine->CameraLocation).ToMatrix();
+	X87::Single = single;
 	SceneFirstFrame = FrameCounter;
 	ProxyScene = SceneFirstFrame;
 	ProxyCandidatesMade = false;
@@ -262,7 +268,7 @@ void RenderSubsystem::DrawCoronasDX(VisibleFrame* frame)
 	};
 
 	// Fade on real time
-	auto now = std::chrono::steady_clock::now();
+	auto now = Lockstep::Now();
 	float elapsed = 0.0f;
 	if (CoronaLastUpdate.time_since_epoch().count() != 0)
 		elapsed = clamp(std::chrono::duration<float>(now - CoronaLastUpdate).count(), 0.0f, 0.1f);
@@ -520,7 +526,7 @@ bool RenderSubsystem::DrawViewport(UViewportWindow* viewport)
 	float cameraFov = engine->CameraFovAngle;
 	engine->CameraFovAngle = viewport->FOV();
 
-	mat4 worldToView = Coords::ViewToRenderDev().ToMatrix() * Coords::Rotation(rotation).Inverse().ToMatrix() * Coords::Location(location).ToMatrix();
+	mat4 worldToView = CoreCoords::WorldToView(rotation) * Coords::Location(location).ToMatrix();
 	// A frame of its own: the main view's stays as the scene left it, for what
 	// the HUD draws after (the vision augmentation's GC.DrawActor)
 	ViewportFrame.Process(location, worldToView, Coords::Rotation(rotation));

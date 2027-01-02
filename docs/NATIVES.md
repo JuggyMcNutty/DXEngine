@@ -26,6 +26,9 @@ engines, what matches, and what differs. What else it changes:
 - **Scripted runs of both engines**
   ([scripted runs](DEVELOPMENT.md#scripted-runs-of-both-engines)), by the
   consoles named below.
+- **Lockstep** ([lockstep](DEVELOPMENT.md#lockstep)): both engines on one
+  clock and one sequence of random numbers, every property of every dynamic
+  actor compared each tick, over the campaign's maps.
 - **What differs** is the owner's choice, said "by choice" with its reason,
   or open, named by its ID in Port Ex Machina's
   [bugs list](https://github.com/JuggyMcNutty/port-ex-machina/blob/main/docs/bugs.md):
@@ -129,7 +132,12 @@ its items hidden in `Idle2` and its search hands them over whole
 (`CarcassConsole`), and after `BeginPlay` finds every actor's zone where it
 is, whatever region the map saved: DXMP_Silo's items, crates and robots
 start in their zones, where the map's regions put them in none and a first
-fall would take them out of the world (`VisibleConsole` there); every level
+fall would take them out of the world (`VisibleConsole` there); an actor
+spawned in play enters its zone from the level's own with that zone's events,
+as the original's `SpawnActor` has it, the player at its login too
+(`ActorsConsole`: each zone's `ZonePlayerCount` on the starts of six maps,
+Battery Park's and Hong Kong's helibase's among them, alike in both engines);
+every level
 loaded, a save's or one returned to, then calls `PostPostBeginPlay`
 (`LoadConsole`, `ReturnConsole`). A state's `Sleep` keeps its time in the
 actor's `LatentFloat`, as the original's, so a save keeps it and a script
@@ -168,7 +176,10 @@ run first and the save holds what they did: the Save Game screen's
 `localRoot.Show()`, after its `SaveGame`, comes before the save and its
 `SAVING` frame (`LoadingConsole` and `MissingSlotConsole`: the `SAVING` tick
 and frame after the line `SaveHelper` logs after its call, before it in the
-original's). A new slot takes the number past the highest of the
+original's). So the saved event manager is a slot further on, and a noise
+still sounding at the save is weighed for one tick less after its load
+(lockstep: one `LoudNoiseScore` in some listeners' ticks, nothing else
+apart over 300). A new slot takes the number past the highest of the
 `Save` folders' whole numbers, by choice, where the original's reads each
 folder's number past its first digit (DeusEx.dll `0x10017cc0`), so that
 `Save1000` counts as 0 and its 1001st save can overwrite a slot. A bare
@@ -196,7 +207,11 @@ each level found again only where it came back from `Current`, and the
 island opened after `?load=9` from `Maps` with the URL `Index.dx`).
 Before a level is saved into `Current`, the
 augmentations, skills and flag base that travel with the player go from it,
-a decoration in its hands too (`PruneTravelActors`; `ReturnConsole`). The
+a decoration in its hands too (`PruneTravelActors`; `ReturnConsole`), by
+choice every augmentation and skill of the level's where the original's
+goes down the player's own chains and leaves the set its new pawn made
+before the travelled one came, 34 idle actors more in the level at each
+return (`LockstepConsole` with `bTravel`). The
 player's goals, notes and key infos, which the game makes with `new(Self)`,
 are in the level's package, as the original's `new` puts an object in its
 outer ([the
@@ -666,6 +681,11 @@ and a console's, which take in the first frame's load whole where the
 actors take 0.4 s of it at most ([a long frame](#small)), the original's
 pawns start later, by what its longer load took over 0.4 s: a console's
 probe 1 s in comes at its first tick, before any pawn has left `StartUp`.
+The first frame after a load is 0.4 s at least here, however short the load,
+as the original's always is: what falls as a map begins lands in its first
+tick, on which mods count (Deus Ex Randomizer's `WeaponModLaser0` on
+03_NYC_AirfieldHeliBase, put in the place of an item once that has landed,
+with no collision of its own: `TourConsole` with one seed).
 
 ### Changing state
 
@@ -841,13 +861,14 @@ Matches the original
 [which actors are drawn](https://github.com/JuggyMcNutty/dx-reverse-info/blob/main/render-dll.md#which-actors-are-drawn),
 [stasis and render time](https://github.com/JuggyMcNutty/dx-reverse-info/blob/main/engine-dll.md#stasis-and-render-time)):
 whether an actor counts as drawn is tested piece by piece in the BSP walk,
-and the grid's pixels are the original's: a surface's taken by its centre,
-as the original's span buffer takes it by its lower right corner half a
-pixel past the frame's middle; a proxy's rectangle, a sprite's by its upper
-left corner and a mesh's, as a node's box, by its lower right, as the
-original rounds them
-([a frame](https://github.com/JuggyMcNutty/dx-reverse-info/blob/main/render-dll.md#a-frame);
-`BspClipper::SetPixelSample`): at Liberty Island's start the same three NPCs
+and the grid's pixels are the original's, its sums in the original's order
+at the 24 bits its render holds the x87 to
+([a frame](https://github.com/JuggyMcNutty/dx-reverse-info/blob/main/render-dll.md#a-frame)):
+a surface's edges stepped in 16.16 fixed point, a node's or a mesh's box
+projected as `BoundVisible` projects it, an actor's rectangle in whole
+pixels, cut a row at a time by the line each plane makes across the whole of
+it. In lockstep what the walls leave free of each row an actor is tested on
+is the same to the pixel. At Liberty Island's start the same three NPCs
 count as drawn in both engines, every other one hidden from the camera by
 the level, as the traces have it (`AIConsole`). An actor
 drawn on its own (`GC.DrawActor`, `Canvas.DrawActor`) counts as drawn
@@ -858,16 +879,15 @@ as each of the original's sprites does, cut at each plane on its way down
 and dropped where every corner lies within 0.01 of one (`ProxyWallConsole`:
 crates 24 to 96 units behind six of Liberty Island's walls at five yaws,
 each of the 120 views alike in both engines). It lies at its location's own
-depth, however near the eye,
-its corners tested where their lines from the eye lie 1.5 units out, the
-clipper's near plane cutting away what is nearer (`NearProxyConsole`:
+depth, however near the eye (`NearProxyConsole`:
 crates 0.05 to 1.4 units before the eye, a wall 1.25 units off, counted as
 drawn on six walls in both engines, the one at 2 units not; with
 `Gap=2.0` every crate counted in both). A sprite whose left edge's pixel is
 the frame's last column or
 past it has no rectangle and does not count as drawn (`SpriteEdgeConsole`:
 its left edge 2.5 pixels short of the right edge seen in both engines, 1.75
-and 1.25 in neither). A spawned
+and 1.25 in neither). Seen from outside every zone, zone 0's, every zone
+counts as seen (Endgame4's camera, which leaves the level). A spawned
 actor starts as never drawn, its `LastRenderTime` -10 whatever the level's
 time, set before its `PostBeginPlay` as the original's `SpawnActor` sets it
 (Engine.dll `0x10394f60`), so its `LastRendered()` is the level's time and
@@ -893,14 +913,26 @@ blocked, on the sea floor past the dock, the same 23 counted in both
 engines, those on the sea floor's polygon that shows beside the dock; at
 16:9 DXEngine counts 8 more, which lie below the original's frame and
 inside DXEngine's taller one ([the view's width](#the-views-width)).
+
+Each zone has a span buffer of its own, as the original's walk keeps them:
+the view's zone starts with the frame, any other with nothing, and a zone
+portal gives the zone beyond what shows of it. A surface, a node's box and an
+actor's proxy are tested against the zone they are seen in, and a subtree
+none of whose zones has anything left to show is passed over. An opaque zone
+portal is a wall, nothing seen through it. A node's box is
+tested while it was last found hidden, and otherwise one frame in 16, so the
+walk goes on into some nodes that are hidden and an actor there can count as
+drawn, as in the original. The view's axes and a mesh's render box are worked
+out in the original's sums, whose last bit moves an edge by a pixel
+([lockstep](DEVELOPMENT.md#lockstep): the fish of 14_OceanLab_Lab and a
+soldier of 06_HongKong_WanChai_Market, whose zone or own render time parted by
+one such pixel or node, the same in both engines over 600 ticks).
+
 Differs by choice:
 
-- **One span buffer** for the frame, where the original keeps one per zone.
-  A buffer per zone would change no test in 15,500 at the starts of Liberty
-  Island, UNATCO HQ and Battery Park: the walls round a portal are drawn
-  before what lies beyond it.
 - **Drawing** is DXEngine's own box test, the depth buffer hiding the rest;
-  only whether an actor counts as drawn is the original's.
+  only whether an actor counts as drawn is the original's, and one that
+  counts is drawn whatever its box gave.
 
 ## On screen
 
@@ -1222,6 +1254,8 @@ Matches the original
 `HeldConsole`. By choice, a held item is drawn wherever its holder's weapon
 triangle lies, where the original's is dropped as the triangle leaves the
 view: an armed NPC's gun gone at the view's edge, its barrel still in it.
+The item's own rotation, which the original zeroes as it draws it and leaves
+so, is zeroed only where the original would have drawn it.
 
 A held item is drawn through its tween too (0.1 s at an NPC's shot, an
 `Idle1`, a tool's use), as the original's: with its third-person mesh's
@@ -1277,7 +1311,8 @@ Matches the original
 a mirror's frame is seen from the eye reflected in the mirror's plane, its
 BSP walked front to back and its faces, a mesh's too, culled from there; it
 starts in the zone on the viewer's side, and the mirrors of one plane seen
-from one zone share one. A mirror seen from behind opens no frame, and one
+from one zone share one. Its view's sides, as a sky's, are drawn in to the
+rectangle it shows in. A mirror seen from behind opens no frame, and one
 opens a frame three frames deep at most, a sky's and a warp zone's counted;
 a translucent mirror reflects only while the render device's
 `ShinySurfaces` is on, and is drawn solid without it. The player shows in a
@@ -1329,11 +1364,11 @@ Differs by choice:
   Pro's) or a Vulkan device lacking `shaderClipDistance` -- by a discard in
   the mirror's frame alone. The original keeps what lies behind a mirror out
   with a span buffer per zone.
-- **A mover's mirror** is no part of the BSP walk: before it, each mirrored
-  face of a shown mover opens a frame of its own, over all of the face the
-  frame shows, and the depth test leaves out what lies in front of it,
-  where the original's walk clips the face by what is drawn in front of it
-  and shares a frame between the mirrors of one plane.
+- **A mirror on a mover the tracker does not file** (one spawned after the
+  load) has all of the face the frame shows, the depth test leaving out what
+  lies in front of it. Any other mover's is the original's: clipped by what
+  is drawn in front of it, no frame when none of it shows, and one frame
+  shared by the mirrors of one plane seen from one zone.
 
 ### Mesh detail
 
@@ -1935,6 +1970,8 @@ the pass crossed `AnimLast`) or a sequence's end, so a long tick through a
 fast loop plays four loops of it and sends four `AnimEnd`s, the rest of its
 time unplayed (`PassesConsole`: a tarp's Blowing looped at 20 a second
 through a 0.4 s tick, four `AnimEnd`s and frame 0 after in both).
+A tween starts from the pose the actor was last drawn in, and one first
+drawn within a tween is at its end.
 `FinishAnim` waits as the original's does: not at all with nothing playing
 or tweening, or with the frame at `AnimLast` or past, else until the
 animation finishes -- a tween's whole time after a `TweenAnim`
@@ -3129,11 +3166,12 @@ Every other native the scripted runs compare matches the original
   editor's own (`PF_NoAddToBSP`), with `PF_SpecialLit` for a `bSpecialLit`
   mover, which it draws with its texture's own --, a polygon in the plane
   of the level's own node met as that node; and a box meets none. A mover
-  with a `PostScale` meets a line, a box and an encroached actor where its
-  polygons are filed, as the original's lines meet it (`PostScaleConsole` on
-  DXMP_CMD: no line meets the bot door where the plane transform its checks
-  are read to take would stretch it), its hit's normal the original's,
-  scaled by `PostScale`. A brush
+  with a `PostScale` has its planes turned by the original's own transform
+  for a line, a box and an encroached actor, off its polygons where the
+  `PostScale` is not 1 (lockstep: the karkian under 16_HotelCarone_House's
+  `Mover2` stopped at the same place), its hit's normal scaled by
+  `PostScale`; no line on DXMP_CMD meets its bot door there
+  (`PostScaleConsole`), in either engine. A brush
   whose solid holds a line's
   start still meets the line when the level's BSP holds the start too and
   cuts the line to nothing, as the original's actors are checked along the
@@ -3486,7 +3524,7 @@ Every other native the scripted runs compare matches the original
   (`EncroachMoverConsole`).
 - **The engine's own rotations** -- the view's, a mesh's and a mover's, a
   laser's beam, movement's and the AI's -- take the original's sine table,
-  as the scripts' conversions do, the half turn's 1.2246468e-16 among them
+  as the scripts' conversions do, the half turn's 1.22460635e-16 among them, the x87's `fsin` of π
   ([a rotator's turn](https://github.com/JuggyMcNutty/dx-reverse-info/blob/main/engine-dll.md#small)):
   at 20 frames a second `FlightConsole`'s gull, flown level into the pier's
   wall, turns and slides 10.8 units along it in both engines, its track
@@ -3605,7 +3643,9 @@ but the hard-coded ones (`ChurnConsole`'s memory: the table above).
 ([destroyed actors](https://github.com/JuggyMcNutty/dx-reverse-info/blob/main/engine-dll.md#destroyed-actors)):
 step by step as the original's, `bDeleteMe` set only at the end, so an actor
 takes its own `EndState`, `BaseChange`, `Detach` and `LostChild` as it goes
-and its `Destroyed` still finds it in `AllActors` (`DestroyConsole`); each
+and its `Destroyed` still finds it in `AllActors` (`DestroyConsole`); one
+destroyed in its own tick, as a pawn by its `Dying` state's code, ticks on to
+the end, its floor still sent `SupportActor`; each
 joins the level's chain (`FirstDeleted`, through `Deleted`), and at the
 end of a level's tick, once 128 wait, or before a save, every live actor's
 references to them are made None and the event manager is told. The original
@@ -4517,17 +4557,26 @@ engine's), and play their opening from that profile as the launcher starts
 it, each its own intro, its game class and player class its own (a run of
 each on lavapipe, 45 s, no error but those below), as HX does.
 
-A mod with native code of its own does not play as it ships, but HX (below):
-a native its packages declare for its own DLL stops the game at its first
+A mod with native code of its own does not play as it ships, but HX, Revision
+and The Nameless Mod (below): a native its packages declare for its own DLL stops the game at its first
 call ("Unknown native function"), as `natives_audit.py --mod` lists them
 ([how it is known](#how-it-is-known)) and the engine's own `--audit-natives`
 ([running it](ENGINE.md#running-it)), which DXLauncher asks before it makes a
 mod a profile, and what its DLLs change in the engine
-itself is not there. An active mod's code -- Revision's, The Nameless Mod's,
-Vanilla? Madder.'s -- is its developers' work, which DXEngine takes on only
-with their permission.
+itself is not there.
 
-**HX**, the co-op mod abandoned since its 0.9.89.4 of 2019, is the one whose
+Each is run against the original from its profile (`tools/dxcap/mods.sh`): every
+map of its campaign opens in both engines with the same actors, 80 of GMDX's and
+of Transcended's, 23 of The Zodiac's, 6 of Hotel Carone's, but for effects of
+chance (`TourConsole`); the Randomizer's 73 with one seed for both the same
+enemies, items and swaps. Their menus and player's screens are the original's in
+tree, place and text, but for the version's text and
+a mod's own text, read from its folders by choice (below); each engine loads the other's save, and what the
+player carries and leaves behind comes through a round trip of maps alike. The
+original ends without a word on a path of more than 256 characters, which a mod
+in a deep folder has; DXEngine does not.
+
+**HX**, the co-op mod, 0.9.89.4 of 2019, is the first whose
 code DXEngine carries: what its `HX.dll` does
 ([hx-dll.md](https://github.com/JuggyMcNutty/dx-reverse-info/blob/main/hx-dll.md)),
 for the player's own `HX.u`, its classes made only for HX's objects and its
@@ -4692,6 +4741,136 @@ either engine hosting (the original's 3 of 6, DXEngine's 4 of 9), the
 keypad in that player's view from before the call in each of the six runs
 watched: HX's or HXFix's own. What `HX.dll` does that DXEngine does not yet:
 none known.
+
+HX's 80 maps open with the same actors in both engines (`TourConsole`), each
+player at a start of its own by chance. In 04_NYC_Hotel two of those stand a
+fraction of a unit from the trigger that sends Paul away: the first frame's 0.4 s
+fall to the floor passes it by in both, where falls of a common frame's length set
+it off in either engine (`PlaceConsole` with `Fall`).
+
+**Revision** (2.0.0, Steam's) starts from its own `System` (`--system`): its menu
+and a new game's first map play side by side with the original's
+(`IntroConsole`, `ModStartConsole`, by `tools/dxcap/mods.sh side`), every native
+its packages declare the engine's. What DXEngine carries of its DLLs, which The
+Nameless Mod shares in part:
+
+- **Its platform**
+  ([enginei-dll.md](https://github.com/JuggyMcNutty/dx-reverse-info/blob/main/enginei-dll.md)),
+  made when the ini's `GameEngine=` is `Revision.RevGameEngine` and its
+  `GamePlatform=` names any, once the start's map is up, as the original's. By
+  choice (the owner's), no Steam: achievements and stats are kept in
+  `Achievements.json` in the engine's own folder, written 5 s after a change, at
+  each level change and at the exit (a quick save's `AGG_QUICKSAVES` stored,
+  kept over a restart beside one of an earlier run, an achievement cleared by
+  `ClearAchievement`). `Ready` and the achievements and stats are there, a user
+  is not, so the scripts keep the player's own name; a stat never stored is 0; a
+  global total, every player's on Steam, is the player's own; an achievement's
+  text and icon, Steam's alone, are empty.
+- **Its music**
+  ([dxogg-dll.md](https://github.com/JuggyMcNutty/dx-reverse-info/blob/main/dxogg-dll.md)):
+  `DXOgg`'s seven natives, its intro and loop, fades and volume, mixed on the
+  engine's own mix (the menu's first 13 s recorded in both engines: correlation
+  1.0000, level 1.000), and the place a song gives, 4 to 5 s ahead as the
+  original's. A file that is no Ogg Vorbis is logged and not played, by choice,
+  fatal in the original. A song with no comment tags plays as any other (59 of
+  Revision's 314 and 39 of The Nameless Mod's 180 have none).
+- **`ConversationList.BindConversations`** (2063), the rebuilt `ConSys.dll`'s.
+- **Its settings**: with no section of DXEngine's own in the ini yet, the client's
+  and the audio's are read from the classes its `ViewportManager=` and
+  `AudioDevice=` name, the game's own where one has none.
+
+- **Its pointer**: a mouse move of more than 2 is not doubled, as its
+  `Extension.dll` has it.
+
+- **Its game engine's rest**
+  ([rf-dll.md](https://github.com/JuggyMcNutty/dx-reverse-info/blob/main/rf-dll.md)),
+  when `GameEngine=` is Revision's or `RF.RFGameEngine`: a window's class
+  changed or refused by the root before it is made (`MutateNewChild`), and the
+  window handed to it before its `InitWindow` (`ModifyNewChild`); the
+  interface's scale by its `ScaleMode`; a loading screen of the map's own, drawn
+  by its console (`PrePaintProgress`, `PaintProgress`) over the load and the
+  precaching after it (`RevLoadConsole`: the same pictures); a frame of the new level
+  drawn before its first tick; 200 frames a second at
+  most; negative slots saved and deleted, no SAVING drawn for its automatic
+  saves.
+- **What its renderer does otherwise**
+  ([renderext-dll.md](https://github.com/JuggyMcNutty/dx-reverse-info/blob/main/renderext-dll.md)),
+  when `Render=` is `RenderExt.RenderExt`: how many mirrors deep a frame opens
+  (`MaxFrameRecursion`), and a mesh whose place is behind the eye but which
+  reaches past it counts as drawn (lockstep: a terrorist at the player's back in
+  03_NYC_MolePeople). Its tables' sizes are no matter here: DXEngine's have none.
+- **Its modes** (Biomod, Shifter, Human Revolution, Vanilla): `GET` and `SET
+  LaunchSystem`, by which its scripts know the mode and its Gameplay Mode
+  changes it, are `Core.System`'s settings here, and its text folders
+  (`OverrideLocalizationPaths`) come before any other. A `SET` of the `Paths`
+  serves the next map, as the original's: the first start on the settings of a
+  Revision before 2.0 puts `EchelonMaps` before `Maps`, and the new game begun
+  there opens 2.0's Liberty Island (`TourConsole`: the same actors of each class).
+
+43 of its menus and eight of the player's screens give the same tree of windows
+in both engines, place, size and text (`WindowsConsole`: the disk's free space
+and the connection speed's text alone differ). Each engine loads the other's save, and three saves of a
+playthrough on 1.7.5, with the same actors, items and health (`SaveConsole`,
+`LoadConsole`, `ActorsConsole`). Each mode's Liberty Island has the same pawns,
+movers, decorations and items, but for what is random, a pocket's food and
+credits and the flies (`ActorsConsole`). Each of its 110 maps, the campaign's and the
+arenas', challenges and survival, opens in both engines with the same actors of
+each class 3 s in, but for what comes by chance or by the frame, rain, drips,
+smoke and flies (`TourConsole`).
+
+Travelled from map to map and back, a mission's end crossed, the player keeps what
+he carries and a level what was left in it, as the original's (`TourConsole` with
+`Travel`). Its options are the original's too: HDTP's characters, New Vision off, the
+three soundtracks and the tracker's music, and the game's own maps in place of its
+own.
+
+Its net play crosses both ways, each engine hosting the other's client:
+deathmatch, team deathmatch and survival, the client's walk, death, score and
+respawn alike on both sides (`MatchConsole`). Its server holds a client to the
+console and root window its own ini names, by `DynamicLoadObject` of an
+`ini:<section>.<key>` name, and a server's `ServerActors` come from the game
+engine's section, Deus Ex's where Revision's has none. With New Vision on, the
+original's client joins no server
+([a conformed package](#multiplayer)); DXEngine's does.
+
+
+**The Nameless Mod** (2.0, the Workshop's) starts from its own `System`, named
+`TNM2`, on the game's own game engine and renderer. What DXEngine carries of its
+DLLs
+([tnmnative-dll.md](https://github.com/JuggyMcNutty/dx-reverse-info/blob/main/tnmnative-dll.md)),
+by its own natives alone, 34:
+
+- **`TNMNative`**: the clock, a sound modifier on every sound (volume, radius and
+  pitch), regular expressions, the log of its own. By choice, the log's files
+  are written in the engine's own folder, and a wrong expression is logged and
+  finds nothing, fatal in the original.
+- **`TNMFU`**: the interface's scale by the player's setting, a hit's texture,
+  the free disk space. Its scale stands in for the game's `PreRenderWindows`, so a
+  conversation's bars and a menu are drawn over a scene that keeps the whole frame
+  (lockstep: which drops of 20_FCDowntown's rain count as drawn).
+  `PatchUnlitSurfaces` does nothing: DXEngine draws an unlit surface with no
+  light map as it is.
+- **Its `Render.dll`** keeps a mesh that reaches past the eye, as Revision's
+  renderer does, and lights a mesh by 3 lights where the game's takes 8, a
+  cylinder light as any other (lockstep pictures of 20_FCDowntown, the original's
+  `OpenGLDrv` at the stock game's settings: a watchman's helmet and a tree within
+  1% of the original's brightness in four shots).
+- **Its text** is read from its paths' folders, by choice as any mod's (below):
+  the Workshop item's `DeusEx.opt` and the game's `Engine.int` give theirs, where
+  the original, reading `TNM2` alone, finds neither. So the game's napalm canister
+  has the belt text `BUG!!!`, the original's `NAPALM`.
+- **`TNMSaveBugHotfix`** records that it is on: what it mends in the original's
+  save, a level's info taken for another's, is not so here.
+
+29 of its menus and eight of the player's screens are the original's in tree,
+place and text but for the version's text, the free space, the connection speed's
+text and its Render Device: that lists the original's driver DLLs that load, none
+here, and shows its first name (the device is DXLauncher's to choose). Saves cross
+as Revision's do, and its 109 maps open with the same actors, as Revision's.
+
+Its net play is the stock game's, its own menus for it out of use: a stock
+server holds a client to `DeusExRootWindow`, which The Nameless Mod's never is, so
+its client is sent away in both engines, whichever hosts (`MatchConsole`).
 
 A mod with none gets the original's loader and natives:
 
@@ -5717,6 +5896,10 @@ every line the control channel hands on, is refused (`FAILURE CHALLENGE`),
 by choice, a guard: the original's server takes both and stops with a
 critical error, `Failed to load player class`
 ([joining](https://github.com/JuggyMcNutty/dx-reverse-info/blob/main/network.md#joining)).
+A player class of a package the server's list has not is passed over for the
+inis' classes, as the original's; with none of those on the list either, the
+client is refused, by choice, where the original stops with that error (a
+`TNM.Trestkon` on a stock deathmatch, `MatchConsole`).
 
 ## Not needed for single player
 

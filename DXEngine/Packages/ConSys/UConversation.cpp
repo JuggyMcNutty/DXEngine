@@ -8,6 +8,7 @@
 #include "Packages/Engine/Resources/USound.h"
 #include "Packages/Engine/Resources/Level/ULevel.h"
 #include "Packages/ConSys/UConFlagRef.h"
+#include "Packages/RF/RFGame.h"
 #include "Packages/ConSys/Events/UConEvent.h"
 #include "Packages/ConSys/Events/UConEventSpeech.h"
 #include "Packages/ConSys/Events/UConEventTransferObject.h"
@@ -187,6 +188,17 @@ void UConversation::ClearBindEvents()
 // public, as the original's (ConSys.dll 0x100106f0)
 UObject* UConversation::CreateConCamera()
 {
+	// Revision's native in its place makes a script's class of its own, in the
+	// transient package with no flags (RF.dll 0x1000cc20)
+	if (RFGameEngine::Active())
+	{
+		if (UClass* cls = engine->packages->FindClass("RF.RFConCamera"))
+		{
+			Package* transient = engine->packages->GetTransientPackage();
+			return transient->NewObject(transient->MakeUniqueObjectName(cls), cls, ObjectFlags::NoFlags, true);
+		}
+	}
+
 	UClass* cls = engine->packages->FindClass("ConSys.ConCamera");
 	Package* deusEx = engine->packages->GetPackage("DeusEx");
 	return deusEx->NewObject(deusEx->MakeUniqueObjectName(cls), cls, ObjectFlags::Public, true);

@@ -1,5 +1,6 @@
 
 #include "Precomp.h"
+#include "Lockstep.h"
 #include <chrono>
 #include "Utils/Logger.h"
 #include "UTexture.h"
@@ -181,8 +182,8 @@ void UTexture::Save(PackageStreamWriter* stream)
 
 double UTexture::ClockNow()
 {
-	static const auto start = std::chrono::steady_clock::now();
-	return std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
+	static const auto start = Lockstep::Now();
+	return std::chrono::duration<double>(Lockstep::Now() - start).count();
 }
 
 // The original steps a texture from its Update, at most once a frame that

@@ -1,6 +1,9 @@
 
 #include "Precomp.h"
 #include "Iterator.h"
+#include "Native/NHX.h"
+#include "Packages/TNM/UTNM.h"
+#include "Packages/RF/RFGame.h"
 #include "GC/ObjectTable.h"
 #include "Packages/Core/UClass.h"
 #include "Utils/File.h"
@@ -165,10 +168,13 @@ bool ChildActorsIterator::Next()
 CycleActorsIterator::CycleActorsIterator(UObject* Self, UObject* BaseClass, UObject** Actor, int* outIndex) : BaseClass(UObject::TryCast<UStruct>(BaseClass)), Actor(Actor), outIndex(outIndex)
 {
 	Level = LevelOf(Self);
-	size_t size = Level->Actors.size();
-	position = (outIndex && *outIndex >= 0 && (size_t)*outIndex < size) ? (size_t)*outIndex : 0;
+	total = Level->Actors.size();
+	position = (outIndex && *outIndex >= 0 && (size_t)*outIndex < total) ? (size_t)*outIndex : 0;
 }
 
+// The original's (AActor::execCycleActors, Engine.dll 0x1036e9d0): the index
+// is the slot looked at next, one past the actor found, and set at the lap's
+// end too; the lap is the list's length as it began, or as it is now if less.
 // Every NPC's CheckEnemyPresence cycles through the pawns this way each tick,
 // and a scan of the level's actors for the next one cost a cache miss per
 // actor -- about a sixth of the game tick on the handheld. The level keeps
@@ -177,64 +183,39 @@ CycleActorsIterator::CycleActorsIterator(UObject* Self, UObject* BaseClass, UObj
 // the indexes are the scan's.
 bool CycleActorsIterator::Next()
 {
-	ULevel* level = Level;
-	const Array<UActor*>& actors = level->Actors;
-	size_t size = actors.size();
-	if (!BaseClass || size == 0 || position >= size)
-		return NextByScan();
-
-	const Array<int>& slots = ActorSlotsOfClass(level, BaseClass);
-
-	while (visited < size && !slots.empty())
-	{
-		// The next slot of the class after position, going round: the scan
-		// would reach it after step more slots, the start's own slot last.
-		auto it = std::upper_bound(slots.begin(), slots.end(), (int)position);
-		size_t slot = (it != slots.end()) ? (size_t)*it : (size_t)slots.front();
-		size_t step = (slot + size - position) % size;
-		if (step == 0)
-			step = size;
-		if (visited + step > size)
-			break;
-		visited += step;
-		position = slot;
-
-		UActor* candidate = actors[slot];
-		if (!candidate || candidate->bDeleteMe())
-			continue;
-		*Actor = candidate;
-		if (outIndex)
-			*outIndex = (int)position;
-		return true;
-	}
-	visited = size;
-	*Actor = nullptr;
-	return false;
-}
-
-// No class, an empty level or a start past the end: the scan itself
-bool CycleActorsIterator::NextByScan()
-{
 	const Array<UActor*>& actors = Level->Actors;
 	size_t size = actors.size();
-	while (BaseClass && size > 0 && visited < size)
+	total = std::min(total, size);
+	*Actor = nullptr;
+	if (BaseClass && visited < total)
 	{
-		visited++;
-		position = (position + 1) % size;
-		UActor* candidate = actors[position];
-		if (!candidate || candidate->bDeleteMe())
-			continue;
-
-		if (candidate->IsA(BaseClass))
+		const Array<int>& slots = ActorSlotsOfClass(Level, BaseClass);
+		while (visited < total)
 		{
-			*Actor = candidate;
-			if (outIndex)
-				*outIndex = (int)position;
-			return true;
+			if (position >= size)
+				position = 0;
+			size_t left = total - visited;
+			// The next slot of the class from position on, going round
+			size_t step = left + 1;
+			if (!slots.empty())
+			{
+				auto it = std::lower_bound(slots.begin(), slots.end(), (int)position);
+				step = it != slots.end() ? (size_t)*it - position + 1 : size - position + (size_t)slots.front() + 1;
+			}
+			bool found = step <= left;
+			step = std::min(step, left);
+			visited += step;
+			position = (position + step - 1) % size + 1;
+			if (found && actors[position - 1])
+			{
+				*Actor = actors[position - 1];
+				break;
+			}
 		}
 	}
-	*Actor = nullptr;
-	return false;
+	if (outIndex)
+		*outIndex = (int)position;
+	return *Actor != nullptr;
 }
 
 /////////////////////////////////////////////////////////////////////////////
@@ -467,6 +448,15 @@ TraceTextureIterator::TraceTextureIterator(UObject* BaseClass, UObject** OutActo
 {
 	m_CollList = DeusExMultiLineCheck(Start, End, Extent, false);
 	m_Iterator = m_CollList.begin();
+
+	// The Nameless Mod's sets the place to the line's end and the normal back
+	// along it before its first hit (TNMFU.dll 0x10002f43), so a line that
+	// meets nothing leaves them so
+	if (TNMHooks::Get().TraceTexture)
+	{
+		*HitLoc = End;
+		*HitNorm = X87::SafeNormal(Start - End);
+	}
 }
 
 bool TraceTextureIterator::Next()
@@ -488,6 +478,16 @@ bool TraceTextureIterator::Next()
 	*HitNorm = hit.Normal;
 	UTexture* texture = nullptr;
 	*flags = 0;
+	if (TNMHooks::Get().TraceTexture || RFGameEngine::Active())
+	{
+		// The Nameless Mod's (TNMFU.dll 0x10003150) and RF's (RF.dll
+		// 0x1000c410): the polygon crossed, a
+		// mover's too, and no group for a texture in its package alone
+		texture = HXFindTexture(engine->Level, engine->LevelInfo, hit, *flags);
+		*TexName = texture ? texture->Name : NameString();
+		*TexGroup = HXTextureGroup(texture);
+		return true;
+	}
 	if (hit.Actor == engine->LevelInfo && hit.Node)
 	{
 		// The node the line meets the level at, as the original's BSP check
