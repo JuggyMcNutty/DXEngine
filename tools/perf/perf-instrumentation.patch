@@ -348,7 +348,7 @@ index 51528c83..e42cae2c 100644
  	}
  	FrameInProgress = false;
 diff --git a/DXEngine/Render/VisibleFrame.cpp b/DXEngine/Render/VisibleFrame.cpp
-index 0accd06d..7c8340f8 100644
+index 1de19a37..3e276a32 100644
 --- a/DXEngine/Render/VisibleFrame.cpp
 +++ b/DXEngine/Render/VisibleFrame.cpp
 @@ -7,6 +7,7 @@
@@ -367,7 +367,7 @@ index 0accd06d..7c8340f8 100644
  	if (node->RenderBound != -1 && flags && !(*flags & NF_BoxOccluded) && ((nodeIndex ^ engine->render->WorldCounter) & 15) != 0)
  	{
  		AheadUsed->Visited(nodeIndex, true);
-@@ -1152,6 +1154,7 @@ void VisibleFrame::ProcessNode(int nodeIndex, size_t fragFirst, size_t fragCount
+@@ -1155,6 +1157,7 @@ void VisibleFrame::ProcessNode(int nodeIndex, size_t fragFirst, size_t fragCount
  	{
  		AheadUsed->Visited(nodeIndex, true);
  	}
@@ -375,7 +375,7 @@ index 0accd06d..7c8340f8 100644
  
  	// Add bsp node actors to the visible set: those filed under a node of the
  	// level's own; while the actors are hidden (RenderSubsystem::ActorsShown),
-@@ -1172,6 +1175,7 @@ void VisibleFrame::ProcessNode(int nodeIndex, size_t fragFirst, size_t fragCount
+@@ -1175,6 +1178,7 @@ void VisibleFrame::ProcessNode(int nodeIndex, size_t fragFirst, size_t fragCount
  				actor->LastDrawFrame = FrameCounter;
  
  				VisibleActor visactor;
@@ -383,7 +383,7 @@ index 0accd06d..7c8340f8 100644
  				visactor.Process(this, actor);
  			}
  		}
-@@ -1300,6 +1304,7 @@ void VisibleFrame::ProcessFiledSurface(int index, bool behind)
+@@ -1303,6 +1307,7 @@ void VisibleFrame::ProcessFiledSurface(int index, bool behind)
  	{
  		mover->LastDrawFrame = FrameCounter;
  		VisibleActor visactor;
@@ -391,7 +391,7 @@ index 0accd06d..7c8340f8 100644
  		visactor.Process(this, mover);
  	}
  
-@@ -1330,7 +1335,9 @@ void VisibleFrame::ProcessFiledSurface(int index, bool behind)
+@@ -1333,7 +1338,9 @@ void VisibleFrame::ProcessFiledSurface(int index, bool behind)
  			if (portal.Mover != mover || portal.MoverPoly != &mover->Brush()->Polys->Polys[surface.BrushPoly])
  				continue;
  			size_t before = portal.Spans.size();
@@ -401,7 +401,7 @@ index 0accd06d..7c8340f8 100644
  			if (portal.Spans.size() != before)
  			{
  				portal.MirrorZone = zone;
-@@ -1344,17 +1351,21 @@ void VisibleFrame::ProcessFiledSurface(int index, bool behind)
+@@ -1347,17 +1354,21 @@ void VisibleFrame::ProcessFiledSurface(int index, bool behind)
  	if (LeadsOn(PolyFlags, behind ? node.Zone1 : node.Zone0))
  	{
  		ZoneSpans.clear();
@@ -409,7 +409,7 @@ index 0accd06d..7c8340f8 100644
  		if (FillsSpans(PolyFlags))
  			Clipper.CheckPortal(points, numverts, ZoneSpans);
  		else
- 			ZoneSpans = Clipper.ProjectPortal(points, numverts);
+ 			Clipper.ProjectPortal(points, numverts, ZoneSpans);
 +		}
  		if (ZoneSpans.empty())
  			return;
@@ -425,7 +425,7 @@ index 0accd06d..7c8340f8 100644
  	}
  	if (!(PolyFlags & PF_Invisible))
  		DropFilledZone(zone);
-@@ -1523,11 +1534,13 @@ void VisibleFrame::ProcessNodeSurface(BspNode* node, bool front)
+@@ -1526,11 +1537,13 @@ void VisibleFrame::ProcessNodeSurface(BspNode* node, bool front)
  				size_t before = spans.size();
  				if (const BspClipper::PolygonRows* rows = AheadUsed->Polygon((int)(node - model->Nodes.data())))
  				{
@@ -439,7 +439,7 @@ index 0accd06d..7c8340f8 100644
  					Clipper.CheckPortal(points, numverts, spans);
  				}
  				if (spans.size() != before)
-@@ -1574,7 +1587,9 @@ void VisibleFrame::ProcessNodeSurface(BspNode* node, bool front)
+@@ -1577,7 +1590,9 @@ void VisibleFrame::ProcessNodeSurface(BspNode* node, bool front)
  				if (warpZone && warpZone->OtherSideActor())
  				{
  					gatherPoints();
@@ -449,7 +449,7 @@ index 0accd06d..7c8340f8 100644
  					zoneEnd.drawn = !spans.empty();
  					if (!spans.empty())
  					{
-@@ -1614,7 +1629,9 @@ void VisibleFrame::ProcessNodeSurface(BspNode* node, bool front)
+@@ -1617,7 +1632,9 @@ void VisibleFrame::ProcessNodeSurface(BspNode* node, bool front)
  			else
  			{
  				gatherPoints();
@@ -459,21 +459,24 @@ index 0accd06d..7c8340f8 100644
  				zoneEnd.drawn = !spans.empty();
  				if (!spans.empty())
  				{
-@@ -1656,22 +1673,26 @@ void VisibleFrame::ProcessNodeSurface(BspNode* node, bool front)
- 	{
+@@ -1661,6 +1678,7 @@ void VisibleFrame::ProcessNodeSurface(BspNode* node, bool front)
  		ZoneSpans.clear();
- 		gatherPoints();
+ 		if (!rows)
+ 			gatherPoints();
 +		{ PerfLog::Scope perf(PerfLog::VisPortal); // TEMPORARY DEBUG TOOL
- 		if (solid)
- 			Clipper.CheckPortal(points, numverts, ZoneSpans);
+ 		if (solid && rows)
+ 			Clipper.CheckPortal(*rows, numverts, ZoneSpans);
+ 		else if (solid)
+@@ -1669,18 +1687,21 @@ void VisibleFrame::ProcessNodeSurface(BspNode* node, bool front)
+ 			Clipper.ProjectPortal(*rows, numverts, ZoneSpans);
  		else
- 			ZoneSpans = Clipper.ProjectPortal(points, numverts);
+ 			Clipper.ProjectPortal(points, numverts, ZoneSpans);
 +		}
  		if (ZoneSpans.empty())
  			return;
  		MarkPortalSeen(*node, front);
  	}
- 	else if (const BspClipper::PolygonRows* rows = AheadUsed->Polygon((int)(node - model->Nodes.data())))
+ 	else if (rows)
  	{
 +		PerfLog::Scope perf(PerfLog::VisSurface); PerfLog::Counter(PerfLog::VisSurface)++; // TEMPORARY DEBUG TOOL: time the surface test
  		if (!Clipper.CheckSurface(*rows, numverts, solid))
@@ -486,7 +489,7 @@ index 0accd06d..7c8340f8 100644
  		if (!Clipper.CheckSurface(points, numverts, solid))
  			return;
  	}
-@@ -1763,6 +1784,16 @@ void VisibleFrame::Draw()
+@@ -1772,6 +1793,16 @@ void VisibleFrame::Draw()
  		~MeshPrepsEnd() { frame->EndMeshPreps(); }
  	} meshPrepsEnd{ this };
  
